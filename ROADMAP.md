@@ -1,0 +1,45 @@
+# Yugg Lord - Geliştirme Yol Haritası (ROADMAP.md)
+
+Bu yol haritası, **Yugg Lord Oyun Tasarım Belgesi (GDD)** temel alınarak Veri Odaklı Tasarım (DOD/ECS) prensiplerine göre mikro-fazlara ayrılmıştır. Her faz benden onay alınarak kodlanır, birim testiyle doğrulanır ve GitHub'a commit edilir.
+
+---
+
+## Faz 1: Proje İskeleti, Chunk Grid Sistemi ve Temel Jeoloji
+- [x] **Faz 1.1 (Temel Grid & Mağara Altyapısı):** 32x32 SoA `Chunk`, sıfır-GC `WorldGrid`, yüzey madenleri (Mermer, Bakır) ve Chunk başına 1-3 Mağara sınırı (`35/35 Test Başarılı`).
+- [ ] **Faz 1.2 (GDD Jeoloji, Materyal ve Mağara Tehlikeleri Genişletmesi):**
+  - Katmanlı mağara kaynaklarının (`Bazalt`, `Kükürt`, `Manyetik Cevher`, `Fosil`, `Parlayan Kristal`) ve endüstriyel ürünlerin (`Cüruf/Slag`, `Arıtılmış Metal`, `Mantar`, `Mantar Likörü`, `Biyo-Yakıt`) sabitlere ve mağara katman yapısına eklenmesi.
+  - Mağara içi dinamik yapısal tehlike altyapısının (`Zehirli Gaz Sızıntısı`, `Magma Cebi`, `Yeraltı Akiferi/Su Patlaması`) `Chunk` veri yapısına eklenmesi.
+
+## Faz 2: Ayrık Zaman Döngüsü (Simulation Tick vs Render Loop) ve Oyun Çekirdeği
+- [ ] Sabit zaman adımlı (Fixed Timestep - 20 TPS) simülasyon motoru ile değişken FPS'li çizim/kamera döngüsünün ayrılması.
+- [ ] Makro Perspektif (Song of Syx şematik görünüm) ve Mikro Perspektif (Mindustry yakın plan + Mouse Hover ile kare/taşınan eşya sorgulama) kamera/veri kancalarının kurulması.
+
+## Faz 3: Merkezi Sunu Sunağı (Central Altar) ve İlahi İstek (Lord) Sistemi
+- [ ] Harita merkezine `(0, 0)` devasa Sunu Sunağının yerleştirilmesi.
+- [ ] Kadim Lord'un aşamalı İlahi İstek (Divine Demand) veri yapısı: Hammadde/Lüks mal kotaları (örn. 500 Bazalt Blok, 200 Parlayan Mantar Özütü, 1000L Mantar Likörü) ve Yugg kurban talepleri.
+- [ ] İstek tamamlandığında teknoloji/mucize kilidi açan Ödül ve Eskalasyon (zorluk artışı) döngüsü.
+
+## Faz 4: Veri Odaklı Yugg Kolonisi (ECS: Biyoloji, Psikoloji ve İş Gücü)
+- [ ] 1.000+ Yugg'u tekil nesne oluşturmadan (`SoA` ilkel dizilerle) yöneten ECS yapısı.
+- [ ] Psikoloji ve İhtiyaç Motoru: **Korku**, **İtaat**, **İş Tatmini**, **Açlık** ve **Dinlenme**.
+- [ ] İtaat Barı mekaniği: Heykel/tapınak etkisi; itaat düştüğünde verim kaybı, panik, birbirine saldırma, delirme veya koloniyi terk etme durum makineleri.
+- [ ] İş Gücü Hiyerarşisi ve Atama: Yugg'ları yönetim panelinden veya doğrudan kapasiteli binalara/hatlara atama sistemi (`Madenci`, `Taşıyıcı`, `Mantar Çiftçisi`, `Dökümcü`, `Lokomotifçi`).
+- [ ] Göç ve Doğum sistemiyle nüfus artışı.
+
+## Faz 5: Madencilik, Dökümhane ve Cüruf (Slag) Üretim Zinciri
+- [ ] Yüzey ve Katmanlı Mağara madenciliği (geliştirme seviyesine göre derin katman cevherleri ve gaz/magma/akifer tehlike tetiklemeleri).
+- [ ] Dökümhane (Smeltery) düğüm mantığı: Ham cevherin işlenip **Arıtılmış Metal** ve yan ürün olarak **Cüruf (Slag)** üretmesi.
+- [ ] Darboğaz mekaniği: Cüruf atık sahasına tahliye edilmezse dökümhanenin kilitlenmesi; ileri ocak araştırmasıyla cürufun tekrar eritilmesi.
+
+## Faz 6: Lojistik Evrimi (Manuel Taşıma -> Döküm Kanalları -> Raylı Vagonlar)
+- [ ] **Kademe 1 (Manuel Lojistik):** Taşıyıcı Yugg'ların Grid üzerinde çarpışma motoru olmadan sırtlarında materyal taşıması.
+- [ ] **Kademe 2 (Döküm Kanalları):** Sıvı/eriyik veya dökme materyallerin yönlü ızgara kanallarından akışı.
+- [ ] **Kademe 3 (Raylı Vagon & Lokomotif Sistemi):** Yönlü rayların inşası ve yüzlerce taşıyıcı Yugg yerine sadece **3-5 Lokomotifçi Yugg** tarafından işletilen yüksek kapasiteli vagonların hat üzerinde hareketi.
+
+## Faz 7: Dağ Tarımı (Mantar Ekosistemi) ve Mağara Faunası (Böcek & Kertenkele)
+- [ ] Dağ/engebe ve nemli mağara mantar çiftlikleri (Besin, Tıbbi Merhem, Mantar Likörü ve Makineler için Biyo-Yakıt üretimi).
+- [ ] Mağara ve taşlık arazi faunası: Taş kabuklu böcek sürüleri ve fantastik kertenkelelerin avlanması (et/protein) veya evcilleştirilerek ağır yük taşımacılığında binek/yük hayvanı olarak kullanılması.
+
+## Faz 8: LibGDX Görselleştirme, Makro/Mikro UI ve Mouse Hover Denetçisi
+- [ ] Mikro Görünüm: Izgara kareleri, yönlü raylar/kanallar, Yugg sırtındaki ve vagonlardaki yüklerin görsel temsili + Mouse üzerine gelindiğinde (Hover) taşınan materyal ve miktarın gösterilmesi.
+- [ ] Makro Görünüm: Uzaklaşıldığında ısı, lojistik yoğunluğu, tehlike bölgeleri ve verim haritaları + ekran kenarlarında sabit, şatafatsız veri panelleri (stoklar, ölüm/doğum, ilahi kota yüzdesi).
