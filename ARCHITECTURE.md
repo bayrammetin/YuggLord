@@ -17,10 +17,11 @@ Java'da her nesne (Object) 12-16 byte başlık (header) ve 4-8 byte referans yü
   - `byte[] occupancyFlags`: Bitmask bayrakları (`FLAG_SOLID`, `FLAG_HAS_BUILDING`, `FLAG_RESERVED`, `FLAG_CAVE_ENTRANCE`).
   - `int[] buildingEntities`: Karedeki bina, döküm kanalı, ray veya Sunak yapısının Entity ID'si (`-1` = boş).
 
-### 1.2. Katmanlı Mağara (Cave) ve Yapısal Tehlike Altyapısı
-- Her Chunk'ta **en az 1, en fazla 3 adet Mağara** bulunur (`MIN_CAVES_PER_CHUNK = 1`, `MAX_CAVES_PER_CHUNK = 3`).
-- Mağaralar geliştirildikçe derinlik katmanlarına göre farklı kaynaklar üretir: **Bazalt, Kükürt, Manyetik Cevher, Fosil Yatakları, Parlayan Kristaller**.
-- Ayrıca mağaralar dinamik yapısal tehlike durumlarını (Zehirli Gaz Sızıntısı, Magma Cebi, Yeraltı Akiferi / Su Patlaması) sabit boyutlu (`[3]`) ilkel dizilerde barındıracaktır.
+### 1.2. Mağara (Cave) -> Maden Binası (Mine) Dönüşüm Mimarisi
+- Her Chunk'ta **en az 1, en fazla 3 adet doğal Mağara** bulunur (`MIN_CAVES_PER_CHUNK = 1`, `MAX_CAVES_PER_CHUNK = 3`).
+- **Ayrı bir yeraltı haritası yoktur:** Mağaralar yeryüzü haritasındaki özel doğal noktalardır. Oyuncu kaynak harcayarak imar edene kadar adı ve durumu **"Mağara" (Cave)** olarak kalır.
+- **Maden Binasına Dönüşüm:** Oyuncu mağarayı imar ettiğinde, mağara **"Maden" (Mine)** adında özel bir **bina** haline gelir (`buildingEntities` üzerinden yönetilir).
+- **Maden Seviyesi (Katman Mantığı):** Maden binasının seviyesi (Level 1..6+) arttıkça yeni cevherlerin kilidi açılır. Üst seviyelerde **alt seviye madenlerin (örn. Bazalt, Kireç) çıkarılması devam ederken**, yeni açılan cevherler (örn. Demir ve evrene özgü cevherler) ilk başta düşük çıkma oranıyla üretim havuzuna eklenir. (Bu üretim tablosu ileride Maden Binası fazında eklenecektir).
 
 ### 1.3. `WorldGrid` ve Uzamsal Özetleme (Spatial Hashing)
 - Haritanın tam merkezinde `(0, 0)` **Sunu Sunağı (Central Altar)** yer alır ve harita her yöne dinamik olarak genişler.

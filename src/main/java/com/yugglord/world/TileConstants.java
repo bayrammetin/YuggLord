@@ -1,7 +1,8 @@
 package com.yugglord.world;
 
 /**
- * Harita, Yüzey Madenleri (Mermer, Bakır), Mağaralar ve Bitmask bayrakları için
+ * Harita, Yüzey/Dağ Kaynakları (Mermer, Bakır, Bazalt, Yabani Mantar),
+ * Doğal Mağaralar (1-3 sınır) ve Bitmask bayrakları için
  * sıfır nesne yükü (Zero-Object Overhead) sağlayan ilkel (primitive) sabitler.
  */
 public final class TileConstants {
@@ -22,27 +23,26 @@ public final class TileConstants {
     public static final byte TERRAIN_STONE = 2;
     public static final byte TERRAIN_WATER = 3;
 
-    // --- YÜZEY MADENLERİ (surfaceResourceTypes) ---
+    // --- YÜZEY VE DAĞ KAYNAKLARI (surfaceResourceTypes) ---
     public static final byte RESOURCE_NONE = 0;
-    public static final byte RESOURCE_MARBLE = 1; // Mermer
-    public static final byte RESOURCE_COPPER = 2; // Bakır
+    public static final byte RESOURCE_MARBLE = 1;        // Mermer
+    public static final byte RESOURCE_COPPER = 2;        // Bakır
+    public static final byte RESOURCE_BASALT = 3;        // Bazalt
+    public static final byte RESOURCE_WILD_MUSHROOM = 4; // Yabani Mantar
 
-    // --- MAĞARA (CAVE) KURALLARI VE TÜRLERİ ---
+    // --- MAĞARA (CAVE) KURALLARI ---
+    // Her Chunk'ta en az 1, en fazla 3 doğal mağara bulunur.
+    // Oyuncu mağarayı kaynak harcayıp imar edene kadar adı "Mağara"dır;
+    // imar edildiğinde "Maden" (Mine) adında özel bir binaya (buildingEntity) dönüşür.
     public static final int MIN_CAVES_PER_CHUNK = 1;
     public static final int MAX_CAVES_PER_CHUNK = 3;
-
-    public static final byte CAVE_NONE = 0;
-    public static final byte CAVE_UNEXPLORED = 1;     // Henüz geliştirilmemiş ham mağara
-    public static final byte CAVE_DEEP_QUARRY = 2;    // Maden odaklı geliştirilmiş mağara
-    public static final byte CAVE_YUGG_WARREN = 3;    // Barınma/Üreme odaklı geliştirilmiş mağara
-    public static final byte CAVE_SHRINE_VAULT = 4;   // Tapınak/Kült odaklı geliştirilmiş mağara
 
     // --- DOLULUK VE DURUM BAYRAKLARI (occupancyFlags - Bitmask) ---
     public static final byte FLAG_NONE = 0;
     public static final byte FLAG_SOLID = 1 << 0;         // Bit 0 (1): Yürünebilir mi / Engel var mı?
-    public static final byte FLAG_HAS_BUILDING = 1 << 1;  // Bit 1 (2): Üzerinde bina veya bant var mı?
+    public static final byte FLAG_HAS_BUILDING = 1 << 1;  // Bit 1 (2): Üzerinde bina (veya imar edilmiş Maden) var mı?
     public static final byte FLAG_RESERVED = 1 << 2;      // Bit 2 (4): Bir Yugg tarafından rezerve edildi mi?
-    public static final byte FLAG_CAVE_ENTRANCE = 1 << 3; // Bit 3 (8): Bu kare bir mağara girişi mi?
+    public static final byte FLAG_CAVE_ENTRANCE = 1 << 3; // Bit 3 (8): Bu karede doğal bir mağara var mı?
 
     // --- BOŞ ENTITY SABİTİ ---
     public static final int NO_ENTITY = -1;

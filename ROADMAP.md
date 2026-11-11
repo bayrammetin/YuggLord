@@ -4,11 +4,11 @@ Bu yol haritası, **Yugg Lord Oyun Tasarım Belgesi (GDD)** temel alınarak Veri
 
 ---
 
-## Faz 1: Proje İskeleti, Chunk Grid Sistemi ve Temel Jeoloji
+## Faz 1: Proje İskeleti, Chunk Grid Sistemi ve Yüzey Kaynakları [TAMAMLANDI]
 - [x] **Faz 1.1 (Temel Grid & Mağara Altyapısı):** 32x32 SoA `Chunk`, sıfır-GC `WorldGrid`, yüzey madenleri (Mermer, Bakır) ve Chunk başına 1-3 Mağara sınırı (`35/35 Test Başarılı`).
-- [ ] **Faz 1.2 (GDD Jeoloji, Materyal ve Mağara Tehlikeleri Genişletmesi):**
-  - Katmanlı mağara kaynaklarının (`Bazalt`, `Kükürt`, `Manyetik Cevher`, `Fosil`, `Parlayan Kristal`) ve endüstriyel ürünlerin (`Cüruf/Slag`, `Arıtılmış Metal`, `Mantar`, `Mantar Likörü`, `Biyo-Yakıt`) sabitlere ve mağara katman yapısına eklenmesi.
-  - Mağara içi dinamik yapısal tehlike altyapısının (`Zehirli Gaz Sızıntısı`, `Magma Cebi`, `Yeraltı Akiferi/Su Patlaması`) `Chunk` veri yapısına eklenmesi.
+- [x] **Faz 1.2 (Yüzey Kaynakları Güncellemesi & Mağara->Maden Sadeleştirmesi):**
+  - Yüzey ve dağ kaynaklarına `Bazalt` ve `Yabani Mantar` eklendi.
+  - `Chunk` içindeki mağara yapısı sadeleştirildi: Mağaralar imar edilene kadar doğal "Mağara", kaynak harcanıp imar edildiğinde ise "Maden Binası" (`convertCaveToMineBuilding` + `buildingEntityId`) olarak işaretleniyor (`42/42 Test Başarılı`).
 
 ## Faz 2: Ayrık Zaman Döngüsü (Simulation Tick vs Render Loop) ve Oyun Çekirdeği
 - [ ] Sabit zaman adımlı (Fixed Timestep - 20 TPS) simülasyon motoru ile değişken FPS'li çizim/kamera döngüsünün ayrılması.
@@ -26,8 +26,9 @@ Bu yol haritası, **Yugg Lord Oyun Tasarım Belgesi (GDD)** temel alınarak Veri
 - [ ] İş Gücü Hiyerarşisi ve Atama: Yugg'ları yönetim panelinden veya doğrudan kapasiteli binalara/hatlara atama sistemi (`Madenci`, `Taşıyıcı`, `Mantar Çiftçisi`, `Dökümcü`, `Lokomotifçi`).
 - [ ] Göç ve Doğum sistemiyle nüfus artışı.
 
-## Faz 5: Madencilik, Dökümhane ve Cüruf (Slag) Üretim Zinciri
-- [ ] Yüzey ve Katmanlı Mağara madenciliği (geliştirme seviyesine göre derin katman cevherleri ve gaz/magma/akifer tehlike tetiklemeleri).
+## Faz 5: Maden Binası (Mağara İmarı), Dökümhane ve Cüruf (Slag) Üretim Zinciri
+- [ ] Doğal mağaranın kaynak harcanarak **Maden (Mine)** binasına dönüştürülmesi.
+- [ ] Maden Binası Seviye Sistemi (Level 1..6+): Seviye arttıkça alt seviye kaynakların (örn. Bazalt, Kireç) üretimi devam ederken yeni açılan cevherlerin (örn. Demir ve evrene özgü cevherler) ilk başta düşük çıkma oranıyla üretim havuzuna eklenmesi.
 - [ ] Dökümhane (Smeltery) düğüm mantığı: Ham cevherin işlenip **Arıtılmış Metal** ve yan ürün olarak **Cüruf (Slag)** üretmesi.
 - [ ] Darboğaz mekaniği: Cüruf atık sahasına tahliye edilmezse dökümhanenin kilitlenmesi; ileri ocak araştırmasıyla cürufun tekrar eritilmesi.
 

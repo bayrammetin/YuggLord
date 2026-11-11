@@ -9,8 +9,11 @@ import static com.yugglord.world.TileConstants.*;
  * İçerisinde hiçbir "Tile" nesnesi barındırmaz; tüm veriler CPU L1 Cache dostu
  * tek boyutlu ilkel (primitive) dizilerde tutulur.
  *
- * Oyun Kuralı: Her Chunk yüzeyde temel madenler (Mermer, Bakır) barındırabilir
- * ve her Chunk'ta EN AZ 1, EN FAZLA 3 adet Mağara (Cave) bulunur.
+ * Oyun Kuralı:
+ * - Her Chunk yüzeyde temel maden/dağ kaynakları (Mermer, Bakır, Bazalt, Yabani Mantar) barındırabilir.
+ * - Her Chunk'ta EN AZ 1, EN FAZLA 3 adet doğal Mağara (Cave) bulunur.
+ * - Mağara imar edilene kadar doğal "Mağara" olarak kalır; oyuncu kaynak harcayıp imar ettiğinde
+ *   o kareye "Maden" (Mine) binası (buildingEntityId) bağlanır ve özel bir bina gibi davranır.
  */
 public final class Chunk {
 
@@ -24,11 +27,9 @@ public final class Chunk {
     public final byte[] occupancyFlags;
     public final int[] buildingEntities;
 
-    // --- MAĞARA (CAVE) VERİ YAPISI (Chunk başına 1 ila 3 adet) ---
+    // --- DOĞAL MAĞARA (CAVE) VERİ YAPISI (Chunk başına 1 ila 3 adet) ---
     private int caveCount;
-    private final short[] caveLocalIndices;   // Mağaranın Chunk içindeki (0..1023) indeksi
-    private final byte[] caveTypes;           // Mağara türü / uzmanlığı (CAVE_UNEXPLORED vb.)
-    private final byte[] caveUpgradeLevels;   // Oyuncunun mağaraya yaptığı geliştirme seviyesi
+    private final short[] caveLocalIndices; // Mağaraların Chunk içindeki (0..1023) kare indeksleri
 
     public Chunk(int chunkX, int chunkY) {
         this.chunkX = chunkX;
@@ -44,11 +45,9 @@ public final class Chunk {
         Arrays.fill(this.terrainTypes, TERRAIN_DIRT);
         Arrays.fill(this.buildingEntities, NO_ENTITY);
 
-        // Mağara dizileri (Maksimum 3 mağara)
+        // Mağara dizisi (Maksimum 3 mağara)
         this.caveCount = 0;
         this.caveLocalIndices = new short[MAX_CAVES_PER_CHUNK];
-        this.caveTypes = new byte[MAX_CAVES_PER_CHUNK];
-        this.caveUpgradeLevels = new byte[MAX_CAVES_PER_CHUNK];
         Arrays.fill(this.caveLocalIndices, (short) -1);
     }
 
@@ -60,7 +59,7 @@ public final class Chunk {
         return (localY << CHUNK_SHIFT) | localX;
     }
 
-    // --- ZEMİN VE YÜZEY MADENİ (MERMER / BAKIR) METOTLARI ---
+    // --- ZEMİN VE YÜZEY/DAĞ KAYNAĞI METOTLARI ---
 
     public byte getTerrain(int localX, int localY) {
         return terrainTypes[toIndex(localX, localY)];
@@ -90,10 +89,10 @@ public final class Chunk {
     }
 
     /**
-     * Yüzeydeki madenden (Mermer/Bakır) belirtilen miktarda kazım yapar.
-     * Rezerv biterse maden tipini otomatik olarak RESOURCE_NONE yapar.
+     * Yüzeydeki kaynaktan (Mermer, Bakır, Bazalt, Yabani Mantar) belirtilen miktarda toplama/kazım yapar.
+     * Rezerv biterse kaynak tipini otomatik olarak RESOURCE_NONE yapar.
      *
-     * @return Gerçekte kazılabilen miktar.
+     * @return Gerçekte çıkarılabilen miktar.
      */
     public short mineSurfaceResource(int localX, int localY, short requestedAmount) {
         int idx = toIndex(localX, localY);
@@ -144,44 +143,76 @@ public final class Chunk {
         return buildingEntities[toIndex(localX, localY)];
     }
 
-    // --- MAĞARA (CAVE) YÖNETİM METOTLARI (1 - 3 Mağara Kuralı) ---
+    // --- DOĞAL MAĞARA (CAVE) VE MADEN BİNASINA DÖNÜŞÜM METOTLARI ---
 
     /**
-     * Chunk içerisine yeni bir mağara girişi ekler.
-     * Bir Chunk'ta en fazla MAX_CAVES_PER_CHUNK (3) mağara olabilir.
+     * Chunk içerisine doğal bir mağara ekler.
+     * Bir Chunk'ta en az 1, en fazla MAX_CAVES_PER_CHUNK (3) mağara olabilir.
      *
      * @return Eklenen mağaranın Chunk içi slot indeksi (0, 1 veya 2).
      */
-    public int addCave(int localX, int localY, byte initialCaveType) {
+    public int addCave(int localX, int localY) {
         if (caveCount >= MAX_CAVES_PER_CHUNK) {
             throw new IllegalStateException(
-                "Kural İhlali: Bir Chunk icinde en fazla " + MAX_CAVES_PER_CHUNK + " magara olabilir!"
+                "Kural Ihlali: Bir Chunk icinde en fazla " + MAX_CAVES_PER_CHUNK + " magara olabilir!"
             );
         }
         int tileIdx = toIndex(localX, localY);
         if ((occupancyFlags[tileIdx] & FLAG_CAVE_ENTRANCE) != 0) {
-            throw new IllegalArgumentException("Bu karede zaten bir magara girisi bulunuyor!");
+            throw new IllegalArgumentException("Bu karede zaten bir magara bulunuyor!");
         }
 
         int caveSlot = caveCount++;
         caveLocalIndices[caveSlot] = (short) tileIdx;
-        caveTypes[caveSlot] = initialCaveType;
-        caveUpgradeLevels[caveSlot] = 0;
 
-        // Kareyi mağara girişi olarak işaretle
+        // Kareyi doğal mağara olarak işaretle
         occupancyFlags[tileIdx] |= FLAG_CAVE_ENTRANCE;
         return caveSlot;
     }
 
     /**
-     * Oyuncunun mağaraya uygun geliştirme yapmasını sağlar.
+     * Oyuncu kaynak harcayarak doğal bir mağarayı imar ettiğinde çağrılır.
+     * Mağarayı "Maden" (Mine) adında özel bir binaya dönüştürür.
+     *
+     * @param caveSlot     Chunk içindeki mağara slotu (0..caveCount-1)
+     * @param mineEntityId Oluşturulan Maden binasının ECS Entity ID'si
      */
-    public void upgradeCave(int caveSlot, byte targetCaveType, byte newLevel) {
+    public void convertCaveToMineBuilding(int caveSlot, int mineEntityId) {
         if (caveSlot < 0 || caveSlot >= caveCount) {
             throw new IndexOutOfBoundsException("Gecersiz magara slotu: " + caveSlot);
         }
-        caveTypes[caveSlot] = targetCaveType;
-        caveUpgradeLevels[caveSlot] = newLevel;
+        if (mineEntityId == NO_ENTITY) {
+            throw new IllegalArgumentException("Gecersiz Maden Binasi Entity ID!");
+        }
+        int tileIdx = caveLocalIndices[caveSlot];
+        if (buildingEntities[tileIdx] != NO_ENTITY) {
+            throw new IllegalStateException("Bu magara zaten imar edilip Maden binasina donusturulmus!");
+        }
+        buildingEntities[tileIdx] = mineEntityId;
+        occupancyFlags[tileIdx] |= FLAG_HAS_BUILDING;
+    }
+
+    /**
+     * Belirtilen slottaki mağaranın imar edilip "Maden" binasına dönüşüp dönüşmediğini kontrol eder.
+     *
+     * @return İmar edilmişse true ("Maden" binası), henüz ham haldeyse false ("Mağara").
+     */
+    public boolean isCaveConvertedToMine(int caveSlot) {
+        if (caveSlot < 0 || caveSlot >= caveCount) {
+            throw new IndexOutOfBoundsException("Gecersiz magara slotu: " + caveSlot);
+        }
+        int tileIdx = caveLocalIndices[caveSlot];
+        return buildingEntities[tileIdx] != NO_ENTITY;
+    }
+
+    /**
+     * İmar edilmiş mağaranın (Maden binasının) Entity ID'sini döndürür (İmar edilmemişse NO_ENTITY).
+     */
+    public int getCaveMineEntityId(int caveSlot) {
+        if (caveSlot < 0 || caveSlot >= caveCount) {
+            throw new IndexOutOfBoundsException("Gecersiz magara slotu: " + caveSlot);
+        }
+        return buildingEntities[caveLocalIndices[caveSlot]];
     }
 
     /**
@@ -197,13 +228,5 @@ public final class Chunk {
 
     public short getCaveTileIndex(int caveSlot) {
         return caveLocalIndices[caveSlot];
-    }
-
-    public byte getCaveType(int caveSlot) {
-        return caveTypes[caveSlot];
-    }
-
-    public byte getCaveUpgradeLevel(int caveSlot) {
-        return caveUpgradeLevels[caveSlot];
     }
 }
