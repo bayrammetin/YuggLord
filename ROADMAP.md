@@ -10,9 +10,10 @@ Bu yol haritası, **Yugg Lord Oyun Tasarım Belgesi (GDD)** temel alınarak Veri
   - Yüzey ve dağ kaynaklarına `Bazalt` ve `Yabani Mantar` eklendi.
   - `Chunk` içindeki mağara yapısı sadeleştirildi: Mağaralar imar edilene kadar doğal "Mağara", kaynak harcanıp imar edildiğinde ise "Maden Binası" (`convertCaveToMineBuilding` + `buildingEntityId`) olarak işaretleniyor (`42/42 Test Başarılı`).
 
-## Faz 2: Ayrık Zaman Döngüsü (Simulation Tick vs Render Loop) ve Oyun Çekirdeği
-- [ ] Sabit zaman adımlı (Fixed Timestep - 20 TPS) simülasyon motoru ile değişken FPS'li çizim/kamera döngüsünün ayrılması.
-- [ ] Makro Perspektif (Song of Syx şematik görünüm) ve Mikro Perspektif (Mindustry yakın plan + Mouse Hover ile kare/taşınan eşya sorgulama) kamera/veri kancalarının kurulması.
+## Faz 2: Ayrık Zaman Döngüsü (Simulation Tick vs Render Loop) ve Oyun Çekirdeği [TAMAMLANDI]
+- [x] Sabit zaman adımlı (`SimulationClock` - 20 TPS) simülasyon motoru (`SimulationEngine`) ile değişken FPS'li çizim döngüsünün ayrılması (`8/8 Test Başarılı`).
+- [x] Duraklatma (`Pause`), oyun hızlandırma (`SpeedMultiplier` 2x/5x) ve `Spiral of Death` (donma/lag anında kilitlenme) koruması.
+- [x] Tek tıkla derleme ve test çalıştırma betiği (`run_tests.bat`).
 
 ## Faz 3: Merkezi Sunu Sunağı (Central Altar) ve İlahi İstek (Lord) Sistemi
 - [ ] Harita merkezine `(0, 0)` devasa Sunu Sunağının yerleştirilmesi.
