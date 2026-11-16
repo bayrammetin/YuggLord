@@ -30,9 +30,13 @@ Java'da her nesne (Object) 12-16 byte başlık (header) ve 4-8 byte referans yü
 
 ---
 
-## 2. Ayrık Zaman Döngüsü (Simulation Tick vs Render Loop)
-- **Simulation Tick (Sabit 20 TPS / 50ms):** Madencilik, Yugg hareketleri, İtaat/Korku/İş Tatmini hesaplamaları, döküm kanalları, cüruf birikimi ve raylı vagon lojistiği sabit zaman adımlarıyla deterministik olarak çalışır.
+## 2. Ayrık Zaman Döngüsü (Simulation Tick vs Render Loop) ve Görsel Ölçek Mimarisi
+- **Simulation Tick (Sabit 20 TPS / 50ms):** Oyun içi zamanı temsil eder. Madencilik, Yugg hareketleri, İtaat/Korku/İş Tatmini hesaplamaları, döküm kanalları, cüruf birikimi ve raylı vagon lojistiği sabit zaman adımlarıyla deterministik olarak çalışır. Oyuncu simülasyonu duraklattığında (`paused`) oyun içi zaman durur ancak kamera/UI (Render) 60 FPS akmaya devam eder.
 - **Render Loop (60+ FPS):** Simülasyon durumunu salt-okunur (read-only) olarak çizer; Makro (Song of Syx şematik ısı/yoğunluk görünümü) ve Mikro (Mindustry kare/eşya ve mouse hover bilgi görünümü) katmanlarını yönetir.
+- **Görsel Ölçek Standartları (2'nin Kuvvetleri - Bitwise Uyumlu):**
+  - `32x32 px` (`TILE_PIXEL_SIZE = 32`): Zemin kareleri (`dirt_32.png`, `stone_32.png`), yüzey madenleri ve standart binalar (Mağara/Maden girişleri `cave_transparent.png` olarak `48x48 px` merkezli çizilir).
+  - `16x16 px`: Yugg işçileri, hayvanlar, mantarlar/küçük bitkiler ve vagonlar (32x32 karenin içinde ferah hareket alanı sağlar).
+  - `8x8 px`: Taşınan cevherler ve mikro durum ikonları.
 
 ---
 

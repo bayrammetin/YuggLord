@@ -10,10 +10,13 @@ Bu yol haritası, **Yugg Lord Oyun Tasarım Belgesi (GDD)** temel alınarak Veri
   - Yüzey ve dağ kaynaklarına `Bazalt` ve `Yabani Mantar` eklendi.
   - `Chunk` içindeki mağara yapısı sadeleştirildi: Mağaralar imar edilene kadar doğal "Mağara", kaynak harcanıp imar edildiğinde ise "Maden Binası" (`convertCaveToMineBuilding` + `buildingEntityId`) olarak işaretleniyor (`42/42 Test Başarılı`).
 
-## Faz 2: Ayrık Zaman Döngüsü (Simulation Tick vs Render Loop) ve Oyun Çekirdeği [TAMAMLANDI]
-- [x] Sabit zaman adımlı (`SimulationClock` - 20 TPS) simülasyon motoru (`SimulationEngine`) ile değişken FPS'li çizim döngüsünün ayrılması (`8/8 Test Başarılı`).
+## Faz 2: Ayrık Zaman Döngüsü (Simulation Tick vs Render Loop) ve Görsel Harita Önizleyici [TAMAMLANDI]
+- [x] Sabit zaman adımlı (`SimulationClock` - 20 TPS oyun içi zaman) simülasyon motoru (`SimulationEngine`) ile değişken FPS'li çizim döngüsünün ayrılması (`8/8 Test Başarılı`).
 - [x] Duraklatma (`Pause`), oyun hızlandırma (`SpeedMultiplier` 2x/5x) ve `Spiral of Death` (donma/lag anında kilitlenme) koruması.
-- [x] Tek tıkla derleme ve test çalıştırma betiği (`run_tests.bat`).
+- [x] Pixel Art doku işleme (`dirt`, `stone`, `cave`) ve canlı 2D Görsel Harita Önizleyicisi (`MapPreviewApp` + `run_preview.bat`):
+  - `WASD` kamera kontrolü, `Mouse Wheel` ile Makro (Song of Syx) ve Mikro (Mindustry) zoom geçişi.
+  - `Mouse Hover` kare denetçisi (Dünya/Chunk koordinatı, zemin, yüzey kaynağı ve mağara/maden durumu).
+  - `Sol Tık` ile doğal mağarayı "Maden Binası"na imar etme ve yüzey madeni kazma etkileşimi.
 
 ## Faz 3: Merkezi Sunu Sunağı (Central Altar) ve İlahi İstek (Lord) Sistemi
 - [ ] Harita merkezine `(0, 0)` devasa Sunu Sunağının yerleştirilmesi.

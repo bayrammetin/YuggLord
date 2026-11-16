@@ -33,11 +33,19 @@
 
 ---
 
-## Teknik Prensipler ve Dokümantasyon
+## Teknik Prensipler ve Görsel Ölçek Standartları
 - **Dil & Çerçeve:** Java 21 + LibGDX (Saf kod, sıfırdan inşa)
 - **Veri Odaklı Mimari (DOD / ECS):** Binlerce Yugg, vagon ve lojistik eşyası için sıfır nesne yükü (`byte[]`, `short[]`, `int[]` SoA dizileri).
-- **Ayrık Zaman Döngüsü:** Simülasyon mantığı (20 TPS) ve Render (60+ FPS) birbirinden bağımsızdır.
+- **Ayrık Zaman Döngüsü:** Oyun içi zaman/simülasyon mantığı (`20 TPS` - duraklatılabilir ve hızlandırılabilir) ve Ekran Çizimi (`60+ FPS`) birbirinden bağımsızdır.
 - **Sıfır Fizik Motoru:** Tüm hareketler, vagon rayları ve lojistik akışı Grid/Chunk indeksleri üzerinden mantıksal olarak hesaplanır.
+- **Pixel Art Ölçek Hiyerarşisi:**
+  - `32x32 px`: Harita zemin kareleri (`dirt`, `stone`), yüzey maden yatakları ve binalar (Mağara/Maden ise vurgulama amaçlı `48x48 px` merkezli).
+  - `16x16 px`: Yugg'lar, mağara faunası (böcekler/kertenkeleler), mantarlar/küçük bitkiler ve raylı vagonlar.
+  - `8x8 px`: Yugg sırtında veya vagonlarda taşınan cevherler ve durum ikonları.
+
+## Hızlı Çalıştırma Betikleri
+- **`run_tests.bat`**: Tüm birim testlerini (Faz 1 Grid/Chunk ve Faz 2 20 TPS Simülasyon Saati) derler ve konsolda çalıştırır.
+- **`run_preview.bat`**: Görsel Harita ve Chunk Önizleyicisini (`MapPreviewApp`) açar (`WASD` kamera, `Mouse Wheel` Mikro/Makro zoom, `Mouse Hover` kare denetçisi, `Sol Tık` mağarayı Maden binasına imar etme, `Boşluk` oyun içi zamanı duraklatma).
 
 Detaylı dökümanlar:
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — Veri yapıları, bellek düzeni ve teknik mimari kararlar.
