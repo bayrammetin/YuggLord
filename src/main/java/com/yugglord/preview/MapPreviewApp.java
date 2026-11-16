@@ -37,15 +37,23 @@ public final class MapPreviewApp extends JPanel implements ActionListener {
     private BufferedImage dirtTex32;
     private BufferedImage stoneTex32;
     private BufferedImage caveTex64; // Mağaralar heybetli dursun diye 64x64 (veya 32x32 merkezli)
+    private BufferedImage altarTex128; // 128x128 (4x4 görsel), ama mantıksal olarak TEK KARE (Y-Sort Pivot)
+    private final BufferedImage[] yuggWalkFrames = new BufferedImage[4]; // 24x24 doku, 16x16 dünya boyutunda çizilir
+
+    // Merkezi Altın Sunak sadece TEK BİR ZEMİN KARESİ kaplar (Chunk(0,0) tam ortası: 32, 32)
+    private static final int ALTAR_TILE_X = ALTAR_CENTER_LOCAL_X;
+    private static final int ALTAR_TILE_Y = ALTAR_CENTER_LOCAL_Y;
+
+    private final Random worldRng = new Random(421337L);
 
     // Kamera ve Etkileşim Durumu
-    private float camX = 32 * TILE_PIXEL_SIZE;
-    private float camY = 32 * TILE_PIXEL_SIZE;
+    private float camX = ALTAR_TILE_X * TILE_PIXEL_SIZE;
+    private float camY = ALTAR_TILE_Y * TILE_PIXEL_SIZE;
     private float zoom = 1.0f;
 
     private int hoverWorldX = 0;
     private int hoverWorldY = 0;
-    private boolean upPressed, downPressed, leftPressed, rightPressed;
+    private boolean upPressed, downPressed, leftPressed, rightPressed, shiftPressed;
     private boolean showGridLines = true;
 
     public MapPreviewApp() throws IOException {
@@ -91,6 +99,21 @@ public final class MapPreviewApp extends JPanel implements ActionListener {
         ImageIO.write(dirtTex32, "PNG", new File("assets/textures/dirt_32.png"));
         ImageIO.write(stoneTex32, "PNG", new File("assets/textures/stone_32.png"));
         ImageIO.write(caveTex64, "PNG", new File("assets/textures/cave_transparent.png"));
+
+        // 24x24 Yugg 4-kare yürüme sprite sheet'ini yükle (96x24 -> 4 adet 24x24 kare)
+        File yuggSheetFile = new File("assets/textures/yugg_walk_24x24.png");
+        if (yuggSheetFile.exists()) {
+            BufferedImage sheet = ImageIO.read(yuggSheetFile);
+            for (int i = 0; i < 4; i++) {
+                yuggWalkFrames[i] = sheet.getSubimage(i * 24, 0, 24, 24);
+            }
+        }
+
+        // 128x128 Altın İlahi Sunak dokusunu yükle (Tek kare etkileşim / Custom Pivot + Y-Sorting)
+        File altarFile = new File("assets/textures/altar_golden_128.png");
+        if (altarFile.exists()) {
+            altarTex128 = ImageIO.read(altarFile);
+        }
     }
 
     private static BufferedImage removeWhiteBackground(BufferedImage src) {
@@ -125,69 +148,12 @@ public final class MapPreviewApp extends JPanel implements ActionListener {
     }
 
     /**
-     * 2x2 Chunk (Chunk 0..1, 0..1 -> 64x64 kare) boyutunda örnek bir Yugg Lord dağ/vadi haritası üretir.
-     * Her Chunk'ta kural gereği 1 ila 3 doğal mağara ve yüzey madenleri (Mermer, Bakır, Bazalt, Yabani Mantar) bulunur.
+     * Oyun başlangıcında SADECE tek bir Chunk (0,0) (64x64 kare, 0..63) oluşturur.
+     * Ortasına (32, 32) Merkezi Altın Sunağı yerleştirir ve kural gereği başlangıç Chunk'ına SADECE 1 mağara koyar.
+     * Diğer tüm komşu Chunk'lar açılana kadar "Kara Bulutlar" ile kaplıdır.
      */
     private void generateSampleMountainWorld() {
-        Random rng = new Random(421337L);
-
-        for (int cy = 0; cy < 2; cy++) {
-            for (int cx = 0; cx < 2; cx++) {
-                Chunk chunk = world.getOrCreateChunk(cx, cy);
-
-                // 1) Arazi Üretimi: Dağlık taş sırtlar (TERRAIN_STONE) ve toprak vadiler (TERRAIN_DIRT)
-                for (int ly = 0; ly < CHUNK_SIZE; ly++) {
-                    for (int lx = 0; lx < CHUNK_SIZE; lx++) {
-                        int wx = (cx << CHUNK_SHIFT) | lx;
-                        int wy = (cy << CHUNK_SHIFT) | ly;
-
-                        // Dağ sırtı deseni (organik gürültü benzeri kümeleme)
-                        double wave = Math.sin(wx * 0.17) + Math.cos(wy * 0.15) + Math.sin((wx + wy) * 0.09);
-                        if (wave > 0.35 || (rng.nextInt(100) < 18 && wave > -0.1)) {
-                            chunk.setTerrain(lx, ly, TERRAIN_STONE);
-
-                            // Taşlık alanlarda yüzey madenleri (Mermer, Bakır, Bazalt)
-                            int roll = rng.nextInt(100);
-                            if (roll < 6) {
-                                chunk.setSurfaceResource(lx, ly, RESOURCE_MARBLE, (short) (200 + rng.nextInt(300)));
-                            } else if (roll < 12) {
-                                chunk.setSurfaceResource(lx, ly, RESOURCE_COPPER, (short) (150 + rng.nextInt(250)));
-                            } else if (roll < 17) {
-                                chunk.setSurfaceResource(lx, ly, RESOURCE_BASALT, (short) (300 + rng.nextInt(300)));
-                            }
-                        } else {
-                            chunk.setTerrain(lx, ly, TERRAIN_DIRT);
-                            // Toprak alanlarda seyrek Yabani Mantar kümeleri
-                            if (rng.nextInt(100) < 4) {
-                                chunk.setSurfaceResource(lx, ly, RESOURCE_WILD_MUSHROOM, (short) (40 + rng.nextInt(60)));
-                            }
-                        }
-                    }
-                }
-
-                // 2) Her Chunk'a kural gereği 2 veya 3 adet Doğal Mağara ekle
-                int cavesToPlace = 2 + ((cx + cy) % 2); // 2 veya 3 mağara (Min 1, Max 3 kuralına uygun)
-                for (int c = 0; c < cavesToPlace; c++) {
-                    int caveLx = 5 + c * 10 + rng.nextInt(4);
-                    int caveLy = 6 + ((c * 9 + cx * 5) % 20);
-                    // Mağara etrafını taşlık dağ zemini yap ki mağara kayalığın içinde doğal dursun
-                    for (int dy = -1; dy <= 1; dy++) {
-                        for (int dx = -1; dx <= 1; dx++) {
-                            int nx = Math.max(0, Math.min(CHUNK_MASK, caveLx + dx));
-                            int ny = Math.max(0, Math.min(CHUNK_MASK, caveLy + dy));
-                            chunk.setTerrain(nx, ny, TERRAIN_STONE);
-                            chunk.setSurfaceResource(nx, ny, RESOURCE_NONE, (short) 0);
-                        }
-                    }
-                    int slot = chunk.addCave(caveLx, caveLy);
-
-                    // Örnek olarak Chunk(0,0) içindeki ilk mağarayı imar edilmiş "Maden Binası" yapalım
-                    if (cx == 0 && cy == 0 && slot == 0) {
-                        chunk.convertCaveToMineBuilding(slot, 1001);
-                    }
-                }
-            }
-        }
+        world.initializeStartingWorld(worldRng);
     }
 
     private void setupInputHandlers() {
@@ -199,8 +165,14 @@ public final class MapPreviewApp extends JPanel implements ActionListener {
                     case KeyEvent.VK_S, KeyEvent.VK_DOWN -> downPressed = true;
                     case KeyEvent.VK_A, KeyEvent.VK_LEFT -> leftPressed = true;
                     case KeyEvent.VK_D, KeyEvent.VK_RIGHT -> rightPressed = true;
+                    case KeyEvent.VK_SHIFT -> shiftPressed = true;
                     case KeyEvent.VK_G -> showGridLines = !showGridLines;
                     case KeyEvent.VK_SPACE -> simEngine.getClock().setPaused(!simEngine.getClock().isPaused());
+                    case KeyEvent.VK_U -> {
+                        world.getCentralAltar().completeCurrentCycle();
+                        world.unlockRandomAdjacentChunk(worldRng);
+                        repaint();
+                    }
                 }
             }
 
@@ -211,6 +183,7 @@ public final class MapPreviewApp extends JPanel implements ActionListener {
                     case KeyEvent.VK_S, KeyEvent.VK_DOWN -> downPressed = false;
                     case KeyEvent.VK_A, KeyEvent.VK_LEFT -> leftPressed = false;
                     case KeyEvent.VK_D, KeyEvent.VK_RIGHT -> rightPressed = false;
+                    case KeyEvent.VK_SHIFT -> shiftPressed = false;
                 }
             }
         });
@@ -275,7 +248,8 @@ public final class MapPreviewApp extends JPanel implements ActionListener {
 
     @Override
     public void actionPerformed(ActionEvent e) {
-        float moveSpeed = 10.0f / zoom;
+        float baseSpeed = shiftPressed ? 52.0f : 26.0f;
+        float moveSpeed = baseSpeed / zoom;
         if (upPressed) camY -= moveSpeed;
         if (downPressed) camY += moveSpeed;
         if (leftPressed) camX -= moveSpeed;
@@ -301,11 +275,42 @@ public final class MapPreviewApp extends JPanel implements ActionListener {
         g2.scale(zoom, zoom);
         g2.translate(-camX, -camY);
 
-        // 1) Tüm Chunk'ları ve 32x32 Zemin Karelerini Çiz
-        for (int cy = 0; cy < 2; cy++) {
-            for (int cx = 0; cx < 2; cx++) {
+        // 1) Tüm Chunk'ları (-2..2) Tara: Açık olanları çiz, kapalı olanların üstüne KARA BULUTLAR çiz
+        for (int cy = -2; cy <= 2; cy++) {
+            for (int cx = -2; cx <= 2; cx++) {
                 Chunk chunk = world.getChunk(cx, cy);
-                if (chunk == null) continue;
+                int chunkPixelX = cx * CHUNK_SIZE * TILE_PIXEL_SIZE;
+                int chunkPixelY = cy * CHUNK_SIZE * TILE_PIXEL_SIZE;
+                int chunkPixelSize = CHUNK_SIZE * TILE_PIXEL_SIZE;
+
+                if (chunk == null) {
+                    // Henüz açılmamış Chunk: KARA BULUTLAR (Fog of War)
+                    g2.setColor(new Color(10, 11, 16, 245));
+                    g2.fillRect(chunkPixelX, chunkPixelY, chunkPixelSize, chunkPixelSize);
+
+                    // Kara bulut doku/girdap efekti
+                    g2.setColor(new Color(24, 26, 38, 200));
+                    for (int by = 0; by < 4; by++) {
+                        for (int bx = 0; bx < 4; bx++) {
+                            g2.fillOval(
+                                chunkPixelX + bx * 512 + 40,
+                                chunkPixelY + by * 512 + 40,
+                                420, 320
+                            );
+                        }
+                    }
+
+                    g2.setColor(new Color(70, 60, 90, 140));
+                    g2.setStroke(new BasicStroke(2.0f));
+                    g2.drawRect(chunkPixelX, chunkPixelY, chunkPixelSize, chunkPixelSize);
+
+                    g2.setFont(new Font("Consolas", Font.BOLD, 24));
+                    g2.setColor(new Color(140, 130, 165, 180));
+                    g2.drawString("KARA BULUTLAR (KILITLI CHUNK " + cx + "," + cy + ")",
+                        chunkPixelX + chunkPixelSize / 2 - 240,
+                        chunkPixelY + chunkPixelSize / 2);
+                    continue;
+                }
 
                 for (int ly = 0; ly < CHUNK_SIZE; ly++) {
                     for (int lx = 0; lx < CHUNK_SIZE; lx++) {
@@ -359,6 +364,15 @@ public final class MapPreviewApp extends JPanel implements ActionListener {
                         g2.fillRect(px - 8, py - 20, 50, 12);
                         g2.setColor(new Color(255, 215, 60));
                         g2.drawString("MADEN S1", px - 6, py - 10);
+
+                        // Maden binası önünde çalışan örnek Yugg'ları (24x24 doku -> 16x16 dünya boyutunda) animasyonlu çiz
+                        if (yuggWalkFrames[0] != null) {
+                            long tick = simEngine.getClock().getCurrentTick();
+                            int frameIdx = (int) ((tick / 3) & 3);
+                            int offset = (int) ((tick % 40) < 20 ? (tick % 20) : (20 - (tick % 20)));
+                            g2.drawImage(yuggWalkFrames[frameIdx], px + 36 + offset, py + 8, 16, 16, null);
+                            g2.drawImage(yuggWalkFrames[(frameIdx + 2) & 3], px + 8, py + 38 + (offset / 2), 16, 16, null);
+                        }
                     } else {
                         // Henüz doğal "MAĞARA" etiketi
                         g2.setFont(new Font("Consolas", Font.PLAIN, 9));
@@ -369,7 +383,45 @@ public final class MapPreviewApp extends JPanel implements ActionListener {
                     }
                 }
 
-                // 3) Chunk Sınır Çizgisi (32x32 kare = 1024x1024 piksel)
+                // 4) Merkezi İlahi Sunak ve Y-Sort (Custom Pivot / Transparency Sort Axis) Çizimi:
+                // Sunak 128x128 (4x4 kare) görünür ama SADECE TEK BİR ZEMİN KARESİNDE (ALTAR_TILE_X, ALTAR_TILE_Y) yer alır!
+                // Y-Sorting kuralı: Y koordinatı sunağın zemin karesinden küçük olan Yugg'lar HEYKELİN ARKASINDAN yürür (önce çizilir),
+                // Y koordinatı sunağın zemin karesine eşit veya büyük olan Yugg'lar ise SUNAĞIN MERDİVENİNDEN ÇIKIYORMUŞ GİBİ ÖNÜNDE/ÜSTÜNDE çizilir!
+                if (cx == 0 && cy == 0 && altarTex128 != null) {
+                    int altarPx = ALTAR_TILE_X * TILE_PIXEL_SIZE;
+                    int altarPy = ALTAR_TILE_Y * TILE_PIXEL_SIZE;
+                    long tick = simEngine.getClock().getCurrentTick();
+                    int frameIdx = (int) ((tick / 3) & 3);
+                    int walkCycle = (int) (tick % 80);
+                    int backYuggOffsetX = (walkCycle < 40) ? (walkCycle * 2) : ((80 - walkCycle) * 2);
+
+                    // A) ÖNCE: Y < altarPy olan Yugg'lar (Heykelin ve gürzün ARKASINDAN geçen Yugg'lar)
+                    if (yuggWalkFrames[0] != null) {
+                        g2.drawImage(yuggWalkFrames[frameIdx], altarPx - 32 + backYuggOffsetX, altarPy - 56, 16, 16, null);
+                        g2.drawImage(yuggWalkFrames[(frameIdx + 1) & 3], altarPx + 28 - (backYuggOffsetX / 2), altarPy - 40, 16, 16, null);
+                    }
+
+                    // B) ORTADA: 128x128 Altın İlahi Sunak (Alt-Merkez Merdiven Kaidesi tam tek kareye [altarPx, altarPy] oturur!)
+                    // 128x128 görselin alt merdiven tabanı (X: -48px ortalı, Y: -92px yukarı uzanan heykel, +36px taban)
+                    g2.drawImage(altarTex128, altarPx - 48, altarPy - 92, 128, 128, null);
+
+                    // Sadece tek etkileşim karesini belli eden hafif altın taban vurgusu
+                    if (showGridLines && zoom >= 0.7f) {
+                        g2.setColor(new Color(255, 215, 0, 140));
+                        g2.drawRect(altarPx, altarPy, TILE_PIXEL_SIZE, TILE_PIXEL_SIZE);
+                    }
+
+                    // C) SONRA: Y >= altarPy olan Yugg'lar (Sunağın merdivenlerine tırmanan / üstüne çıkıp etkileşime giren Yugg'lar!)
+                    if (yuggWalkFrames[0] != null) {
+                        int stairClimb = (int) ((tick % 30) < 15 ? (tick % 15) : (15 - (tick % 15)));
+                        // Tam sunağın tek etkileşim karesinin (merdivenlerin) üstüne çıkan Yugg
+                        g2.drawImage(yuggWalkFrames[(frameIdx + 2) & 3], altarPx + 8, altarPy + 14 - stairClimb, 16, 16, null);
+                        // Sağ basamaklardan sunağa yaklaşan Yugg
+                        g2.drawImage(yuggWalkFrames[(frameIdx + 3) & 3], altarPx + 26 - (stairClimb / 2), altarPy + 18 - (stairClimb / 2), 16, 16, null);
+                    }
+                }
+
+                // 5) Chunk Sınır Çizgisi (32x32 kare = 1024x1024 piksel)
                 g2.setColor(new Color(255, 180, 60, 110));
                 g2.setStroke(new BasicStroke(2.0f));
                 g2.drawRect(
@@ -449,13 +501,13 @@ public final class MapPreviewApp extends JPanel implements ActionListener {
         g2.drawString(String.format("Simulasyon Tick (20 TPS) : #%d %s",
             simEngine.getClock().getCurrentTick(),
             simEngine.getClock().isPaused() ? "[DURAKLATILDI]" : "[AKTIF]"), 26, 58);
-        g2.drawString(String.format("Yuklu Chunk Sayisi       : %d (64x64 = 4096 Kare)",
+        g2.drawString(String.format("Acik Chunk Sayisi        : %d (Her Chunk 64x64 = 4096 Kare)",
             world.getLoadedChunkCount()), 26, 76);
         g2.drawString(String.format("Kamera Zoom              : %.2fx (%s)",
             zoom, zoom < 0.7f ? "MAKRO - Song of Syx" : "MIKRO - Mindustry"), 26, 94);
         g2.setColor(new Color(160, 185, 210));
         g2.drawString("Kontroller: [WASD] Kamera | [Tekerlek] Zoom | [G] Izgara", 26, 120);
-        g2.drawString("[Sol Tik] Magarayi 'Maden Binasi'na Imar Et / Maden Kaz", 26, 138);
+        g2.drawString("[Sol Tik] Magara->Maden Imar Et | [U] Komsu Chunk Ac", 26, 138);
         g2.drawString("[Bosluk] Simulasyonu Duraklat/Baslat", 26, 156);
 
         // Sağ Üst: Mouse Hover Kare Denetçisi (Inspector)
@@ -486,7 +538,10 @@ public final class MapPreviewApp extends JPanel implements ActionListener {
             String terrainName = (terrain == TERRAIN_STONE) ? "Dag Kayasi (stone.png)" : "Toprak (dirt.png)";
             g2.drawString("Zemin Turu       : " + terrainName, boxX + 14, 92);
 
-            if (chunk.hasFlag(lx, ly, FLAG_CAVE_ENTRANCE)) {
+            if (chunk.hasFlag(lx, ly, FLAG_CENTRAL_ALTAR)) {
+                g2.setColor(new Color(255, 215, 0));
+                g2.drawString("Ozel Yapi        : ALTIN ILAHI SUNAK (1x1 Pivot / Y-Sort)", boxX + 14, 112);
+            } else if (chunk.hasFlag(lx, ly, FLAG_CAVE_ENTRANCE)) {
                 boolean isMine = chunk.hasFlag(lx, ly, FLAG_HAS_BUILDING);
                 g2.setColor(new Color(255, 210, 70));
                 g2.drawString("Ozel Yapi        : " + (isMine
@@ -505,6 +560,10 @@ public final class MapPreviewApp extends JPanel implements ActionListener {
                 g2.setColor(new Color(180, 230, 180));
                 g2.drawString("Yuzey Kaynagi    : " + resName, boxX + 14, 112);
             }
+        } else {
+            g2.setColor(new Color(185, 160, 220));
+            g2.drawString("Durum            : KARA BULUTLAR (Kilitli Chunk)", boxX + 14, 96);
+            g2.drawString("Acma Kosulu      : Ilahi Sunu Tamamlanmali!", boxX + 14, 114);
         }
     }
 
@@ -514,11 +573,11 @@ public final class MapPreviewApp extends JPanel implements ActionListener {
     public void exportPreviewImage(File outFile) throws IOException {
         int w = 1280;
         int h = 800;
-        this.camX = 12 * TILE_PIXEL_SIZE;
-        this.camY = 10 * TILE_PIXEL_SIZE;
-        this.zoom = 1.35f;
-        this.hoverWorldX = 16;
-        this.hoverWorldY = 15;
+        this.camX = ALTAR_TILE_X * TILE_PIXEL_SIZE;
+        this.camY = (ALTAR_TILE_Y - 2) * TILE_PIXEL_SIZE;
+        this.zoom = 1.6f;
+        this.hoverWorldX = ALTAR_TILE_X;
+        this.hoverWorldY = ALTAR_TILE_Y;
 
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g2 = img.createGraphics();

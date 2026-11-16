@@ -37,20 +37,20 @@ public final class Phase1GridTest {
     }
 
     private static void testCoordinateConversions() {
-        System.out.println("\n[TEST 1] Bitwise Koordinat Donusumu (Pozitif & Negatif Dunya Koordinatlari)...");
+        System.out.println("\n[TEST 1] Bitwise Koordinat Donusumu (64x64 Chunk -> 0..63 Lokal)...");
 
-        assertEquals(2, WorldGrid.toChunkCoord(65), "worldX=65 -> chunkX=2 olmali");
-        assertEquals(1, WorldGrid.toLocalCoord(65), "worldX=65 -> localX=1 olmali");
-        assertEquals(0, WorldGrid.toChunkCoord(31), "worldY=31 -> chunkY=0 olmali");
-        assertEquals(31, WorldGrid.toLocalCoord(31), "worldY=31 -> localY=31 olmali");
+        assertEquals(2, WorldGrid.toChunkCoord(129), "worldX=129 -> chunkX=2 olmali");
+        assertEquals(1, WorldGrid.toLocalCoord(129), "worldX=129 -> localX=1 olmali");
+        assertEquals(0, WorldGrid.toChunkCoord(63), "worldY=63 -> chunkY=0 olmali");
+        assertEquals(63, WorldGrid.toLocalCoord(63), "worldY=63 -> localY=63 olmali");
 
         assertEquals(-1, WorldGrid.toChunkCoord(-1), "worldX=-1 -> chunkX=-1 olmali");
-        assertEquals(31, WorldGrid.toLocalCoord(-1), "worldX=-1 -> localX=31 olmali");
-        assertEquals(-1, WorldGrid.toChunkCoord(-32), "worldY=-32 -> chunkY=-1 olmali");
-        assertEquals(0, WorldGrid.toLocalCoord(-32), "worldY=-32 -> localY=0 olmali");
+        assertEquals(63, WorldGrid.toLocalCoord(-1), "worldX=-1 -> localX=63 olmali");
+        assertEquals(-1, WorldGrid.toChunkCoord(-64), "worldY=-64 -> chunkY=-1 olmali");
+        assertEquals(0, WorldGrid.toLocalCoord(-64), "worldY=-64 -> localY=0 olmali");
 
-        assertEquals(-2, WorldGrid.toChunkCoord(-33), "worldX=-33 -> chunkX=-2 olmali");
-        assertEquals(31, WorldGrid.toLocalCoord(-33), "worldX=-33 -> localX=31 olmali");
+        assertEquals(-2, WorldGrid.toChunkCoord(-65), "worldX=-65 -> chunkX=-2 olmali");
+        assertEquals(63, WorldGrid.toLocalCoord(-65), "worldX=-65 -> localX=63 olmali");
     }
 
     private static void testSurfaceAndMountainResources() {

@@ -1,5 +1,7 @@
 package com.yugglord.world;
 
+import java.util.Random;
+
 import static com.yugglord.world.TileConstants.*;
 
 /**
@@ -7,10 +9,19 @@ import static com.yugglord.world.TileConstants.*;
  * Negatif ve pozitif yönde sonsuz genişleyebilen Chunk'ları, Auto-Boxing (Long nesnesi)
  * olmadan, doğrudan 64-bit ilkel (primitive) long anahtarlı açık adreslemeli (open-addressed)
  * hash tablosunda tutar. Sıfır Garbage Collector (GC) yükü üretir.
+ *
+ * Oyun Başlangıç ve Genişleme Kuralı (Faz 3):
+ * - Oyun başlarken tüm Chunk'lar üretilmez; SADECE tek bir başlangıç Chunk'ı (0, 0) (64x64 kare, 0..63) açılır.
+ * - Başlangıç Chunk'ının tam ortasında (32, 32) Merkezi Altın Sunak yer alır ve bu Chunk'ta SADECE 1 Mağara bulunur.
+ * - Açılmamış diğer tüm Chunk'ların üzerinde "Kara Bulutlar" (Fog of War) vardır.
+ * - Her İlahi Sunu (Divine Demand) tamamlandığında, açık Chunk'ların komşularından rastgele 1 tanesi seçilir,
+ *   o anda prosedürel olarak üretilir (1 ila 3 doğal mağara ile) ve üzerindeki kara bulut kalkar.
  */
 public final class WorldGrid {
 
     private static final long EMPTY_KEY = Long.MIN_VALUE;
+    private static final int[] DIR_X = {0, 1, 0, -1};
+    private static final int[] DIR_Y = {-1, 0, 1, 0};
 
     private long[] keys;
     private Chunk[] values;
@@ -18,6 +29,8 @@ public final class WorldGrid {
     private int mask;
     private int size;
     private int resizeThreshold;
+
+    private final CentralAltar centralAltar;
 
     public WorldGrid(int initialCapacityPowerOfTwo) {
         int cap = 1;
@@ -32,10 +45,146 @@ public final class WorldGrid {
         for (int i = 0; i < this.capacity; i++) {
             this.keys[i] = EMPTY_KEY;
         }
+        this.centralAltar = new CentralAltar();
     }
 
     public WorldGrid() {
         this(64);
+    }
+
+    public CentralAltar getCentralAltar() {
+        return centralAltar;
+    }
+
+    /**
+     * Belirtilen Chunk koordinatının üzerindeki kara bulutların kalkıp kalkmadığını (açık olup olmadığını) döner.
+     */
+    public boolean isChunkUnlocked(int chunkX, int chunkY) {
+        return getChunk(chunkX, chunkY) != null;
+    }
+
+    /**
+     * Oyun başlangıcında SADECE tek bir başlangıç Chunk'ı (0, 0) (64x64 kare, 0..63) oluşturur.
+     * Ortasına (32, 32) Merkezi Altın Sunağı yerleştirir ve kural gereği SADECE 1 adet doğal Mağara ekler.
+     */
+    public Chunk initializeStartingWorld(Random rng) {
+        Chunk startChunk = getOrCreateChunk(STARTING_CHUNK_X, STARTING_CHUNK_Y);
+        populateChunkTerrainAndResources(startChunk, rng, STARTING_CHUNK_CAVE_COUNT, true);
+        centralAltar.placeOnChunk(startChunk);
+        return startChunk;
+    }
+
+    /**
+     * Her İlahi Sunu (Divine Demand) tamamlandığında çağrılır:
+     * Halihazırda açık olan Chunk'ların 4 ana yöndeki (Kuzey, Doğu, Güney, Batı) kapalı (kara bulutlu)
+     * komşularını tarar, rastgele birini seçer ve o anda prosedürel olarak (1 ila 3 mağara ile) oluşturup açar.
+     *
+     * @return Yeni açılan ve üretilen komşu Chunk.
+     */
+    public Chunk unlockRandomAdjacentChunk(Random rng) {
+        if (size == 0) {
+            return initializeStartingWorld(rng);
+        }
+
+        // Açık Chunk'ların kapalı komşu adaylarını (maksimum size * 4) düz long dizisinde topla (Zero-Boxing)
+        long[] candidateKeys = new long[size * 4];
+        int candidateCount = 0;
+
+        for (int i = 0; i < capacity; i++) {
+            long k = keys[i];
+            if (k == EMPTY_KEY) {
+                continue;
+            }
+            Chunk unlocked = values[i];
+            for (int d = 0; d < 4; d++) {
+                int nx = unlocked.chunkX + DIR_X[d];
+                int ny = unlocked.chunkY + DIR_Y[d];
+                if (!isChunkUnlocked(nx, ny)) {
+                    long neighborKey = getChunkKey(nx, ny);
+                    boolean alreadyAdded = false;
+                    for (int c = 0; c < candidateCount; c++) {
+                        if (candidateKeys[c] == neighborKey) {
+                            alreadyAdded = true;
+                            break;
+                        }
+                    }
+                    if (!alreadyAdded) {
+                        candidateKeys[candidateCount++] = neighborKey;
+                    }
+                }
+            }
+        }
+
+        long chosenKey = candidateKeys[rng.nextInt(candidateCount)];
+        int targetChunkX = (int) (chosenKey >> 32);
+        int targetChunkY = (int) chosenKey;
+
+        Chunk newChunk = getOrCreateChunk(targetChunkX, targetChunkY);
+        int caveCount = MIN_CAVES_PER_CHUNK + rng.nextInt(MAX_CAVES_PER_CHUNK - MIN_CAVES_PER_CHUNK + 1); // 1..3
+        populateChunkTerrainAndResources(newChunk, rng, caveCount, false);
+        return newChunk;
+    }
+
+    /**
+     * Bir Chunk açıldığı anda arazi yapısını, yüzey madenlerini (Mermer, Bakır, Bazalt, Yabani Mantar)
+     * ve doğal mağaralarını (Başlangıç Chunk'ında 1, diğerlerinde 1-3 adet) prosedürel olarak üretir.
+     */
+    private void populateChunkTerrainAndResources(Chunk chunk, Random rng, int cavesToPlace, boolean isStartingChunk) {
+        int cx = chunk.chunkX;
+        int cy = chunk.chunkY;
+
+        for (int ly = 0; ly < CHUNK_SIZE; ly++) {
+            for (int lx = 0; lx < CHUNK_SIZE; lx++) {
+                int wx = (cx << CHUNK_SHIFT) | lx;
+                int wy = (cy << CHUNK_SHIFT) | ly;
+
+                double wave = Math.sin(wx * 0.17) + Math.cos(wy * 0.15) + Math.sin((wx + wy) * 0.09);
+                if (wave > 0.35 || (rng.nextInt(100) < 18 && wave > -0.1)) {
+                    chunk.setTerrain(lx, ly, TERRAIN_STONE);
+                    int roll = rng.nextInt(100);
+                    if (roll < 6) {
+                        chunk.setSurfaceResource(lx, ly, RESOURCE_MARBLE, (short) (200 + rng.nextInt(300)));
+                    } else if (roll < 12) {
+                        chunk.setSurfaceResource(lx, ly, RESOURCE_COPPER, (short) (150 + rng.nextInt(250)));
+                    } else if (roll < 17) {
+                        chunk.setSurfaceResource(lx, ly, RESOURCE_BASALT, (short) (300 + rng.nextInt(300)));
+                    }
+                } else {
+                    chunk.setTerrain(lx, ly, TERRAIN_DIRT);
+                    if (rng.nextInt(100) < 4) {
+                        chunk.setSurfaceResource(lx, ly, RESOURCE_WILD_MUSHROOM, (short) (40 + rng.nextInt(60)));
+                    }
+                }
+            }
+        }
+
+        // Doğal mağaraları yerleştir (Sunak merkezi olan 32,32 çevresinden uzak tut)
+        int placed = 0;
+        int attempts = 0;
+        while (placed < cavesToPlace && attempts < 100) {
+            attempts++;
+            int caveLx = 8 + rng.nextInt(CHUNK_SIZE - 16);
+            int caveLy = 8 + rng.nextInt(CHUNK_SIZE - 16);
+
+            if (isStartingChunk && Math.abs(caveLx - ALTAR_CENTER_LOCAL_X) <= 6
+                    && Math.abs(caveLy - ALTAR_CENTER_LOCAL_Y) <= 6) {
+                continue;
+            }
+            if (chunk.hasFlag(caveLx, caveLy, FLAG_CAVE_ENTRANCE)) {
+                continue;
+            }
+
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    int nx = Math.max(0, Math.min(CHUNK_MASK, caveLx + dx));
+                    int ny = Math.max(0, Math.min(CHUNK_MASK, caveLy + dy));
+                    chunk.setTerrain(nx, ny, TERRAIN_STONE);
+                    chunk.setSurfaceResource(nx, ny, RESOURCE_NONE, (short) 0);
+                }
+            }
+            chunk.addCave(caveLx, caveLy);
+            placed++;
+        }
     }
 
     // --- KOORDİNAT DÖNÜŞÜM VE BIT-PACKING METOTLARI ---

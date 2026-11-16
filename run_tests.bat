@@ -14,4 +14,6 @@ java -cp build\classes com.yugglord.world.Phase1GridTest
 echo.
 java -cp build\classes com.yugglord.core.Phase2TickTest
 echo.
+java -cp build\classes com.yugglord.world.Phase3AltarStep1Test
+echo.
 pause

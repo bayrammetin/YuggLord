@@ -18,10 +18,15 @@ Bu yol haritası, **Yugg Lord Oyun Tasarım Belgesi (GDD)** temel alınarak Veri
   - `Mouse Hover` kare denetçisi (Dünya/Chunk koordinatı, zemin, yüzey kaynağı ve mağara/maden durumu).
   - `Sol Tık` ile doğal mağarayı "Maden Binası"na imar etme ve yüzey madeni kazma etkileşimi.
 
-## Faz 3: Merkezi Sunu Sunağı (Central Altar) ve İlahi İstek (Lord) Sistemi
-- [ ] Harita merkezine `(0, 0)` devasa Sunu Sunağının yerleştirilmesi.
-- [ ] Kadim Lord'un aşamalı İlahi İstek (Divine Demand) veri yapısı: Hammadde/Lüks mal kotaları (örn. 500 Bazalt Blok, 200 Parlayan Mantar Özütü, 1000L Mantar Likörü) ve Yugg kurban talepleri.
-- [ ] İstek tamamlandığında teknoloji/mucize kilidi açan Ödül ve Eskalasyon (zorluk artışı) döngüsü.
+## Faz 3: Merkezi Sunu Sunağı (Central Altar), Kara Bulutlar ve İlahi İstek (Lord) Sistemi
+- [x] **Adım 3.1 (Merkezi Sunak, Tek Chunk Başlangıç ve Dinamik Kara Bulut Açılımı):**
+  - Chunk boyutu `64x64` (`0..63` lokal indeks, `4096` kare) olarak güncellendi.
+  - Oyun başlarken sadece **tek bir Chunk (`Chunk(0, 0)`)** açılır; tam ortasında `(32, 32)` `1x1` Y-Sort Pivot karesinde **Merkezi Altın İlahi Sunak (`CentralAltar`)** ve kural gereği başlangıç Chunk'ında **sadece 1 adet doğal Mağara** bulunur (`26/26 Test Başarılı`).
+  - Açılmamış komşu Chunk'lar **Kara Bulutlar** ile kaplıdır; her İlahi Sunu tamamlandığında komşu Chunk'lardan rastgele 1 tanesi o sırada prosedürel olarak (**1 ila 3 doğal mağara** ile) üretilir ve açılır (`unlockRandomAdjacentChunk`).
+  - Depolama ayrımı: Üretilen eşyalar/hammaddeler Depolama Binasına veya üretim zincirine taşınır; Lord'un isteğine göre **Depodan -> Sunağa** taşınarak sunulur.
+- [ ] **Adım 3.2 (İlahi İstek `DivineDemand` ve Kota Veri Yapısı):** Kadim Lord'un aşamalı hammadde/lüks mal kotaları ve Yugg kurban talepleri. *(Not: İstek miktarları şu an sadece test amaçlıdır, daimi değildir!)*
+- [ ] **Adım 3.3 (Ödül, Teknoloji Kilidi ve Eskalasyon Döngüsü):** İstek tamamlandığında teknoloji/mucize kilidi açan ve rastgele komşu Chunk'ın kara bulutunu kaldıran `20 TPS` simülasyon entegrasyonu.
+- [ ] **Adım 3.4 (Görsel Önizleyici Sunak HUD Paneli ve Birim Testleri):** `MapPreviewApp` üzerinde aktif İlahi İstek çubuklarının gösterilmesi ve test etkileşimi.
 
 ## Faz 4: Veri Odaklı Yugg Kolonisi (ECS: Biyoloji, Psikoloji ve İş Gücü)
 - [ ] 1.000+ Yugg'u tekil nesne oluşturmadan (`SoA` ilkel dizilerle) yöneten ECS yapısı.

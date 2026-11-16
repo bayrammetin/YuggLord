@@ -7,11 +7,12 @@
 ---
 
 ## Temel Oynanış Döngüsü (Core Loop)
-1. **İlahi İstek (Divine Demand):** Kadim Lord; kurban, hammadde veya işlenmiş lüks mallar talep eder *(örn. "500 bazalt blok, 200 parlayan mantar özütü veya 50 Yugg kurbanı")*. Zaman kısıtlaması yoktur ancak kota tamamlanmadan yeni teknolojiler ve ilahi lütuflar açılamaz.
-2. **Üretim ve Çıkarma:** Yugg'lar ilkel aletlerle yüzeyden (Mermer, Bakır, Bazalt) ve katmanlı mağaralardan (Kükürt, Manyetik Cevher, Fosil, Parlayan Kristal) maden çıkarır; nemli mağaralarda ve dağ tepelerinde mantar yetiştirir, su kaynaklarını yönlendirir.
-3. **Lojistik Evrimi:** Başlangıçta her cevheri sırtında taşıyan yüzlerce Yugg, teknolojiler açıldıkça yerini **döküm kanallarına** ve sadece **3-5 lokomotifçi Yugg** tarafından işletilen **raylı vagon hatlarına** bırakır. Madenden çıkan ham cevher dökümhaneye gider; çıkan **cüruf (slag)** atık sahasına yığılır (ilerideki ocak gelişimleriyle tekrar eritilebilir), arıtılmış metal ise Sunak veya atölyelere akar.
-4. **İlahi Sunu (Sunu Sunağı):** Haritanın tam merkezindeki devasa **Sunu Sunağına** kaynaklar akar ve Lord'a sunulur.
-5. **Ödül ve Eskalasyon:** Sunu tamamlandığında yeni inşa teknolojileri, mucizeler, nüfus patlaması veya kutsanmış heykeller açılır; bir sonraki döngüde Lord daha karmaşık üretim zincirleri ve yüksek kotalar talep eder.
+1. **Tek Chunk Başlangıç ve Kara Bulutlar:** Oyun başlarken tüm harita açılmaz; yalnızca `64x64` (`0..63`) boyutundaki başlangıç Chunk'ı (`Chunk(0, 0)`) açıktır. Bu başlangıç Chunk'ının tam ortasında `(32, 32)` **Merkezi Altın Sunu Sunağı** ve kural gereği **sadece 1 adet doğal Mağara** bulunur. Açılmamış diğer tüm Chunk'ların üzerinde **Kara Bulutlar** vardır.
+2. **İlahi İstek (Divine Demand):** Kadim Lord; kurban, hammadde veya işlenmiş lüks mallar talep eder *(Not: Şu anki istek miktarları test amaçlıdır, daimi değildir)*. Zaman kısıtlaması yoktur ancak kota tamamlanmadan yeni teknolojiler ve kara bulutlu komşu Chunk'lar açılamaz.
+3. **Üretim, Depolama ve Çıkarma:** Yugg'lar ilkel aletlerle yüzeyden (Mermer, Bakır, Bazalt) ve katmanlı mağaralardan maden çıkarır; üretilen hammaddeler ve eşyalar **Depolama Binalarına (Storage)** veya diğer üretim zincirlerine taşınır.
+4. **Lojistik Evrimi:** Başlangıçta her cevheri sırtında taşıyan yüzlerce Yugg, teknolojiler açıldıkça yerini **döküm kanallarına** ve sadece **3-5 lokomotifçi Yugg** tarafından işletilen **raylı vagon hatlarına** bırakır. Madenden çıkan ham cevher dökümhaneye gider; çıkan **cüruf (slag)** atık sahasına yığılır (ilerideki ocak gelişimleriyle tekrar eritilebilir), arıtılmış metal ise Depolara veya atölyelere akar.
+5. **İlahi Sunu (Depodan -> Sunağa):** Lord'un aktif isteğine göre materyaller **Depolama Binasından -> Merkezi Sunu Sunağına** taşınır ve Lord'a sunulur.
+6. **Ödül, Eskalasyon ve Yeni Chunk Açılımı:** Sunu tamamlandığında yeni inşa teknolojileri/mucizeler açılır ve mevcut açık bölgeye komşu kapalı Chunk'lardan **rastgele 1 tanesinin üzerindeki Kara Bulut kalkarak** o Chunk o sırada (**1 ila 3 doğal mağara** ile) oluşturulur.
 
 ---
 
@@ -39,8 +40,9 @@
 - **Ayrık Zaman Döngüsü:** Oyun içi zaman/simülasyon mantığı (`20 TPS` - duraklatılabilir ve hızlandırılabilir) ve Ekran Çizimi (`60+ FPS`) birbirinden bağımsızdır.
 - **Sıfır Fizik Motoru:** Tüm hareketler, vagon rayları ve lojistik akışı Grid/Chunk indeksleri üzerinden mantıksal olarak hesaplanır.
 - **Pixel Art Ölçek Hiyerarşisi:**
+  - `128x128 px` (Görsel) / `1x1 Kare` (Mantıksal Etkileşim & Y-Sorting): Merkezi Altın Sunu Sunağı (`altar_golden_128.png`) görsel olarak `4x4` kare boyutundadır ancak haritada **sadece tek bir zemin karesi** kaplar; Y-Sorting (Custom Pivot) ile Yugg'lar heykelin arkasından yürüyebilir ve ön merdiven കരesinden sunağın üstüne çıkıyormuş gibi etkileşime girer.
   - `32x32 px`: Harita zemin kareleri (`dirt`, `stone`), yüzey maden yatakları ve binalar (Mağara/Maden ise vurgulama amaçlı `48x48 px` merkezli).
-  - `16x16 px`: Yugg'lar, mağara faunası (böcekler/kertenkeleler), mantarlar/küçük bitkiler ve raylı vagonlar.
+  - `16x16 px` (Harita Dünya Boyutu): Yugg'lar (doku çözünürlüğü `24x24 px` 4 kare yürüme animasyonu - `yugg_walk_24x24.png`, harita üzerinde `16x16 px` alanda çizilir), mağara faunası (böcekler/kertenkeleler), mantarlar/küçük bitkiler ve raylı vagonlar.
   - `8x8 px`: Yugg sırtında veya vagonlarda taşınan cevherler ve durum ikonları.
 
 ## Hızlı Çalıştırma Betikleri
