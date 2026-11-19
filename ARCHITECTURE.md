@@ -36,9 +36,11 @@ Java'da her nesne (Object) 12-16 byte başlık (header) ve 4-8 byte referans yü
 - **Simulation Tick (Sabit 20 TPS / 50ms):** Oyun içi zamanı temsil eder. Madencilik, Yugg hareketleri, İtaat/Korku/İş Tatmini hesaplamaları, döküm kanalları, cüruf birikimi ve raylı vagon lojistiği sabit zaman adımlarıyla deterministik olarak çalışır. Oyuncu simülasyonu duraklattığında (`paused`) oyun içi zaman durur ancak kamera/UI (Render) 60 FPS akmaya devam eder.
 - **Render Loop (60+ FPS):** Simülasyon durumunu salt-okunur (read-only) olarak çizer; Makro (Song of Syx şematik ısı/yoğunluk görünümü) ve Mikro (Mindustry kare/eşya ve mouse hover bilgi görünümü) katmanlarını yönetir.
 - **Görsel Ölçek Standartları (2'nin Kuvvetleri - Bitwise Uyumlu):**
-  - `32x32 px` (`TILE_PIXEL_SIZE = 32`): Zemin kareleri (`dirt_32.png`, `stone_32.png`), yüzey madenleri ve standart binalar (Mağara/Maden girişleri `cave_transparent.png` olarak `48x48 px` merkezli çizilir).
+  - `32x32 px` (`TILE_PIXEL_SIZE = 32`): Zemin kareleri (`dirt_32.png`, `stone_32.png`) ve standart binalar.
+  - `48x48 px` (Merkezli Bina Çizim Ölçeği): Mağara/Maden girişleri (`cave_transparent.png`) ve **3 Seviyeli Depolama Binaları** (`storage_lvl1.png`, `storage_lvl2.png`, `storage_lvl3.png` — `64x64 px` kaynak dokudan `1x1` etkileşim karesi üzerine `48x48 px` merkezli olarak çizilir).
+  - `24x24 px` (Yüzey Hammaddeleri): Doğal yüzey kaynakları (`copper_24.png`, `marble_24.png`, `basalt_24.png`, `mushroom_24.png`) `24x24 px` şeffaf PNG olarak `32x32` zemin karesinin tam ortasında (`+4, +4 px` ofset ile) çizilir; böylece hem zemin dokusu kenarlardan görünür kalır hem de Yugg doku çözünürlüğüyle (`24x24`) birebir aynı piksel yoğunluğu korunur.
   - `128x128 px` (Görsel Boyut) / `1x1 Kare` (Mantıksal Etkileşim & Y-Sorting Pivotu): Merkezi Altın İlahi Sunak (`altar_golden_128.png`) görsel olarak `4x4` kare (`128x128 px`) heybetinde çizilir ancak `Chunk` dizisinde **yalnızca tek bir zemin karesi (`1x1`)** kaplar. **Y-Sorting / Custom Pivot (`Transparency Sort Axis`)** tekniği sayesinde sunağın etkileşim karesinin üstündeki (`Y < altarPivotY`) Yugg'lar heykelin arkasından geçer, etkileşim karesine (`Y >= altarPivotY`) gelen Yugg'lar ise sunağın ön merdivenlerinden yukarı çıkıyormuş gibi sunağın önünde/üstünde çizilir.
-  - `16x16 px` (Dünya/Harita Çizim Ölçeği): Yugg işçileri (`yugg_walk_24x24.png` — 4 kare `96x24` yürüme animasyonu dokusu, GPU üzerinde `16x16` dünya birimi olarak çizilir), hayvanlar, mantarlar/küçük bitkiler ve vagonlar (32x32 karenin içinde ferah hareket alanı sağlar).
+  - `16x16 px` (Dünya/Harita Çizim Ölçeği): Yugg işçileri (`yugg_walk_24x24.png` — 4 kare `96x24` yürüme animasyonu dokusu, GPU üzerinde `16x16` dünya birimi olarak çizilir), hayvanlar, küçük bitkiler ve vagonlar (32x32 karenin içinde ferah hareket alanı sağlar).
   - `8x8 px`: Taşınan cevherler ve mikro durum ikonları.
 
 ---
@@ -50,7 +52,9 @@ Java'da her nesne (Object) 12-16 byte başlık (header) ve 4-8 byte referans yü
    - **Aşama 1 (Manuel):** Taşıyıcı Yugg'lar kaynakları sırtlarında taşır.
    - **Aşama 2 (Döküm Kanalları & Cüruf):** Madenden çıkan ham cevher dökümhaneye akar; arıtılmış metal Sunak/atölyeye giderken yan ürün olan **Cüruf (Slag)** atık sahasına yönlendirilir (darboğaz olursa üretim kilitlenir).
    - **Aşama 3 (Raylı Vagon & Lokomotifçi Yugg):** Yönlü ray ızgaraları üzerinde yüksek kapasiteli vagonlar hareket eder; yüzlerce taşıyıcı yerine sadece 3-5 lokomotifçi Yugg tüm ana hattı yönetir.
-3. **Depolama Binaları (Storage) vs Merkezi Sunu Sunağı (`CentralAltar`) ve İlahi İstek Motoru:**
-   - **Depolama Ayrımı:** Sunak genel bir koloni deposu değildir. Üretilen hammaddeler ve işlenmiş eşyalar **Depolama Binalarına (Storage)** veya diğer üretim zincirlerine taşınır; yalnızca Kadim Lord'un isteğine göre **Depodan -> Sunağa** taşınan materyaller ve kurban edilen Yugg'lar Sunak üzerinde İlahi Sunu olarak kaydedilir.
-   - **İlahi Sunu Tamamlanması & Harita Genişlemesi:** Aktif İlahi İstek tamamlandığında yeni teknoloji/mucize kilidi açılır ve açık Chunk'ların komşularından rastgele 1 tanesinin üzerindeki **Kara Bulutlar** kalkarak o Chunk anında oluşturulur.
-   - **Önemli Not (Test Değerleri):** İlahi İstek (Divine Demand) tablolarındaki kota miktarları **sadece test amaçlıdır ve daimi (nihai oyun dengesi) değildir**.
+3. **3 Seviyeli Depolama Binaları (`StorageManager`), Yugg Toplama/Taşıma (`YuggColonyManager`) ve Merkezi Sunu Sunağı (`CentralAltar`):**
+   - **3 Seviyeli Depo Mimarisi:** Depolar Seviye 1 olarak inşa edilir ve Seviye 2 -> Seviye 3 olarak yükseltilebilir (`storage_lvl1.png`, `storage_lvl2.png`, `storage_lvl3.png`). Test kapasiteleri (daimi değildir): Seviye 1 = `500`, Seviye 2 = `1.500`, Seviye 3 = `5.000`.
+   - **İşçi Yönetim Paneli ve Lojistik Akışı:**
+     - **Yüzey Toplayıcıları (`Kaynak -> Depo`):** Yönetim panelinden `Bakır`, `Mermer`, `Bazalt` veya `Yabani Mantar` toplama görevine (`+`/`-`) atanan Yugg'lar haritadaki en yakın kaynağa yürür, kazar, sırtında `10x10 px` kaynak ikonuyla en yakın boş Depoya götürüp bırakır.
+     - **Sunak Taşıyıcıları (`Depo -> Sunak`):** Yönetim panelinden `Sunak Taşıyıcısı` görevine atanan Yugg'lar, panelde seçili olan kaynağı (`Bakır / Mermer / Bazalt / Mantar`) Depodan çeker ve Merkezi Altın Sunağa `(32, 32)` götürerek Kadim Lord'a sunar.
+   - **Önemli Not (Test Değerleri):** Depo kapasiteleri ve İlahi İstek (Divine Demand) tablolarındaki kota miktarları **sadece test amaçlıdır ve daimi (nihai oyun dengesi) değildir**.

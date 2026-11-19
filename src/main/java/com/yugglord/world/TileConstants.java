@@ -53,13 +53,31 @@ public final class TileConstants {
 
     // --- DOLULUK VE DURUM BAYRAKLARI (occupancyFlags - Bitmask) ---
     public static final byte FLAG_NONE = 0;
-    public static final byte FLAG_SOLID = 1 << 0;         // Bit 0 (1): Yürünebilir mi / Engel var mı?
-    public static final byte FLAG_HAS_BUILDING = 1 << 1;  // Bit 1 (2): Üzerinde bina (veya imar edilmiş Maden) var mı?
-    public static final byte FLAG_RESERVED = 1 << 2;      // Bit 2 (4): Bir Yugg tarafından rezerve edildi mi?
-    public static final byte FLAG_CAVE_ENTRANCE = 1 << 3; // Bit 3 (8): Bu karede doğal bir mağara var mı?
-    public static final byte FLAG_CENTRAL_ALTAR = 1 << 4; // Bit 4 (16): Bu karede Merkezi Altın Sunak (Y-Sort Pivotu) var mı?
+    public static final byte FLAG_SOLID = 1 << 0;            // Bit 0 (1): Yürünebilir mi / Engel var mı?
+    public static final byte FLAG_HAS_BUILDING = 1 << 1;     // Bit 1 (2): Üzerinde bina (veya imar edilmiş Maden) var mı?
+    public static final byte FLAG_RESERVED = 1 << 2;         // Bit 2 (4): Bir Yugg tarafından rezerve edildi mi?
+    public static final byte FLAG_CAVE_ENTRANCE = 1 << 3;    // Bit 3 (8): Bu karede doğal bir mağara var mı?
+    public static final byte FLAG_CENTRAL_ALTAR = 1 << 4;    // Bit 4 (16): Bu karede Merkezi Altın Sunak (Y-Sort Pivotu) var mı?
+    public static final byte FLAG_STORAGE_BUILDING = 1 << 5; // Bit 5 (32): Bu karede Depolama Binası (Seviye 1-3) var mı?
 
     // --- ÖZEL BİNA / YAPI ENTITY SABİTLERİ ---
     public static final int NO_ENTITY = -1;
     public static final int CENTRAL_ALTAR_ENTITY_ID = 1;
+    public static final int STORAGE_ENTITY_ID_BASE = 2000;
+
+    // --- 3 SEVİYELİ DEPO (STORAGE) SABİTLERİ (Test Değerleri - Daimi Değildir) ---
+    public static final byte STORAGE_MIN_LEVEL = 1;
+    public static final byte STORAGE_MAX_LEVEL = 3;
+    public static final int STORAGE_CAPACITY_LVL1 = 500;
+    public static final int STORAGE_CAPACITY_LVL2 = 1500;
+    public static final int STORAGE_CAPACITY_LVL3 = 5000;
+
+    // --- YUGG İŞÇİ GÖREV / ROL SABİTLERİ (SoA / ECS) ---
+    public static final byte JOB_IDLE = 0;            // Boşta (Görev bekleyen işçi)
+    public static final byte JOB_GATHER_COPPER = 1;   // Yüzeyden Bakır toplayıp Depoya taşıyan
+    public static final byte JOB_GATHER_MARBLE = 2;   // Yüzeyden Mermer toplayıp Depoya taşıyan
+    public static final byte JOB_GATHER_BASALT = 3;   // Yüzeyden Bazalt toplayıp Depoya taşıyan
+    public static final byte JOB_GATHER_MUSHROOM = 4; // Yüzeyden Yabani Mantar toplayıp Depoya taşıyan
+    public static final byte JOB_HAUL_TO_ALTAR = 5;   // Seçili kaynağı Depodan alıp Sunağa taşıyan
+    public static final int TOTAL_JOB_TYPES = 6;
 }

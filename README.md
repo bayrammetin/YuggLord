@@ -40,14 +40,16 @@
 - **Ayrık Zaman Döngüsü:** Oyun içi zaman/simülasyon mantığı (`20 TPS` - duraklatılabilir ve hızlandırılabilir) ve Ekran Çizimi (`60+ FPS`) birbirinden bağımsızdır.
 - **Sıfır Fizik Motoru:** Tüm hareketler, vagon rayları ve lojistik akışı Grid/Chunk indeksleri üzerinden mantıksal olarak hesaplanır.
 - **Pixel Art Ölçek Hiyerarşisi:**
-  - `128x128 px` (Görsel) / `1x1 Kare` (Mantıksal Etkileşim & Y-Sorting): Merkezi Altın Sunu Sunağı (`altar_golden_128.png`) görsel olarak `4x4` kare boyutundadır ancak haritada **sadece tek bir zemin karesi** kaplar; Y-Sorting (Custom Pivot) ile Yugg'lar heykelin arkasından yürüyebilir ve ön merdiven കരesinden sunağın üstüne çıkıyormuş gibi etkileşime girer.
-  - `32x32 px`: Harita zemin kareleri (`dirt`, `stone`), yüzey maden yatakları ve binalar (Mağara/Maden ise vurgulama amaçlı `48x48 px` merkezli).
-  - `16x16 px` (Harita Dünya Boyutu): Yugg'lar (doku çözünürlüğü `24x24 px` 4 kare yürüme animasyonu - `yugg_walk_24x24.png`, harita üzerinde `16x16 px` alanda çizilir), mağara faunası (böcekler/kertenkeleler), mantarlar/küçük bitkiler ve raylı vagonlar.
-  - `8x8 px`: Yugg sırtında veya vagonlarda taşınan cevherler ve durum ikonları.
+  - `128x128 px` (Görsel) / `1x1 Kare` (Mantıksal Etkileşim & Y-Sorting): Merkezi Altın Sunu Sunağı (`altar_golden_128.png`) görsel olarak `4x4` kare boyutundadır ancak haritada **sadece tek bir zemin karesi** kaplar; Y-Sorting (Custom Pivot) ile Yugg'lar heykelin arkasından yürüyebilir ve ön merdiven karesinden sunağın üstüne çıkıyormuş gibi etkileşime girer.
+  - `48x48 px` (Harita Çizim Boyutu) / `1x1 Kare` (Etkileşim): Doğal Mağaralar / Maden Binaları (`cave_transparent.png`) ve **3 Seviyeli Depo Binaları** (`storage_lvl1.png` — Sundurmalı & Vinçli Depo, `storage_lvl2.png` — Taş Kemerli & Demir Kuşaklı Kiler Depo, `storage_lvl3.png` — Zırhlı & Rıhtımlı Gelişmiş Depo; `64x64 px` doku çözünürlüğü, haritada `1x1` kare üzerinde `48x48 px` merkezli çizilir).
+  - `32x32 px`: Harita zemin kareleri (`dirt_32.png`, `stone_32.png`) ve standart binalar.
+  - `24x24 px`: Yüzey hammaddeleri (`copper_24.png`, `marble_24.png`, `basalt_24.png`, `mushroom_24.png`) — `32x32` zemin karesinin merkezine `+4 px` kenar boşluğuyla çizilir.
+  - `16x16 px` (Harita Dünya Boyutu): Yugg'lar (doku çözünürlüğü `24x24 px` 4 kare yürüme animasyonu - `yugg_walk_24x24.png`, harita üzerinde `16x16 px` alanda çizilir), mağara faunası (böcekler/kertenkeleler), küçük bitkiler ve raylı vagonlar.
+  - `8x8` / `10x10 px`: Yugg sırtında veya vagonlarda taşınan cevherler ve durum ikonları.
 
 ## Hızlı Çalıştırma Betikleri
 - **`run_tests.bat`**: Tüm birim testlerini (Faz 1 Grid/Chunk ve Faz 2 20 TPS Simülasyon Saati) derler ve konsolda çalıştırır.
-- **`run_preview.bat`**: Görsel Harita ve Chunk Önizleyicisini (`MapPreviewApp`) açar (`WASD` kamera, `Mouse Wheel` Mikro/Makro zoom, `Mouse Hover` kare denetçisi, `Sol Tık` mağarayı Maden binasına imar etme, `Boşluk` oyun içi zamanı duraklatma).
+- **`run_preview.bat`**: Görsel Harita ve Chunk Önizleyicisini (`MapPreviewApp`) açar (Üstte her zaman görünür `Yugg Nüfusu` göstergesi, `F11` ile teknik bilgi/hover pencerelerini açıp kapatma, `WASD`/`Shift` kamera, `Mouse Wheel` Mikro/Makro zoom, `Sol Tık` mağarayı Maden binasına imar etme, `U` komşu Chunk açma, `Boşluk` oyun içi zamanı duraklatma).
 
 Detaylı dökümanlar:
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — Veri yapıları, bellek düzeni ve teknik mimari kararlar.
