@@ -228,6 +228,46 @@ public final class StorageManager {
         return bestSlot;
     }
 
+    /**
+     * Tüm depolardaki toplam stok miktarı istenen miktarı karşılıyor mu kontrol eder.
+     */
+    public boolean hasEnoughAcrossAll(byte itemType, int requiredAmount) {
+        if (requiredAmount <= 0) {
+            return true;
+        }
+        return getTotalStoredAcrossAll(itemType) >= requiredAmount;
+    }
+
+    /**
+     * İki farklı kaynak türünden tüm depolardaki toplam stok yeterli mi kontrol eder,
+     * yeterliyse sırayla depolardan düşer (İnşa, Seviye Yükseltme, Tünel Açma maliyetleri için).
+     *
+     * @return Kaynaklar yeterli olup harcandıysa true, yetersizse hiçbir şey harcamadan false.
+     */
+    public boolean consumeResourcesAcrossAll(byte resA, int amountA, byte resB, int amountB) {
+        if (!hasEnoughAcrossAll(resA, amountA) || !hasEnoughAcrossAll(resB, amountB)) {
+            return false;
+        }
+        withdrawAcrossAll(resA, amountA);
+        withdrawAcrossAll(resB, amountB);
+        return true;
+    }
+
+    /**
+     * Belirtilen miktarda kaynağı tüm depolardan sırayla çeker.
+     */
+    public int withdrawAcrossAll(byte itemType, int totalToWithdraw) {
+        if (itemType <= RESOURCE_NONE || itemType >= MAX_ITEM_TYPES || totalToWithdraw <= 0) {
+            return 0;
+        }
+        int remaining = totalToWithdraw;
+        for (int s = 0; s < storageCount && remaining > 0; s++) {
+            int taken = withdraw(s, itemType, remaining);
+            remaining -= taken;
+        }
+        return totalToWithdraw - remaining;
+    }
+
     public int getStorageCount() {
         return storageCount;
     }

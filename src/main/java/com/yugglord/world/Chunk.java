@@ -5,7 +5,7 @@ import java.util.Arrays;
 import static com.yugglord.world.TileConstants.*;
 
 /**
- * 32x32 (1024 kare) boyutunda Veri Odaklı (Data-Oriented / SoA) Chunk sınıfı.
+ * 64x64 (4096 kare) boyutunda Veri Odaklı (Data-Oriented / SoA) Chunk sınıfı.
  * İçerisinde hiçbir "Tile" nesnesi barındırmaz; tüm veriler CPU L1 Cache dostu
  * tek boyutlu ilkel (primitive) dizilerde tutulur.
  *
@@ -20,7 +20,7 @@ public final class Chunk {
     public final int chunkX;
     public final int chunkY;
 
-    // --- 1024 KARELİK DÜZLEŞTİRİLMİŞ İLKEL (PRIMITIVE) DİZİLER ---
+    // --- 4096 KARELİK DÜZLEŞTİRİLMİŞ İLKEL (PRIMITIVE) DİZİLER ---
     public final byte[] terrainTypes;
     public final byte[] surfaceResourceTypes;
     public final short[] surfaceResourceAmounts;

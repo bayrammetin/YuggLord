@@ -1,0 +1,549 @@
+package com.yugglord.world;
+
+import static com.yugglord.world.TileConstants.*;
+
+/**
+ * Faz 3 (Adım 3.3): 6 Seviyeli, Tünelli ve İç Rezervli Maden Binası Yöneticisi (MineManager - SoA / Zero-GC).
+ *
+ * Oyun Mekanikleri ve Kurallar:
+ * 1. Doğal Mağara -> Maden Binası:
+ *    - Haritadaki doğal mağaralar kaynak harcanarak (veya inşa edilerek) Seviye 1 Maden Binasına dönüştürülür.
+ * 2. Seviyeye Göre Çıkarılabilen Cevherler:
+ *    - 1. Seviye: Bakır, Bazalt, Mermer (3 kaynak)
+ *    - 2. Seviye: Bakır, Bazalt, Mermer, Kömür (4 kaynak)
+ *    - 3. Seviye: Bakır, Bazalt, Mermer, Kömür, Kalay (5 kaynak)
+ *    - 4. Seviye: Bakır, Bazalt, Mermer, Kömür, Kalay, Demir (6 kaynak)
+ *    - 5. Seviye: Bakır, Bazalt, Mermer, Kömür, Kalay, Demir, Bramit (7 kaynak - evrene özgü)
+ *    - 6. Seviye: Bakır, Bazalt, Mermer, Kömür, Kalay, Demir, Bramit, Ramtin (8 kaynak - evrene özgü)
+ * 3. Tünel Sistemi:
+ *    - İlk seviyede (Seviye 1) madende sadece 1 tünel bulunur ve maksimum tünel sayısı 1'dir.
+ *    - 2. seviyeden itibaren maksimum tünel sayısı = (Seviye + 2) olur:
+ *      (Seviye 1: 1, Seviye 2: 4, Seviye 3: 5, Seviye 4: 6, Seviye 5: 7, Seviye 6: 8 tünel).
+ *    - Yeni tüneller belirli kaynak karşılığında açılır. Her tünelde o seviyede açık olan kaynaklardan
+ *      istenilen seçilebilir (farklı tüneller aynı kaynağı veya farklı kaynakları çıkarabilir).
+ * 4. Tünel Başına Yugg Sınırı ve İçeride Çalışma:
+ *    - Tünel başına maksimum Yugg sınırı = 5 * MadenSeviyesi (S1: 5, S2: 10, S3: 15, S4: 20, S5: 25, S6: 30).
+ *    - Örneğin 6. seviye bir madende 8 tünel * 30 Yugg = maksimum 240 Yugg çalışabilir.
+ *    - Tünele atanan Yugg yürüyerek madenin kapısına gider, içeri girer (haritada görünmez olur) ve sadece
+ *      içerideki Yugg sayısına göre üretim yapılır. İçeride Yugg yoksa üretim olmaz.
+ * 5. Maden İç Rezervi (Stok):
+ *    - Çıkarılan cevherler madenin kendi iç rezervinde (limitsiz tampon stok) birikir ve
+ *      Maden Taşıyıcısı (JOB_MINE_HAULER) Yugg gelip alana kadar madende bekler.
+ */
+public final class MineManager {
+
+    public static final int MAX_MINES = 64;
+
+    // Bir tüneldeki 1 Yugg'un 1 birim cevher üretmesi için gereken iş-tick eşiği
+    // (20 TPS'de: 1 Yugg 40 tick = 2 saniyede 1 cevher; 5 Yugg 8 tick = 0.4 saniyede 1 cevher üretir)
+    public static final int WORK_TICKS_PER_ORE_UNIT = 40;
+
+    // Maden seviyesine göre açılan cevherlerin sıralı tablosu (İndeks 0..7)
+    private static final byte[] MINE_ORE_PROGRESSION = {
+        RESOURCE_COPPER,   // 0: Seviye 1+
+        RESOURCE_BASALT,   // 1: Seviye 1+
+        RESOURCE_MARBLE,   // 2: Seviye 1+
+        RESOURCE_COAL,     // 3: Seviye 2+
+        RESOURCE_TIN,      // 4: Seviye 3+
+        RESOURCE_IRON,     // 5: Seviye 4+
+        RESOURCE_BRAMIT,   // 6: Seviye 5+ (Evrene özgü element)
+        RESOURCE_RAMTIN    // 7: Seviye 6  (Evrene özgü element)
+    };
+
+    private int mineCount = 0;
+
+    // --- MADEN BİNASI SoA DİZİLERİ ---
+    private final int[] worldX = new int[MAX_MINES];
+    private final int[] worldY = new int[MAX_MINES];
+    private final byte[] levels = new byte[MAX_MINES];
+    private final byte[] unlockedTunnelCounts = new byte[MAX_MINES];
+    private final int[] totalReserveStored = new int[MAX_MINES];
+
+    // --- TÜNEL SoA DİZİLERİ (Düzleştirilmiş 1D: [mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx]) ---
+    private final byte[] tunnelResourceTypes = new byte[MAX_MINES * MAX_TUNNELS_PER_MINE];
+    private final short[] tunnelAssignedWorkers = new short[MAX_MINES * MAX_TUNNELS_PER_MINE]; // Atanan toplam (yolda + içeride)
+    private final short[] tunnelInsideWorkers = new short[MAX_MINES * MAX_TUNNELS_PER_MINE];   // Madenin içine girmiş aktif çalışan
+    private final int[] tunnelWorkProgress = new int[MAX_MINES * MAX_TUNNELS_PER_MINE];
+
+    // --- MADEN İÇ REZERV (STOK) DİZİSİ (Düzleştirilmiş 1D: [mineSlot * MAX_ITEM_TYPES + itemType]) ---
+    private final int[] internalReserves = new int[MAX_MINES * MAX_ITEM_TYPES];
+
+    /**
+     * Belirtilen Maden Seviyesinde (1..6) açılabilecek maksimum tünel sayısını döner.
+     * Kural: İlk seviye (1) hariç, Seviye + 2 = Maksimum Tünel Sayısı.
+     * (Seviye 1 -> 1 tünel, Seviye 2 -> 4 tünel, Seviye 3 -> 5 tünel, Seviye 4 -> 6 tünel, Seviye 5 -> 7 tünel, Seviye 6 -> 8 tünel)
+     */
+    public static int getMaxTunnelsForLevel(byte level) {
+        if (level <= 1) {
+            return 1;
+        }
+        return Math.min(MAX_TUNNELS_PER_MINE, level + 2);
+    }
+
+    /**
+     * Belirtilen Maden Seviyesinde (1..6) tek bir tünelde çalışabilecek maksimum Yugg sınırını döner.
+     * Kural: Başlangıçta 5, seviye sayısı çarpanı ile artar (5 * level).
+     * (Seviye 1 -> 5, Seviye 2 -> 10, Seviye 3 -> 15, Seviye 4 -> 20, Seviye 5 -> 25, Seviye 6 -> 30)
+     */
+    public static int getMaxWorkersPerTunnelForLevel(byte level) {
+        int lvl = Math.max(1, Math.min(MINE_MAX_LEVEL, level));
+        return BASE_WORKERS_PER_TUNNEL * lvl;
+    }
+
+    /**
+     * Belirtilen Maden Seviyesinde (1..6) çıkarılabilir kaynak türü sayısını döner.
+     * (Seviye 1 -> 3 kaynak [Bakır, Bazalt, Mermer], Seviye 2 -> 4 [+Kömür], ..., Seviye 6 -> 8 [+Ramtin])
+     */
+    public static int getAvailableResourceCountForLevel(byte level) {
+        int lvl = Math.max(1, Math.min(MINE_MAX_LEVEL, level));
+        return Math.min(MINE_ORE_PROGRESSION.length, lvl + 2);
+    }
+
+    /**
+     * Belirtilen Maden Seviyesinde (1..6) çıkarılabilir kaynakların listesini kopya olmadan indeksle okumak için döner.
+     */
+    public static byte getAvailableResourceAt(byte level, int index) {
+        int count = getAvailableResourceCountForLevel(level);
+        if (index < 0 || index >= count) {
+            return RESOURCE_COPPER;
+        }
+        return MINE_ORE_PROGRESSION[index];
+    }
+
+    /**
+     * Verilen kaynağın belirtilen Maden Seviyesinde çıkarılabilir olup olmadığını kontrol eder.
+     */
+    public static boolean isResourceUnlockedAtLevel(byte level, byte resourceType) {
+        int count = getAvailableResourceCountForLevel(level);
+        for (int i = 0; i < count; i++) {
+            if (MINE_ORE_PROGRESSION[i] == resourceType) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // --- GEÇİCİ TEST MALİYETLERİ (Daimi Değildir - Oynanış Testleri İçin) ---
+
+    public static int getBuildMineMarbleCost() {
+        return 15;
+    }
+
+    public static int getBuildMineBasaltCost() {
+        return 15;
+    }
+
+    public static int getUpgradeMineBasaltCost(byte currentLevel) {
+        return currentLevel * 20;
+    }
+
+    public static int getUpgradeMineCopperCost(byte currentLevel) {
+        return currentLevel * 15;
+    }
+
+    public static int getUnlockTunnelCopperCost(int currentUnlockedTunnels) {
+        return currentUnlockedTunnels * 15;
+    }
+
+    public static int getUnlockTunnelMarbleCost(int currentUnlockedTunnels) {
+        return currentUnlockedTunnels * 15;
+    }
+
+    /**
+     * Haritadaki doğal bir mağarayı Seviye 1 Maden Binasına dönüştürür.
+     * Eğer storageManager != null ise inşa maliyetini (15 Mermer + 15 Bazalt) depodan harcar;
+     * depoda yeterli kaynak yoksa -1 döner. (Testlerde doğrudan ücretsiz kurmak için storageManager = null verilebilir).
+     *
+     * @return Oluşturulan Maden slotu (0..mineCount-1), başarısızsa -1.
+     */
+    public int constructMineOnCave(WorldGrid world, int wx, int wy, StorageManager storageManager) {
+        if (mineCount >= MAX_MINES) {
+            throw new IllegalStateException("Maksimum maden binasi sinirina ulasildi: " + MAX_MINES);
+        }
+        int cx = WorldGrid.toChunkCoord(wx);
+        int cy = WorldGrid.toChunkCoord(wy);
+        int lx = WorldGrid.toLocalCoord(wx);
+        int ly = WorldGrid.toLocalCoord(wy);
+
+        Chunk chunk = world.getChunk(cx, cy);
+        if (chunk == null || !chunk.hasFlag(lx, ly, FLAG_CAVE_ENTRANCE)) {
+            return -1;
+        }
+
+        int targetTileIdx = Chunk.toIndex(lx, ly);
+        int foundCaveSlot = -1;
+        for (int s = 0; s < chunk.getCaveCount(); s++) {
+            if (chunk.getCaveTileIndex(s) == targetTileIdx) {
+                if (chunk.isCaveConvertedToMine(s)) {
+                    return getMineSlotAt(wx, wy);
+                }
+                foundCaveSlot = s;
+                break;
+            }
+        }
+        if (foundCaveSlot < 0) {
+            return -1;
+        }
+
+        if (storageManager != null) {
+            if (!storageManager.consumeResourcesAcrossAll(
+                    RESOURCE_MARBLE, getBuildMineMarbleCost(),
+                    RESOURCE_BASALT, getBuildMineBasaltCost())) {
+                return -1;
+            }
+        }
+
+        int mineSlot = mineCount++;
+        worldX[mineSlot] = wx;
+        worldY[mineSlot] = wy;
+        levels[mineSlot] = MINE_MIN_LEVEL;
+        unlockedTunnelCounts[mineSlot] = 1; // Seviye 1'de 1 tünel açık başlar
+        totalReserveStored[mineSlot] = 0;
+
+        int baseTunnelIdx = mineSlot * MAX_TUNNELS_PER_MINE;
+        for (int t = 0; t < MAX_TUNNELS_PER_MINE; t++) {
+            tunnelResourceTypes[baseTunnelIdx + t] = RESOURCE_COPPER; // Varsayılan ilk tünel seçimi: Bakır
+            tunnelAssignedWorkers[baseTunnelIdx + t] = 0;
+            tunnelInsideWorkers[baseTunnelIdx + t] = 0;
+            tunnelWorkProgress[baseTunnelIdx + t] = 0;
+        }
+
+        chunk.convertCaveToMineBuilding(foundCaveSlot, MINE_ENTITY_ID_BASE + mineSlot);
+        return mineSlot;
+    }
+
+    /**
+     * Maden binasının seviyesini 1 artırır (Seviye 1 -> ... -> Maksimum Seviye 6).
+     * Seviye arttığında yeni derin cevherler açılır, tünel başına Yugg kapasitesi (5 * Seviye) artar
+     * ve maksimum açılabilecek tünel sınırı (Seviye + 2) yükselir.
+     *
+     * @param storageManager Maliyet düşülecek depo yöneticisi (Ücretsiz test/yükseltme için null verilebilir).
+     * @return Yükseltme başarılıysa true.
+     */
+    public boolean upgradeMineLevel(int mineSlot, StorageManager storageManager) {
+        checkMineSlot(mineSlot);
+        byte currentLvl = levels[mineSlot];
+        if (currentLvl >= MINE_MAX_LEVEL) {
+            return false;
+        }
+        if (storageManager != null) {
+            int basaltCost = getUpgradeMineBasaltCost(currentLvl);
+            int copperCost = getUpgradeMineCopperCost(currentLvl);
+            if (!storageManager.consumeResourcesAcrossAll(RESOURCE_BASALT, basaltCost, RESOURCE_COPPER, copperCost)) {
+                return false;
+            }
+        }
+        levels[mineSlot] = (byte) (currentLvl + 1);
+        return true;
+    }
+
+    /**
+     * Madende yeni bir tünel açar (Seviye 2 ve üzerinde, o seviyenin maksimum tünel sınırına kadar).
+     *
+     * @param storageManager Maliyet düşülecek depo yöneticisi (Ücretsiz test için null verilebilir).
+     * @return Yeni tünel açıldıysa true.
+     */
+    public boolean unlockNewTunnel(int mineSlot, StorageManager storageManager) {
+        checkMineSlot(mineSlot);
+        byte lvl = levels[mineSlot];
+        int currentTunnels = unlockedTunnelCounts[mineSlot];
+        int maxTunnels = getMaxTunnelsForLevel(lvl);
+        if (currentTunnels >= maxTunnels) {
+            return false;
+        }
+        if (storageManager != null) {
+            int copperCost = getUnlockTunnelCopperCost(currentTunnels);
+            int marbleCost = getUnlockTunnelMarbleCost(currentTunnels);
+            if (!storageManager.consumeResourcesAcrossAll(RESOURCE_COPPER, copperCost, RESOURCE_MARBLE, marbleCost)) {
+                return false;
+            }
+        }
+        int newTunnelIdx = currentTunnels;
+        unlockedTunnelCounts[mineSlot] = (byte) (currentTunnels + 1);
+        tunnelResourceTypes[mineSlot * MAX_TUNNELS_PER_MINE + newTunnelIdx] = RESOURCE_COPPER;
+        return true;
+    }
+
+    /**
+     * Belirtilen tünelde çıkarılacak cevher türünü ayarlar (Sadece o maden seviyesinde açık olan cevherler seçilebilir).
+     */
+    public boolean setTunnelResource(int mineSlot, int tunnelIdx, byte resourceType) {
+        checkMineAndTunnel(mineSlot, tunnelIdx);
+        if (!isResourceUnlockedAtLevel(levels[mineSlot], resourceType)) {
+            return false;
+        }
+        int flatIdx = mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx;
+        if (tunnelResourceTypes[flatIdx] != resourceType) {
+            tunnelResourceTypes[flatIdx] = resourceType;
+            tunnelWorkProgress[flatIdx] = 0;
+        }
+        return true;
+    }
+
+    /**
+     * Tünelde çıkarılacak cevheri o seviyede açık olan bir sonraki cevhere geçirir (UI döngüsel seçim butonu için).
+     */
+    public byte cycleTunnelResource(int mineSlot, int tunnelIdx) {
+        checkMineAndTunnel(mineSlot, tunnelIdx);
+        byte lvl = levels[mineSlot];
+        int availCount = getAvailableResourceCountForLevel(lvl);
+        int flatIdx = mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx;
+        byte current = tunnelResourceTypes[flatIdx];
+
+        int nextPos = 0;
+        for (int i = 0; i < availCount; i++) {
+            if (MINE_ORE_PROGRESSION[i] == current) {
+                nextPos = (i + 1) % availCount;
+                break;
+            }
+        }
+        byte nextRes = MINE_ORE_PROGRESSION[nextPos];
+        tunnelResourceTypes[flatIdx] = nextRes;
+        tunnelWorkProgress[flatIdx] = 0;
+        return nextRes;
+    }
+
+    /**
+     * 20 TPS Simülasyon Güncellemesi:
+     * Her madenin açık tünellerini tarar. SADECE madenin içine girmiş olan (tunnelInsideWorkers > 0)
+     * Yugg'lar üretim yapar; içeride Yugg yoksa üretim yapılmaz.
+     * Çıkan cevherler madenin kendi iç rezervinde (internalReserves) birikir.
+     */
+    public void updateTick() {
+        for (int m = 0; m < mineCount; m++) {
+            int openTunnels = unlockedTunnelCounts[m];
+            int baseIdx = m * MAX_TUNNELS_PER_MINE;
+
+            for (int t = 0; t < openTunnels; t++) {
+                int flatIdx = baseIdx + t;
+                int activeInside = tunnelInsideWorkers[flatIdx];
+                if (activeInside <= 0) {
+                    continue;
+                }
+                byte oreType = tunnelResourceTypes[flatIdx];
+                if (oreType <= RESOURCE_NONE || oreType >= MAX_ITEM_TYPES) {
+                    continue;
+                }
+
+                // İçerideki Yugg sayısı kadar iş ilerlemesi ekle
+                tunnelWorkProgress[flatIdx] += activeInside;
+                if (tunnelWorkProgress[flatIdx] >= WORK_TICKS_PER_ORE_UNIT) {
+                    int producedUnits = tunnelWorkProgress[flatIdx] / WORK_TICKS_PER_ORE_UNIT;
+                    tunnelWorkProgress[flatIdx] %= WORK_TICKS_PER_ORE_UNIT;
+
+                    internalReserves[m * MAX_ITEM_TYPES + oreType] += producedUnits;
+                    totalReserveStored[m] += producedUnits;
+                }
+            }
+        }
+    }
+
+    /**
+     * Maden Taşıyıcısı (JOB_MINE_HAULER) Yugg madenin kapısına geldiğinde iç rezervde birikmiş cevherden çeker.
+     * En çok birikmiş olan cevher türünü önceliklendirir.
+     *
+     * @param maxAmount Yugg'un taşıma kapasitesi (örn. 10)
+     * @param outItemType Çekilen cevherin türünü döndürmek için 1 elemanlı dizi (veya sadece getMostAbundantReserveType ile kullanılır)
+     * @return Çekilen miktar.
+     */
+    public int withdrawReserve(int mineSlot, byte itemType, int maxAmount) {
+        checkMineSlot(mineSlot);
+        if (itemType <= RESOURCE_NONE || itemType >= MAX_ITEM_TYPES || maxAmount <= 0) {
+            return 0;
+        }
+        int idx = mineSlot * MAX_ITEM_TYPES + itemType;
+        int current = internalReserves[idx];
+        int taken = Math.min(current, maxAmount);
+        if (taken <= 0) {
+            return 0;
+        }
+        internalReserves[idx] -= taken;
+        totalReserveStored[mineSlot] -= taken;
+        return taken;
+    }
+
+    /**
+     * Belirtilen madende şu an iç rezervde bulunan en yüksek miktarlı cevher türünü döner (Hiç yoksa RESOURCE_NONE).
+     */
+    public byte getMostAbundantReserveType(int mineSlot) {
+        checkMineSlot(mineSlot);
+        if (totalReserveStored[mineSlot] <= 0) {
+            return RESOURCE_NONE;
+        }
+        byte bestType = RESOURCE_NONE;
+        int bestAmt = 0;
+        int baseIdx = mineSlot * MAX_ITEM_TYPES;
+        for (byte res : MINE_ORE_PROGRESSION) {
+            int amt = internalReserves[baseIdx + res];
+            if (amt > bestAmt) {
+                bestAmt = amt;
+                bestType = res;
+            }
+        }
+        return bestType;
+    }
+
+    /**
+     * Verilen koordinata en yakın ve iç rezervinde taşınmayı bekleyen cevher bulunan Maden slotunu döner (Yoksa -1).
+     */
+    public int findNearestMineWithReserve(int fromWx, int fromWy) {
+        int bestSlot = -1;
+        int bestDistSq = Integer.MAX_VALUE;
+        for (int m = 0; m < mineCount; m++) {
+            if (totalReserveStored[m] <= 0) {
+                continue;
+            }
+            int dx = worldX[m] - fromWx;
+            int dy = worldY[m] - fromWy;
+            int distSq = dx * dx + dy * dy;
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq;
+                bestSlot = m;
+            }
+        }
+        return bestSlot;
+    }
+
+    // --- YUGG ATAMA VE İÇERİ GİRME / ÇIKMA SAYAÇ METOTLARI (YuggColonyManager Tarafından Çağrılır) ---
+
+    public boolean canAssignWorkerToTunnel(int mineSlot, int tunnelIdx) {
+        if (mineSlot < 0 || mineSlot >= mineCount) {
+            return false;
+        }
+        if (tunnelIdx < 0 || tunnelIdx >= unlockedTunnelCounts[mineSlot]) {
+            return false;
+        }
+        int flatIdx = mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx;
+        int maxWorkers = getMaxWorkersPerTunnelForLevel(levels[mineSlot]);
+        return tunnelAssignedWorkers[flatIdx] < maxWorkers;
+    }
+
+    void onWorkerAssignedToTunnel(int mineSlot, int tunnelIdx) {
+        checkMineAndTunnel(mineSlot, tunnelIdx);
+        tunnelAssignedWorkers[mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx]++;
+    }
+
+    void onWorkerEnteredTunnel(int mineSlot, int tunnelIdx) {
+        checkMineAndTunnel(mineSlot, tunnelIdx);
+        tunnelInsideWorkers[mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx]++;
+    }
+
+    void onWorkerUnassignedFromTunnel(int mineSlot, int tunnelIdx, boolean wasInside) {
+        checkMineAndTunnel(mineSlot, tunnelIdx);
+        int flatIdx = mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx;
+        if (tunnelAssignedWorkers[flatIdx] > 0) {
+            tunnelAssignedWorkers[flatIdx]--;
+        }
+        if (wasInside && tunnelInsideWorkers[flatIdx] > 0) {
+            tunnelInsideWorkers[flatIdx]--;
+        }
+    }
+
+    // --- SORGULAMA (GETTER) METOTLARI ---
+
+    public int getMineCount() {
+        return mineCount;
+    }
+
+    public int getMineSlotAt(int wx, int wy) {
+        for (int m = 0; m < mineCount; m++) {
+            if (worldX[m] == wx && worldY[m] == wy) {
+                return m;
+            }
+        }
+        return -1;
+    }
+
+    public int getMineWorldX(int mineSlot) {
+        checkMineSlot(mineSlot);
+        return worldX[mineSlot];
+    }
+
+    public int getMineWorldY(int mineSlot) {
+        checkMineSlot(mineSlot);
+        return worldY[mineSlot];
+    }
+
+    public byte getMineLevel(int mineSlot) {
+        checkMineSlot(mineSlot);
+        return levels[mineSlot];
+    }
+
+    public int getUnlockedTunnelCount(int mineSlot) {
+        checkMineSlot(mineSlot);
+        return unlockedTunnelCounts[mineSlot];
+    }
+
+    public int getMaxTunnelCount(int mineSlot) {
+        checkMineSlot(mineSlot);
+        return getMaxTunnelsForLevel(levels[mineSlot]);
+    }
+
+    public int getMaxWorkersPerTunnel(int mineSlot) {
+        checkMineSlot(mineSlot);
+        return getMaxWorkersPerTunnelForLevel(levels[mineSlot]);
+    }
+
+    public byte getTunnelResource(int mineSlot, int tunnelIdx) {
+        checkMineAndTunnel(mineSlot, tunnelIdx);
+        return tunnelResourceTypes[mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx];
+    }
+
+    public int getTunnelAssignedWorkers(int mineSlot, int tunnelIdx) {
+        checkMineAndTunnel(mineSlot, tunnelIdx);
+        return tunnelAssignedWorkers[mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx];
+    }
+
+    public int getTunnelInsideWorkers(int mineSlot, int tunnelIdx) {
+        checkMineAndTunnel(mineSlot, tunnelIdx);
+        return tunnelInsideWorkers[mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx];
+    }
+
+    public int getTotalAssignedWorkersInMine(int mineSlot) {
+        checkMineSlot(mineSlot);
+        int sum = 0;
+        int open = unlockedTunnelCounts[mineSlot];
+        int base = mineSlot * MAX_TUNNELS_PER_MINE;
+        for (int t = 0; t < open; t++) {
+            sum += tunnelAssignedWorkers[base + t];
+        }
+        return sum;
+    }
+
+    public int getTotalInsideWorkersInMine(int mineSlot) {
+        checkMineSlot(mineSlot);
+        int sum = 0;
+        int open = unlockedTunnelCounts[mineSlot];
+        int base = mineSlot * MAX_TUNNELS_PER_MINE;
+        for (int t = 0; t < open; t++) {
+            sum += tunnelInsideWorkers[base + t];
+        }
+        return sum;
+    }
+
+    public int getReserveAmount(int mineSlot, byte itemType) {
+        checkMineSlot(mineSlot);
+        if (itemType <= RESOURCE_NONE || itemType >= MAX_ITEM_TYPES) {
+            return 0;
+        }
+        return internalReserves[mineSlot * MAX_ITEM_TYPES + itemType];
+    }
+
+    public int getTotalReserveInMine(int mineSlot) {
+        checkMineSlot(mineSlot);
+        return totalReserveStored[mineSlot];
+    }
+
+    private void checkMineSlot(int mineSlot) {
+        if (mineSlot < 0 || mineSlot >= mineCount) {
+            throw new IndexOutOfBoundsException("Gecersiz Maden slotu: " + mineSlot);
+        }
+    }
+
+    private void checkMineAndTunnel(int mineSlot, int tunnelIdx) {
+        checkMineSlot(mineSlot);
+        if (tunnelIdx < 0 || tunnelIdx >= unlockedTunnelCounts[mineSlot]) {
+            throw new IndexOutOfBoundsException("Gecersiz veya kilitli Tunel indeksi: " + tunnelIdx);
+        }
+    }
+}

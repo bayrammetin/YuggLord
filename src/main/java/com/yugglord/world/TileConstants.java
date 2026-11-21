@@ -30,26 +30,35 @@ public final class TileConstants {
     public static final byte TERRAIN_STONE = 2;
     public static final byte TERRAIN_WATER = 3;
 
-    // --- YÜZEY VE DAĞ KAYNAKLARI / MATERYAL TÜRLERİ ---
+    // --- YÜZEY VE DAĞ KAYNAKLARI / MADEN CEVHERLERİ / MATERYAL TÜRLERİ ---
     public static final byte RESOURCE_NONE = 0;
-    public static final byte RESOURCE_MARBLE = 1;            // Mermer (Yüzey/Maden)
-    public static final byte RESOURCE_COPPER = 2;            // Ham Bakır (Yüzey/Maden)
-    public static final byte RESOURCE_BASALT = 3;            // Bazalt (Yüzey/Maden)
-    public static final byte RESOURCE_WILD_MUSHROOM = 4;     // Yabani Mantar (Yüzey/Tarım)
+    public static final byte RESOURCE_MARBLE = 1;            // Mermer (Yüzey / Maden S1+)
+    public static final byte RESOURCE_COPPER = 2;            // Ham Bakır (Yüzey / Maden S1+)
+    public static final byte RESOURCE_BASALT = 3;            // Bazalt (Yüzey / Maden S1+)
+    public static final byte RESOURCE_WILD_MUSHROOM = 4;     // Yabani Mantar (Yüzey / Tarım)
     public static final byte ITEM_REFINED_COPPER = 5;        // Arıtılmış Bakır (Dökümhane ürünü)
     public static final byte ITEM_BASALT_BLOCK = 6;          // İşlenmiş Bazalt Blok
     public static final byte ITEM_GLOWING_MUSHROOM_EXTRACT = 7; // Parlayan Mantar Özütü
     public static final byte ITEM_MUSHROOM_LIQUOR = 8;       // Mantar Likörü
     public static final byte ITEM_SLAG = 9;                  // Cüruf (Dökümhane yan ürünü / atık)
-    public static final int MAX_ITEM_TYPES = 16;             // İlkel dizi boyutu için üst sınır
+    public static final byte RESOURCE_COAL = 10;             // Kömür (Maden S2+)
+    public static final byte RESOURCE_TIN = 11;              // Kalay (Maden S3+)
+    public static final byte RESOURCE_IRON = 12;             // Demir (Maden S4+)
+    public static final byte RESOURCE_BRAMIT = 13;           // Bramit - Evrene özgü element (Maden S5+)
+    public static final byte RESOURCE_RAMTIN = 14;           // Ramtin - Evrene özgü element (Maden S6)
+    public static final int MAX_ITEM_TYPES = 20;             // İlkel dizi boyutu için üst sınır
 
-    // --- MAĞARA (CAVE) KURALLARI ---
+    // --- MAĞARA (CAVE) VE 6 SEVİYELİ TÜNELLİ MADEN (MINE) KURALLARI ---
     // Başlangıç Chunk'ında (0,0) her zaman 1 doğal mağara bulunur.
     // İlahi Sunu tamamlandıkça açılan yeni Chunk'larda ise en az 1, en fazla 3 doğal mağara bulunur.
     // Oyuncu mağarayı kaynak harcayıp imar edene kadar adı "Mağara"dır;
-    // imar edildiğinde "Maden" (Mine) adında özel bir binaya (buildingEntity) dönüşür.
+    // imar edildiğinde "Maden" (Mine) adında 6 seviyeli ve tünelli özel bir binaya dönüşür.
     public static final int MIN_CAVES_PER_CHUNK = 1;
     public static final int MAX_CAVES_PER_CHUNK = 3;
+    public static final byte MINE_MIN_LEVEL = 1;
+    public static final byte MINE_MAX_LEVEL = 6;
+    public static final int MAX_TUNNELS_PER_MINE = 8;        // Seviye 6'da maks tünel: 6 + 2 = 8 tünel
+    public static final int BASE_WORKERS_PER_TUNNEL = 5;     // Tünel başına Yugg sınırı = 5 * MadenSeviyesi (S6'da 30)
 
     // --- DOLULUK VE DURUM BAYRAKLARI (occupancyFlags - Bitmask) ---
     public static final byte FLAG_NONE = 0;
@@ -63,6 +72,7 @@ public final class TileConstants {
     // --- ÖZEL BİNA / YAPI ENTITY SABİTLERİ ---
     public static final int NO_ENTITY = -1;
     public static final int CENTRAL_ALTAR_ENTITY_ID = 1;
+    public static final int MINE_ENTITY_ID_BASE = 1000;
     public static final int STORAGE_ENTITY_ID_BASE = 2000;
 
     // --- 3 SEVİYELİ DEPO (STORAGE) SABİTLERİ (Test Değerleri - Daimi Değildir) ---
@@ -79,5 +89,25 @@ public final class TileConstants {
     public static final byte JOB_GATHER_BASALT = 3;   // Yüzeyden Bazalt toplayıp Depoya taşıyan
     public static final byte JOB_GATHER_MUSHROOM = 4; // Yüzeyden Yabani Mantar toplayıp Depoya taşıyan
     public static final byte JOB_HAUL_TO_ALTAR = 5;   // Seçili kaynağı Depodan alıp Sunağa taşıyan
-    public static final int TOTAL_JOB_TYPES = 6;
+    public static final byte JOB_MINE_WORKER = 6;     // Madenin içine girip tünelde cevher kazan madenci (Haritada görünmez)
+    public static final byte JOB_MINE_HAULER = 7;     // Maden iç rezervinde biriken cevherleri Depoya taşıyan taşımacı
+    public static final int TOTAL_JOB_TYPES = 8;
+
+    public static String getResourceDisplayName(byte resType) {
+        return switch (resType) {
+            case RESOURCE_COPPER -> "Bakir";
+            case RESOURCE_BASALT -> "Bazalt";
+            case RESOURCE_MARBLE -> "Mermer";
+            case RESOURCE_WILD_MUSHROOM -> "Mantar";
+            case RESOURCE_COAL -> "Komur";
+            case RESOURCE_TIN -> "Kalay";
+            case RESOURCE_IRON -> "Demir";
+            case RESOURCE_BRAMIT -> "Bramit";
+            case RESOURCE_RAMTIN -> "Ramtin";
+            case ITEM_REFINED_COPPER -> "Aritilmis Bakir";
+            case ITEM_BASALT_BLOCK -> "Bazalt Blok";
+            case ITEM_SLAG -> "Curuf";
+            default -> "Yok";
+        };
+    }
 }
