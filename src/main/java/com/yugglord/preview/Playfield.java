@@ -87,6 +87,50 @@ class Playfield extends ApplicationAdapter {
     }
     void focus(int x,int y){cx=x+.5f;cy=y+.5f;tile=43;}
 
+    static int terrainHash(int x,int y){
+        int h=x*374761393+y*668265263;
+        h=(h^(h>>>13))*1274126177;
+        return (h^(h>>>16))&0x7fffffff;
+    }
+
+    static int terrainVariant(int x,int y){
+        int r=terrainHash(x,y)&255;
+        double patch=Math.sin(x*.31+y*.19)+Math.cos(x*.17-y*.29);
+        if(patch>.75 && r<155)return 2;
+        if(patch<-.55 && r<170)return 1;
+        return r<145?0:(r<208?1:2);
+    }
+
+    private void drawFoliage(WorldGrid world,int x,int y,boolean rock){
+        if(world.hasFlagAt(x,y,FLAG_HAS_BUILDING) || world.hasFlagAt(x,y,FLAG_CAVE_ENTRANCE)
+                || (Math.abs(x-32)<=1 && y>=30 && y<=33) || g.routes.occupied(x,y))return;
+        int h=terrainHash(x*3+17,y*5-11);
+        int roll=h&255;
+        int kind=-1;
+        if(rock){
+            if(roll<31){
+                int[] pool={3,4,5,5,2};
+                kind=pool[(h>>>8)%pool.length];
+            }
+        }else{
+            boolean nearRock=world.getTerrainAt(x,y-1)==TERRAIN_STONE || world.getTerrainAt(x,y+1)==TERRAIN_STONE
+                    || world.getTerrainAt(x-1,y)==TERRAIN_STONE || world.getTerrainAt(x+1,y)==TERRAIN_STONE;
+            if(nearRock && roll<86){
+                int[] pool={2,3,4,5,6};
+                kind=pool[(h>>>8)%pool.length];
+            }else if(!nearRock && roll<46){
+                int[] pool={0,1,2,0,3,5};
+                kind=pool[(h>>>8)%pool.length];
+            }
+        }
+        if(kind<0)return;
+        float jx=((h>>>11&15)-7.5f)*.021f;
+        float jy=((h>>>15&15)-7.5f)*.021f;
+        float scale=.50f+((h>>>19&7)*.016f);
+        int size=Math.max(4,Math.round(tile*scale));
+        sprite(art.foliage[kind],sx(x+.5f+jx)-size/2f,sy(y+.5f+jy)-size/2f,size,size,0xffffff,.93f);
+    }
+
     void renderWorld(int placing){
         WorldGrid world=g.world;
         int left=(int)Math.floor(cx-w*.5/tile)-2, top=(int)Math.floor(cy-h*.5/tile)-2;
@@ -104,15 +148,44 @@ class Playfield extends ApplicationAdapter {
             if(t==0)continue;
             int px=sx(x),py=sy(y),tw=sx(x+1)-px,th=sy(y+1)-py;
             boolean rock=t==TERRAIN_STONE;
-            int tone=rock?0xc5d3ed:0xb19c91;
-            if(tile>=14) sprite(rock?art.stone:art.dirt,px,py,tw,th,tone,1);
-            else box(px,py,tw,th,rock?0x384256:0x503933);
+            if(tile>=14) sprite((rock?art.stones:art.dirts)[terrainVariant(x,y)],px,py,tw,th,0xffffff,1);
+            else box(px,py,tw,th,rock?0x323b4a:0x433025);
+        }
+        if(tile>=14){
+            for(int y=top;y<=endY;y++)for(int x=left;x<=endX;x++){
+                if(world.getTerrainAt(x,y)!=TERRAIN_STONE)continue;
+                boolean n=world.getTerrainAt(x,y-1)==TERRAIN_DIRT;
+                boolean e=world.getTerrainAt(x+1,y)==TERRAIN_DIRT;
+                boolean s=world.getTerrainAt(x,y+1)==TERRAIN_DIRT;
+                boolean wSide=world.getTerrainAt(x-1,y)==TERRAIN_DIRT;
+                int mask=(n?1:0)|(e?2:0)|(s?4:0)|(wSide?8:0);
+                int px=sx(x),py=sy(y),tw=sx(x+1)-px,th=sy(y+1)-py;
+                float ox=tw*(8f/48f),oy=th*(8f/48f);
+                if(mask!=0){
+                    int v=(x*7+y*13)&1;
+                    sprite(art.stoneEdges[v][mask],px-ox,py-oy,tw+ox*2f,th+oy*2f,0xffffff,1);
+                }
+                if(!s && !e && world.getTerrainAt(x+1,y+1)==TERRAIN_DIRT)
+                    sprite(art.stoneInner[0],px-ox,py-oy,tw+ox*2f,th+oy*2f,0xffffff,1);
+                if(!s && !wSide && world.getTerrainAt(x-1,y+1)==TERRAIN_DIRT)
+                    sprite(art.stoneInner[1],px-ox,py-oy,tw+ox*2f,th+oy*2f,0xffffff,1);
+                if(!n && !e && world.getTerrainAt(x+1,y-1)==TERRAIN_DIRT)
+                    sprite(art.stoneInner[2],px-ox,py-oy,tw+ox*2f,th+oy*2f,0xffffff,1);
+                if(!n && !wSide && world.getTerrainAt(x-1,y-1)==TERRAIN_DIRT)
+                    sprite(art.stoneInner[3],px-ox,py-oy,tw+ox*2f,th+oy*2f,0xffffff,1);
+            }
+        }
+        for(int y=top;y<=endY;y++)for(int x=left;x<=endX;x++){
+            byte t=world.getTerrainAt(x,y);
+            if(t==0)continue;
             if(grid && tile>=24){
+                int px=sx(x),py=sy(y),tw=sx(x+1)-px,th=sy(y+1)-py;
                 fill(px,py,tw,1,INK,.65f);
                 fill(px,py,1,th,INK,.65f);
             }
             byte k=world.getSurfaceResourceTypeAt(x,y);
             if(k!=0 && (mode==0 || tile>24))unit(art.goods[k],x+.5f,y+.5f,.73f);
+            else if(k==0 && mode==0 && tile>=16)drawFoliage(world,x,y,t==TERRAIN_STONE);
         }
         if(mode!=0)fill(0,0,w,h,INK,.62f);
 
@@ -137,7 +210,7 @@ class Playfield extends ApplicationAdapter {
             if(mode==3 && stuck)spot(x+.5f,y+.5f,5,TINT[3],1);
             if(mode==4 && Sites.works(kind) && !sites.paused[i] && !stuck && g.people.getJobCount(JOB_CRAFTER)>0)
                 spot(x+.5f,y+.5f,4,TINT[4],.75f);
-            unit(art.sites[kind],x+.5f,y+.4f,1.25f);
+            unit(art.sites[kind],x+.5f,y+.4f,1.35f);
             if(stuck || sites.paused[i])tag(stuck?"CÜRUF":"II",sx(x+.5f),sy(y)-20,RED);
             if(x==tx && y==ty)inspection=Sites.NAMES[kind];
         }
@@ -157,7 +230,7 @@ class Playfield extends ApplicationAdapter {
         if(tx==32 && ty==32)inspection="Altın sunak";
         drawPeople(false);
         if(placing>=0) {
-            unit(art.sites[placing],tx+.5f,ty+.4f,1.25f);
+            unit(art.sites[placing],tx+.5f,ty+.4f,1.35f);
             frame(sx(tx),sy(ty),(int)tile,(int)tile,g.sites.valid(g,placing,tx,ty)?MINT:RED);
         } else if(tile>18 && mx>0 && my>0 && g.mines.getMineSlotAt(tx,ty)<0)frame(sx(tx),sy(ty),(int)tile,(int)tile,TEXT);
     }

@@ -1,5 +1,6 @@
 build/
 saves/
+.lwjgl/
 .gradle/
 .idea/
 *.iml

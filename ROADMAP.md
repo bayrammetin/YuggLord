@@ -8,17 +8,17 @@ Faz 1–3.3 temel simülasyonu kurdu. Faz 3.4–8, üç Lordun da altı sunuyu t
 
 | Faz | Oyunda karşılığı | İlgili sınıflar |
 |---|---|---|
-| 1 · Dünya | 64 × 64 karelik bölgeler, yüzey kaynakları, doğal mağaralar ve maden dönüşümü | `Chunk`, `WorldGrid` |
+| 1 · Dünya | 64 × 64 karelik bölgeler, 3'er varyasyonlu dikişsiz toprak/kayalık zemin, 3/4 kaya-toprak yamaç geçişleri, yosun/kuru ot detayları, yüzey kaynakları ve doğal mağaralar | `Chunk`, `WorldGrid`, `Playfield` |
 | 2 · Zaman | Saniyede 20 simülasyon adımı, duraklatma, 1× / 2× / 5× hız ve bağımsız çizim döngüsü | `SimulationClock`, `SimulationEngine` |
 | 3.1 · Sunak | Tek açık bölge, bir mağara ve merkezde altın sunak. Her sunu bir komşu bölge açar. | `CentralAltar`, `WorldGrid` |
-| 3.2 · Depo ve işçiler | 500, 1.500 ve 5.000 birimlik depo seviyeleri. İşçiler ve depo ayrı panellerde yönetilir. | `StorageManager`, `YuggColonyManager` |
-| 3.3 · Madenler | Altı seviye, sekiz cevher, en fazla sekiz tünel, işçi atamaları ve maden rezervi | `MineManager` |
-| 3.4 · İşleme | Depodan girdi alma, saf bakır ve bazalt blok üretimi, cüruf birikmesi ve atık sahası | `Sites`, `YuggColonyManager` |
+| 3.2 · Depo ve işçiler | 500, 1.500 ve 5.000 birimlik 3 seviyeli izometrik depo. İşçiler ve depo ayrı panellerde yönetilir. | `StorageManager`, `YuggColonyManager` |
+| 3.3 · Madenler | Altı seviye (kademeli büyüyen Seviye 1–6 maden tasarımları), sekiz cevher, en fazla sekiz tünel, işçi atamaları ve maden rezervi | `MineManager` |
+| 3.4 · İşleme | Karanlık fantezi temalı 7 koloni/üretim yapısı, saf bakır ve bazalt blok üretimi, cüruf birikmesi ve atık sahası | `Sites`, `YuggColonyManager` |
 | 4 · İlahi istekler | Korhan, Taşata ve Morya için ayrı kotalar, otomatik sunu taşıma, kurban, lütuflar ve yükseliş | `DivineDemand`, `Game` |
 | 5 · Koloni | Açlık, enerji, korku, tatmin ve itaat. Yatak kapasitesi, göç, doğum, panik, kavga, kriz ve ayrılma | `YuggColonyManager`, `Game` |
-| 6 · Lojistik | Elle taşıma, otomatik güzergâhlı cevher kanalları ve biyoyakıt tüketen raylı vagonlar | `Routes` |
-| 7 · Tarım ve fauna | Mantar bağı, merhem, likör, biyoyakıt, taş böceği ve kaya kertenkelesi. Avcılık ve evcilleştirme | `Sites`, `Fauna` |
-| 8 · Masaüstü arayüzü | LibGDX, yakın görünümde yük denetimi, makro harita katmanları, sürüklenebilir paneller ve Türkçe rehber | `MapPreviewApp`, `Art`, `Playfield` |
+| 6 · Lojistik | Elle taşıma, otomatik güzergâhlı cevher kanalları ve biyoyakıt tüketen izometrik raylı vagonlar | `Routes` |
+| 7 · Tarım ve fauna | Mantar bağı, imbik iksirleri (merhem, likör, biyoyakıt), 2'şer kare animasyonlu taş böceği ve kaya kertenkelesi. Avcılık ve evcilleştirme | `Sites`, `Fauna` |
+| 8 · Masaüstü arayüzü | LibGDX 2048×2048 tekil doku atlası, yakın görünümde yük denetimi, makro harita katmanları, sürüklenebilir paneller ve Türkçe rehber | `MapPreviewApp`, `Art`, `Playfield` |
 
 Sürüm ayrıca tek yuvalı yerel kayıt, ses efektleri, Windows paketleme betiği ve derin madenlerde geçici üretim kesintileri içerir.
 

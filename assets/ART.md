@@ -15,16 +15,26 @@ Oyun çalışmaya hazır PNG ve WAV dosyalarını depodan okur. Kaynak kodu derl
 
 </details>
 
-## Küçük çizimler ve ses efektleri
+## Yapı, Zemin, Cevher, Ürün, Fauna ve Ses Dosyaları
 
-Proje kökünden JDK 21 ile çalıştırılan bu komutlar, ilgili üreticinin oluşturduğu dosyaların üzerine yazar.
+Tüm dokular oyunun karanlık fantezi izometrik/3-4 piksel sanat temasına uygun şeffaf veya dikişsiz PNG dosyaları olarak `assets/textures/` altında yer alır (üretimde kullanılan ham referans sayfaları `*_raw.jpg` olarak saklanır ve paketleme sırasında dışarıda bırakılır):
+
+| Grup | Dosyalar (`assets/textures/`) | Çözünürlük ve Notlar |
+|---|---|---|
+| **Zemin & Geçişler** | `dirt_32.png`, `dirt_32_2.png`, `dirt_32_3.png`, `stone_32.png`, `stone_32_2.png`, `stone_32_3.png`, `stone_edges.png`, `ground_foliage.png` | `48 × 48` dikişsiz 3 toprak ve 3 kayalık varyasyonu; `512 × 320` (`64 × 64` hücreli) 16-bitmask × 2 varyasyon 3/4 kaya yamacı + gölge geçiş sayfası; `252 × 36` (`7 × 36 × 36`) kuru dağ otu, yosun ve çakıl şeridi |
+| **Merkez Sunak, Mağara & Depolar** | `altar_golden_128.png`, `cave_transparent.png`, `storage_lvl1..3.png` | `128 × 128` altın sunak, `48 × 48` doğal mağara, `64 × 64` 3 seviyeli izometrik depo |
+| **6 Seviyeli Madenler** | `mine_lvl1.png` .. `mine_lvl6.png` | `128 × 128` yüksek çözünürlüklü doku; haritada S1–S2, S3–S4 ve S5–S6 kademeli büyüyerek çizilir |
+| **Koloni & İşleme Yapıları (7)** | `house.png`, `temple.png`, `smelter.png`, `mason.png`, `dump.png`, `farm.png`, `still.png` | `80 × 80` izometrik konut, tapınak, dökümhane, taş atölyesi, atık sahası, mantar bağı ve imbik |
+| **Birimler, Fauna & Vagon** | `yugg_walk_24x24.png`, `beetle0..1.png`, `lizard0..1.png`, `wagon.png` | `96 × 24` (4 kare) Yugg yürüyüş şeridi; `64 × 64` 2'şer kare taş böceği ve kaya kertenkelesi; `64 × 64` raylı maden vagonu |
+| **Cevher, Malzeme & İksirler (17)** | `marble_24`, `copper_24`, `basalt_24`, `mushroom_24`, `coal_24`, `tin_24`, `iron_24`, `slag_24`, `bramit_24`, `ramtin_24`, `ingot_24`, `block_24`, `extract_24`, `liquor_24`, `salve_24`, `fuel_24`, `meat_24` | Yüzey kaynakları (`24 × 24`), derin cevherler, külçe/blok, imbik iksirleri ve et (`40 × 40`) |
+
+Proje kökünden JDK 21 ile çalıştırılabilen ses üreticisi:
 
 | Komut | Ürettiği dosyalar |
 |---|---|
-| `java tools/PixelArt.java` | [Dokular](textures) içinde yedi yapı, cevher ve ürün simgeleri, iki karelik böcek ve kertenkele çizimleri ve vagon |
 | `java tools/Chimes.java` | [Sesler](sound) içinde düğme için `tap.wav`, inşaat için `stone.wav`, sunu için `offering.wav` ve yükseliş için `ascent.wav` |
 
-[PixelArt.java](../tools/PixelArt.java) küçük çizimleri piksel koordinatlarından oluşturur. [Chimes.java](../tools/Chimes.java) sesleri 44,1 kHz, 16 bit, tek kanal olarak üretir. Lord portreleri, eski maden ve depo çizimleri, zeminler, sunak ve Yugg yürüyüş şeridi ayrı kaynaklardır.
+*(Not: Eski geçici geometrik doku üreticisi [PixelArt.java](../tools/PixelArt.java) arşiv amaçlı durmaktadır; çalıştırılırsa el çizimi tematik PNG dokuların üzerine yazacağı için çalıştırılmamalıdır.)*
 
 ## Oyunda kontrol
 

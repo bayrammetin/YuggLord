@@ -15,7 +15,10 @@ final class Art {
     static final int SMALL = 0, BODY = 1, HEADER = 2, TITLE = 3;
     final TextureRegion[] goods = new TextureRegion[20], sites = new TextureRegion[7],
             mines = new TextureRegion[7], stores = new TextureRegion[4], workers = new TextureRegion[4],
-            animals = new TextureRegion[4], lords = new TextureRegion[3];
+            animals = new TextureRegion[4], lords = new TextureRegion[3],
+            dirts = new TextureRegion[3], stones = new TextureRegion[3],
+            foliage = new TextureRegion[7], stoneInner = new TextureRegion[4];
+    final TextureRegion[][] stoneEdges = new TextureRegion[2][16];
     final TextureRegion white, dirt, stone, cave, altar, wagon, glow;
     final TextureRegion[][] glyphs = new TextureRegion[4][9000];
     final int[][] advances = new int[4][9000];
@@ -55,8 +58,19 @@ final class Art {
         white = region(2,2);
         pen.setColor(Color.WHITE);
         pen.fillRect(1,1,2,2);
-        dirt = add("dirt_32");
-        stone = add("stone_32");
+        String[] terrainSuffix = {"", "_2", "_3"};
+        for(int i=0;i<3;i++){
+            dirts[i] = add("dirt_32"+terrainSuffix[i]);
+            stones[i] = add("stone_32"+terrainSuffix[i]);
+        }
+        dirt = dirts[0];
+        stone = stones[0];
+        BufferedImage foliageStrip = load("ground_foliage");
+        for(int i=0;i<7;i++) foliage[i] = add(foliageStrip.getSubimage(i*36,0,36,36),36,36);
+        BufferedImage edgeSheet = load("stone_edges");
+        for(int v=0;v<2;v++) for(int m=1;m<16;m++)
+            stoneEdges[v][m] = add(edgeSheet.getSubimage((m%8)*64,(v*2+m/8)*64,64,64),64,64);
+        for(int i=0;i<4;i++) stoneInner[i] = add(edgeSheet.getSubimage(i*64,256,64,64),64,64);
         cave = add("cave_transparent");
         altar = add("altar_golden_128");
         wagon = add("wagon");

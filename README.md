@@ -1,6 +1,6 @@
 # Yugg Lord
 
-Yugg Lord, dağlık bir dünyada geçen 2D piksel sanatlı bir koloni ve lojistik oyunudur. On iki Yugg ile başlarsın. İlk sunuyu depodaki malzemelerle tamamlayabilirsin. Altıncı sunu içinse madeni en derin seviyeye indirip Ramtin çıkarman gerekir.
+Yugg Lord, dağlık bir dünyada geçen karanlık fantezi temalı 2D izometrik/üstten piksel sanatlı bir koloni ve lojistik oyunudur. On iki Yugg ile başlarsın; yosunlu ve kuru otlu vadi topraklarından kademeli dağ kayalıklarına uzanan haritada ilk sunuyu depodaki malzemelerle tamamlayabilirsin. Altıncı sunu içinse 6 kademeli madeni en derin seviyeye indirip Ramtin çıkarman gerekir.
 
 ![Taşata'nın ilk sunusu, işçi atamaları ve merkezdeki altın sunak](docs/koloni.png)
 
