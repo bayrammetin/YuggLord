@@ -16,7 +16,8 @@ import static com.yugglord.world.TileConstants.*;
  *    göre Depodan -> Sunağa taşınan materyaller ve kurban edilen Yugg'lar burada İlahi Sunu olarak kaydedilir.
  * 4. Sıfır-GC (Zero-Object Overhead): Tüm sunu sayaçları düz ilkel (primitive) dizilerde tutulur.
  */
-public final class CentralAltar {
+public final class CentralAltar implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
 
     public final int chunkX;
     public final int chunkY;

@@ -1,1434 +1,603 @@
 package com.yugglord.preview;
 
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
+import com.badlogic.gdx.InputAdapter;
+import com.badlogic.gdx.backends.lwjgl3.*;
+import com.badlogic.gdx.graphics.*;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.utils.ScreenUtils;
 import com.yugglord.core.SimulationEngine;
-import com.yugglord.world.CentralAltar;
-import com.yugglord.world.Chunk;
-import com.yugglord.world.MineManager;
-import com.yugglord.world.StorageManager;
-import com.yugglord.world.WorldGrid;
-import com.yugglord.world.YuggColonyManager;
-
-import javax.imageio.ImageIO;
-import javax.swing.*;
-import java.awt.*;
-import java.awt.event.*;
-import java.awt.image.BufferedImage;
-import java.io.File;
+import com.yugglord.world.*;
 import java.io.IOException;
-import java.util.Random;
-
+import java.nio.file.*;
+import static com.badlogic.gdx.Input.Keys.*;
+import static com.yugglord.preview.Art.*;
 import static com.yugglord.world.TileConstants.*;
+import static com.yugglord.world.MineManager.*;
 
-/**
- * Yugg Lord - Görsel Harita, Chunk, 3 Seviyeli Depo, 6 Seviyeli Tünelli Maden ve 20 TPS Simülasyon Önizleyicisi.
- *
- * Özellikler:
- * 1. 64x64 Tek Chunk başlangıç, ortada (32, 32) Altın İlahi Sunak (1x1 Y-Sort Pivot) ve Kara Bulutlar.
- * 2. 24x24 yüzey kaynakları (Bakır, Mermer, Bazalt, Yabani Mantar) ve 3 Seviyeli Depolama Binası (StorageManager).
- * 3. 6 Seviyeli, Tünelli ve İç Rezervli Maden Binası (MineManager):
- *    - Doğal mağaraya sol tıklandığında Seviye 1 Maden Binasına dönüşür ve yanında sürüklenebilir Maden Yönetim Paneli açılır.
- *    - Seviye 1: 1 tünel (Bakır, Bazalt, Mermer). Seviye 2+: (Seviye + 2) maksimum tünel (Kömür, Kalay, Demir, Bramit, Ramtin).
- *    - Tünel başına Yugg sınırı = 5 * MadenSeviyesi (S6'da 8 tünel * 30 Yugg = 240 Yugg).
- *    - Tünele atanan Yugg yürüyerek madene girer, haritada görünmez olur ve çıkardığı cevherler maden iç rezervinde birikir.
- * 4. İşçi & Lojistik Yönetim Paneli (TAB veya üst bardaki butonla açılır/kapanır):
- *    - Boşta Yugg'ları Bakır/Mermer/Bazalt/Mantar toplayıcı (Kaynak -> Depo),
- *      Maden Taşıyıcısı (Maden Rezervi -> Depo) veya Sunak Taşıyıcısı (Depo -> Sunak) görevlerine atama (+/-).
- */
-public final class MapPreviewApp extends JPanel implements ActionListener {
+public final class MapPreviewApp extends Playfield {
+    private static final Path SAVE=Path.of(System.getProperty("jpackage.app-path","YuggLord.exe"))
+            .toAbsolutePath().getParent().resolve("saves/colony.dat");
+    private static final int WORK=1, BUILD=2, STOCK=3, HELP=4, MINE=5, SITE=6, ANIMAL=7, CAVE=8;
+    private static final String[] JOBS={"Boşta","Bakır","Mermer","Bazalt","Mantar","Sunak taşıyıcısı",
+            "Madenci","Maden taşıyıcısı","Üretim işçisi","Lokomotifçi"};
+    private final SimulationEngine engine=new SimulationEngine();
+    private int panel,placing=-1,selected,dropdown=-1,caveX,caveY;
+    private int px=18,py=82,dragX,dragY;
+    private boolean clicked,dragging,menu=true,win,overPanel;
+    private String notice="";
+    private float lifetime;
+    private int capture=-1;
+    private boolean resume,muted;
+    private final com.badlogic.gdx.audio.Sound[] sounds=new com.badlogic.gdx.audio.Sound[4];
 
-    public static final int TILE_PIXEL_SIZE = 32;
-
-    private final WorldGrid world;
-    private final StorageManager storageManager;
-    private final MineManager mineManager;
-    private final YuggColonyManager colonyManager;
-    private final SimulationEngine simEngine;
-
-    private BufferedImage dirtTex32;
-    private BufferedImage stoneTex32;
-    private BufferedImage caveTex64;
-    private BufferedImage altarTex128;
-    private BufferedImage copperTex24;
-    private BufferedImage marbleTex24;
-    private BufferedImage basaltTex24;
-    private BufferedImage mushroomTex24;
-    private final BufferedImage[] storageLevelTextures = new BufferedImage[3]; // Seviye 1..3 Depo görselleri
-    private final BufferedImage[] mineLevelTextures = new BufferedImage[6];    // Seviye 1..6 Maden görselleri (hazır olduğunda otomatik yüklenir)
-    private final BufferedImage[] yuggWalkFrames = new BufferedImage[4];
-
-    // Yeni maden cevherleri için prosedürel 24x24 piksel-art ikonlar (Kullanıcı png ekleyene kadar)
-    private BufferedImage coalTex24;
-    private BufferedImage tinTex24;
-    private BufferedImage ironTex24;
-    private BufferedImage bramitTex24;
-    private BufferedImage ramtinTex24;
-
-    // Merkezi Altın Sunak sadece TEK BİR ZEMİN KARESİ kaplar (Chunk(0,0) tam ortası: 32, 32)
-    private static final int ALTAR_TILE_X = ALTAR_CENTER_LOCAL_X;
-    private static final int ALTAR_TILE_Y = ALTAR_CENTER_LOCAL_Y;
-
-    // Başlangıç Depo Binası Konumu (Sunağın 3 kare sağında: 35, 32)
-    private static final int START_STORAGE_X = ALTAR_CENTER_LOCAL_X + 3;
-    private static final int START_STORAGE_Y = ALTAR_CENTER_LOCAL_Y;
-
-    private final Random worldRng = new Random(421337L);
-
-    // Kamera ve Etkileşim Durumu
-    private float camX = ALTAR_TILE_X * TILE_PIXEL_SIZE;
-    private float camY = ALTAR_TILE_Y * TILE_PIXEL_SIZE;
-    private float zoom = 1.0f;
-
-    private int hoverWorldX = 0;
-    private int hoverWorldY = 0;
-    private boolean upPressed, downPressed, leftPressed, rightPressed, shiftPressed;
-    private boolean showGridLines = true;
-    private boolean showInfoPanels = false;      // F11 ile açılıp kapanır (Varsayılan: kapalı)
-    private boolean showManagementPanel = true;  // TAB veya üst bar butonu ile açılıp kapanır (İşçi & Depo Yönetimi)
-
-    // --- SÜRÜKLENEBİLİR (DRAGGABLE) MADEN YÖNETİM PANELİ DURUMU ---
-    private int selectedMineSlot = -1;
-    private int openDropdownTunnelIdx = -1; // Tünel cevher seçimi açılır menüsü (-1 = kapalı)
-    private int minePanelX = 480;
-    private int minePanelY = 90;
-    private static final int MINE_PANEL_WIDTH = 360;
-    private boolean draggingMinePanel = false;
-    private int dragOffsetX = 0;
-    private int dragOffsetY = 0;
-
-    public MapPreviewApp() throws IOException {
-        this.world = new WorldGrid();
-        this.storageManager = new StorageManager();
-        this.mineManager = new MineManager();
-        this.colonyManager = new YuggColonyManager();
-        this.simEngine = new SimulationEngine();
-
-        loadAndProcessTextures();
-        generateSampleMountainWorld();
-
-        // 20 TPS Simülasyon Sistemi: Maden içi üretim + Yugg toplama/taşıma döngüsü
-        simEngine.registerSystem(currentTick -> {
-            mineManager.updateTick();
-            colonyManager.updateTick(world, storageManager, mineManager, currentTick);
-        });
-
-        setPreferredSize(new Dimension(1280, 800));
-        setBackground(new Color(18, 18, 22));
-        setFocusable(true);
-        setFocusTraversalKeysEnabled(false); // TAB tuşunun yönetim panelini açıp kapatabilmesi için
-        setupInputHandlers();
-
-        // 60 FPS Render Döngüsü (16ms)
-        Timer renderTimer = new Timer(16, this);
-        renderTimer.start();
+    private void cue(int id){
+        if(!muted && sounds[id]!=null)sounds[id].play(.32f);
     }
 
-    private void loadAndProcessTextures() throws IOException {
-        BufferedImage rawDirt = ImageIO.read(new File("assets/textures/dirt_raw.jpg"));
-        BufferedImage rawStone = ImageIO.read(new File("assets/textures/stone_raw.jpg"));
-        BufferedImage rawCave = ImageIO.read(new File("assets/textures/cave_raw.png"));
 
-        dirtTex32 = scalePixelArt(rawDirt, TILE_PIXEL_SIZE, TILE_PIXEL_SIZE);
-        stoneTex32 = scalePixelArt(rawStone, TILE_PIXEL_SIZE, TILE_PIXEL_SIZE);
+    public static void main(String[] args){
+        Lwjgl3ApplicationConfiguration cfg=new Lwjgl3ApplicationConfiguration();
+        cfg.setTitle("Yugg Lord");
+        cfg.setWindowedMode(1280,760);
+        cfg.setWindowSizeLimits(880,560,-1,-1);
 
-        BufferedImage transparentCave = removeWhiteBackground(rawCave);
-        caveTex64 = scalePixelArt(transparentCave, 48, 48);
-
-        ImageIO.write(dirtTex32, "PNG", new File("assets/textures/dirt_32.png"));
-        ImageIO.write(stoneTex32, "PNG", new File("assets/textures/stone_32.png"));
-        ImageIO.write(caveTex64, "PNG", new File("assets/textures/cave_transparent.png"));
-
-        File yuggSheetFile = new File("assets/textures/yugg_walk_24x24.png");
-        if (yuggSheetFile.exists()) {
-            BufferedImage sheet = ImageIO.read(yuggSheetFile);
-            for (int i = 0; i < 4; i++) {
-                yuggWalkFrames[i] = sheet.getSubimage(i * 24, 0, 24, 24);
-            }
+        cfg.setForegroundFPS(60);
+        cfg.setWindowIcon("assets/textures/altar_golden_128.png");
+        MapPreviewApp app=new MapPreviewApp();
+        if(args.length>0 && args[0].equals("--check")){
+            app.capture=0;
+            cfg.setInitialVisible(false);
         }
-
-        File altarFile = new File("assets/textures/altar_golden_128.png");
-        if (altarFile.exists()) {
-            altarTex128 = ImageIO.read(altarFile);
-        }
-
-        File copperFile = new File("assets/textures/copper_24.png");
-        if (copperFile.exists()) copperTex24 = ImageIO.read(copperFile);
-        File marbleFile = new File("assets/textures/marble_24.png");
-        if (marbleFile.exists()) marbleTex24 = ImageIO.read(marbleFile);
-        File basaltFile = new File("assets/textures/basalt_24.png");
-        if (basaltFile.exists()) basaltTex24 = ImageIO.read(basaltFile);
-        File mushroomFile = new File("assets/textures/mushroom_24.png");
-        if (mushroomFile.exists()) mushroomTex24 = ImageIO.read(mushroomFile);
-
-        // 3 Seviyeli Depo Görselleri
-        for (int lvl = 1; lvl <= 3; lvl++) {
-            File storageFile = new File("assets/textures/storage_lvl" + lvl + ".png");
-            if (storageFile.exists()) {
-                storageLevelTextures[lvl - 1] = ImageIO.read(storageFile);
-            }
-        }
-
-        // 6 Seviyeli Maden Görselleri (Kullanıcı assets/textures/mine_lvl1..6.png eklediğinde otomatik yüklenir)
-        for (int lvl = 1; lvl <= 6; lvl++) {
-            File mineFile = new File("assets/textures/mine_lvl" + lvl + ".png");
-            if (mineFile.exists()) {
-                mineLevelTextures[lvl - 1] = ImageIO.read(mineFile);
-            }
-        }
-
-        // Derin Maden Cevherleri (Kömür, Kalay, Demir, Bramit, Ramtin)
-        coalTex24 = loadOrGenerateOreIcon("assets/textures/coal_24.png", new Color(35, 38, 44), new Color(75, 80, 92));
-        tinTex24 = loadOrGenerateOreIcon("assets/textures/tin_24.png", new Color(165, 185, 200), new Color(225, 240, 250));
-        ironTex24 = loadOrGenerateOreIcon("assets/textures/iron_24.png", new Color(135, 95, 85), new Color(195, 155, 145));
-        bramitTex24 = loadOrGenerateOreIcon("assets/textures/bramit_24.png", new Color(145, 45, 210), new Color(220, 120, 255));
-        ramtinTex24 = loadOrGenerateOreIcon("assets/textures/ramtin_24.png", new Color(20, 195, 175), new Color(130, 255, 235));
+        new Lwjgl3Application(app,cfg);
     }
 
-    private static BufferedImage loadOrGenerateOreIcon(String path, Color baseColor, Color highlightColor) throws IOException {
-        File f = new File(path);
-        if (f.exists()) {
-            return ImageIO.read(f);
-        }
-        BufferedImage icon = new BufferedImage(24, 24, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = icon.createGraphics();
-        g.setColor(new Color(15, 15, 20, 220));
-        g.fillRoundRect(3, 4, 18, 16, 6, 6);
-        g.setColor(baseColor);
-        g.fillRoundRect(4, 5, 16, 14, 5, 5);
-        g.setColor(highlightColor);
-        g.fillRect(7, 7, 5, 4);
-        g.fillRect(13, 11, 4, 4);
-        g.dispose();
-        return icon;
-    }
-
-    private static BufferedImage removeWhiteBackground(BufferedImage src) {
-        int w = src.getWidth();
-        int h = src.getHeight();
-        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                int argb = src.getRGB(x, y);
-                int a = (argb >>> 24) & 0xFF;
-                int r = (argb >> 16) & 0xFF;
-                int g = (argb >> 8) & 0xFF;
-                int b = argb & 0xFF;
-                if (a < 30 || (r > 235 && g > 235 && b > 235)) {
-                    out.setRGB(x, y, 0x00000000);
-                } else {
-                    out.setRGB(x, y, argb);
-                }
-            }
-        }
-        return out;
-    }
-
-    private static BufferedImage scalePixelArt(BufferedImage src, int targetW, int targetH) {
-        BufferedImage dst = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g2 = dst.createGraphics();
-        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-        g2.drawImage(src, 0, 0, targetW, targetH, null);
-        g2.dispose();
-        return dst;
-    }
-
-    /**
-     * Oyun başlangıcında SADECE tek bir Chunk (0,0) (64x64 kare, 0..63) oluşturur.
-     * Ortasına (32, 32) Merkezi Altın Sunağı, yanına (35, 32) Seviye 1 Başlangıç Deposunu
-     * ve 10 adet başlangıç Yugg işçisini yerleştirir.
-     */
-    private void generateSampleMountainWorld() {
-        Chunk startChunk = world.initializeStartingWorld(worldRng);
-
-        startChunk.removeFlag(START_STORAGE_X, START_STORAGE_Y, FLAG_CAVE_ENTRANCE);
-        int storageSlot = storageManager.addStorageBuilding(world, START_STORAGE_X, START_STORAGE_Y);
-
-        // Başlangıç testi için depoya başlangıç inşaat malzemeleri (Bakır, Mermer, Bazalt) koy
-        storageManager.deposit(storageSlot, RESOURCE_COPPER, 80);
-        storageManager.deposit(storageSlot, RESOURCE_MARBLE, 80);
-        storageManager.deposit(storageSlot, RESOURCE_BASALT, 80);
-
-        // Başlangıçta Sunak ve Depo çevresinde 10 adet Boşta (JOB_IDLE) Yugg işçisi oluştur
-        for (int i = 0; i < 10; i++) {
-            float sx = ALTAR_TILE_X - 2 + (i % 5) * 1.1f;
-            float sy = ALTAR_TILE_Y - 1 + (i / 5) * 2.0f;
-            colonyManager.spawnYugg(sx, sy, JOB_IDLE);
-        }
-    }
-
-    private void setupInputHandlers() {
-        addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                switch (e.getKeyCode()) {
-                    case KeyEvent.VK_W, KeyEvent.VK_UP -> upPressed = true;
-                    case KeyEvent.VK_S, KeyEvent.VK_DOWN -> downPressed = true;
-                    case KeyEvent.VK_A, KeyEvent.VK_LEFT -> leftPressed = true;
-                    case KeyEvent.VK_D, KeyEvent.VK_RIGHT -> rightPressed = true;
-                    case KeyEvent.VK_SHIFT -> shiftPressed = true;
-                    case KeyEvent.VK_G -> showGridLines = !showGridLines;
-                    case KeyEvent.VK_ESCAPE -> {
-                        selectedMineSlot = -1;
-                        draggingMinePanel = false;
-                        repaint();
-                    }
-                    case KeyEvent.VK_TAB, KeyEvent.VK_M -> {
-                        showManagementPanel = !showManagementPanel;
-                        repaint();
-                    }
-                    case KeyEvent.VK_F11 -> {
-                        showInfoPanels = !showInfoPanels;
-                        repaint();
-                    }
-                    case KeyEvent.VK_SPACE -> simEngine.getClock().setPaused(!simEngine.getClock().isPaused());
-                    case KeyEvent.VK_U -> {
-                        world.getCentralAltar().completeCurrentCycle();
-                        world.unlockRandomAdjacentChunk(worldRng);
-                        repaint();
-                    }
-                }
-            }
-
-            @Override
-            public void keyReleased(KeyEvent e) {
-                switch (e.getKeyCode()) {
-                    case KeyEvent.VK_W, KeyEvent.VK_UP -> upPressed = false;
-                    case KeyEvent.VK_S, KeyEvent.VK_DOWN -> downPressed = false;
-                    case KeyEvent.VK_A, KeyEvent.VK_LEFT -> leftPressed = false;
-                    case KeyEvent.VK_D, KeyEvent.VK_RIGHT -> rightPressed = false;
-                    case KeyEvent.VK_SHIFT -> shiftPressed = false;
-                }
+    @Override public void create(){
+        try { art=new Art(); } catch(IOException ex){throw new IllegalStateException(ex);}
+        batch=new SpriteBatch(8191);
+        g=new Game(0);
+        String[] names={"tap","stone","offering","ascent"};
+        for(int i=0;i<names.length;i++) sounds[i]=Gdx.audio.newSound(Gdx.files.internal("assets/sound/"+names[i]+".wav"));
+        muted=capture>=0;
+        engine.registerSystem(t->{
+            if(win)return;
+            int n=g.demand.level();
+            g.tick();
+            if(n!=g.demand.level()){
+                win=g.demand.level()==DivineDemand.ASCENSION;
+                cue(win?3:2);
             }
         });
-
-        addMouseMotionListener(new MouseMotionAdapter() {
-            @Override
-            public void mouseMoved(MouseEvent e) {
-                updateHoverCoords(e.getX(), e.getY());
-            }
-
-            @Override
-            public void mouseDragged(MouseEvent e) {
-                if (draggingMinePanel && selectedMineSlot >= 0) {
-                    int panelH = getMinePanelHeight(selectedMineSlot);
-                    minePanelX = Math.max(4, Math.min(getWidth() - MINE_PANEL_WIDTH - 4, e.getX() - dragOffsetX));
-                    minePanelY = Math.max(4, Math.min(getHeight() - panelH - 4, e.getY() - dragOffsetY));
-                    repaint();
-                    return;
-                }
-                updateHoverCoords(e.getX(), e.getY());
-            }
-        });
-
-        addMouseWheelListener(e -> {
-            if (e.getWheelRotation() < 0) {
-                zoom = Math.min(3.0f, zoom * 1.15f);
-            } else {
-                zoom = Math.max(0.35f, zoom / 1.15f);
-            }
-            updateHoverCoords(e.getX(), e.getY());
-            repaint();
-        });
-
-        addMouseListener(new MouseAdapter() {
-            @Override
-            public void mousePressed(MouseEvent e) {
-                // 1) Önce Sürüklenebilir Maden Yönetim Paneli açık mı ve üzerine tıklandı mı kontrol et
-                if (handleMinePanelMousePress(e.getX(), e.getY())) {
-                    repaint();
-                    return;
-                }
-
-                // 2) Üst Bar veya İşçi & Depo Yönetim Paneli üzerindeki butonlara tıklanıp tıklanmadığını kontrol et
-                if (handleUiMouseClick(e.getX(), e.getY())) {
-                    repaint();
-                    return;
-                }
-
-                // 3) Harita üzerindeki karelere tıklama etkileşimi
-                updateHoverCoords(e.getX(), e.getY());
-                int cx = WorldGrid.toChunkCoord(hoverWorldX);
-                int cy = WorldGrid.toChunkCoord(hoverWorldY);
-                int lx = WorldGrid.toLocalCoord(hoverWorldX);
-                int ly = WorldGrid.toLocalCoord(hoverWorldY);
-                Chunk chunk = world.getChunk(cx, cy);
-                if (chunk == null) return;
-
-                if (chunk.hasFlag(lx, ly, FLAG_STORAGE_BUILDING)) {
-                    int slot = storageManager.getStorageSlotAt(hoverWorldX, hoverWorldY);
-                    if (slot >= 0) {
-                        storageManager.upgradeStorage(slot);
-                    }
-                } else if (chunk.hasFlag(lx, ly, FLAG_CAVE_ENTRANCE)) {
-                    // Doğal mağara veya imar edilmiş Maden Binası!
-                    int existingMineSlot = mineManager.getMineSlotAt(hoverWorldX, hoverWorldY);
-                    if (existingMineSlot >= 0) {
-                        // Zaten Maden Binası ise -> Yanında Sürüklenebilir Maden Yönetim Panelini aç
-                        openMinePanelNextToTile(existingMineSlot, e.getX(), e.getY());
-                    } else {
-                        // Doğal mağaraysa -> Seviye 1 Maden Binasına dönüştür (Depoda kaynak varsa harcar, yoksa test için ücretsiz kurar)
-                        int newMineSlot = mineManager.constructMineOnCave(world, hoverWorldX, hoverWorldY, storageManager);
-                        if (newMineSlot < 0) {
-                            newMineSlot = mineManager.constructMineOnCave(world, hoverWorldX, hoverWorldY, null);
-                        }
-                        if (newMineSlot >= 0) {
-                            openMinePanelNextToTile(newMineSlot, e.getX(), e.getY());
-                        }
-                    }
-                } else if (chunk.getSurfaceResourceType(lx, ly) != RESOURCE_NONE) {
-                    // Yüzey madenine tıklandıysa manuel 25 birim kaz ve doğrudan Depoya ekle
-                    byte resType = chunk.getSurfaceResourceType(lx, ly);
-                    short mined = chunk.mineSurfaceResource(lx, ly, (short) 25);
-                    if (mined > 0 && storageManager.getStorageCount() > 0) {
-                        storageManager.deposit(0, resType, mined);
-                    }
-                }
-                repaint();
-            }
-
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                draggingMinePanel = false;
-            }
-        });
-    }
-
-    /**
-     * Madene tıklandığında Maden Yönetim Panelini madenin ekrandaki konumunun hemen yanına açar.
-     */
-    private void openMinePanelNextToTile(int mineSlot, int clickScreenX, int clickScreenY) {
-        selectedMineSlot = mineSlot;
-        openDropdownTunnelIdx = -1;
-        int panelH = getMinePanelHeight(mineSlot);
-        int targetX = clickScreenX + 28;
-        int targetY = clickScreenY - 40;
-        if (targetX + MINE_PANEL_WIDTH > getWidth() - 10) {
-            targetX = Math.max(10, clickScreenX - MINE_PANEL_WIDTH - 28);
-        }
-        targetY = Math.max(48, Math.min(getHeight() - panelH - 10, targetY));
-        minePanelX = targetX;
-        minePanelY = targetY;
-    }
-
-    private int getMinePanelHeight(int mineSlot) {
-        if (mineSlot < 0 || mineSlot >= mineManager.getMineCount()) {
-            return 180;
-        }
-        int openTunnels = mineManager.getUnlockedTunnelCount(mineSlot);
-        int maxTunnels = mineManager.getMaxTunnelCount(mineSlot);
-        boolean showUnlockBtn = (openTunnels < maxTunnels);
-        boolean hasReserves = (mineManager.getTotalReserveInMine(mineSlot) > 0);
-        int reserveBoxH = hasReserves ? 32 : 0;
-        return 74 + reserveBoxH + openTunnels * 28 + (showUnlockBtn ? 32 : 8);
-    }
-
-    /**
-     * Sürüklenebilir Maden Yönetim Paneli üzerindeki sürükleme, kapatma, seviye yükseltme,
-     * yeni tünel açma, aşağı açılır (dropdown) tünel cevher menüsü ve tünele Yugg atama (+/-) tıklamalarını işler.
-     */
-    private boolean handleMinePanelMousePress(int mx, int my) {
-        if (selectedMineSlot < 0 || selectedMineSlot >= mineManager.getMineCount()) {
-            return false;
-        }
-
-        byte lvl = mineManager.getMineLevel(selectedMineSlot);
-        int openTunnels = mineManager.getUnlockedTunnelCount(selectedMineSlot);
-        int maxTunnels = mineManager.getMaxTunnelCount(selectedMineSlot);
-        boolean hasReserves = (mineManager.getTotalReserveInMine(selectedMineSlot) > 0);
-        int tunnelStartY = minePanelY + (hasReserves ? 102 : 70);
-        int rowStepY = 28;
-
-        // 1) Eğer bir tünelin aşağı açılır (dropdown) cevher seçim listesi açıksa önce onu kontrol et!
-        if (openDropdownTunnelIdx >= 0 && openDropdownTunnelIdx < openTunnels) {
-            int availCount = MineManager.getAvailableResourceCountForLevel(lvl);
-            int dropX = minePanelX + 86;
-            int dropY = tunnelStartY + openDropdownTunnelIdx * rowStepY + 23;
-            int dropW = 122;
-            int itemH = 22;
-            int dropH = availCount * itemH + 4;
-
-            if (mx >= dropX && mx <= dropX + dropW && my >= dropY && my <= dropY + dropH) {
-                int clickedIdx = (my - (dropY + 2)) / itemH;
-                if (clickedIdx >= 0 && clickedIdx < availCount) {
-                    byte chosenRes = MineManager.getAvailableResourceAt(lvl, clickedIdx);
-                    mineManager.setTunnelResource(selectedMineSlot, openDropdownTunnelIdx, chosenRes);
-                }
-                openDropdownTunnelIdx = -1;
+        Gdx.input.setInputProcessor(new InputAdapter(){
+            @Override public boolean scrolled(float x,float y){
+                if(!menu && !win)zoom(tile*(float)Math.pow(1.18,-y));
                 return true;
             }
-            // Açılır menü dışına tıklandıysa menüyü kapat
-            openDropdownTunnelIdx = -1;
-        }
+        });
+    }
 
-        int panelH = getMinePanelHeight(selectedMineSlot);
-        if (mx < minePanelX || mx > minePanelX + MINE_PANEL_WIDTH || my < minePanelY || my > minePanelY + panelH) {
-            return false;
-        }
+    private void start(Game next){
+        g=next;
+        lifetime=0;
+        focus(32,32);
+        menu=false;
+        resume=true;
+        mode=0;
+        open(0);
+        engine.getClock().setPaused(false);
+        engine.getClock().setSpeedMultiplier(1);
+    }
+    private void flash(String text){notice=text;lifetime=3;}
+    private void save(){
+        try{
+            Files.createDirectories(SAVE.getParent());
+            GameSave.write(g,SAVE);
+            flash("Koloni kaydedildi");
+        }catch(IOException e){flash("Kayıt yazılamadı");e.printStackTrace();}
+    }
 
-        // [X] Kapatma Butonu (Sağ üst köşe: minePanelX + 324..352, minePanelY + 6..26)
-        if (mx >= minePanelX + 324 && mx <= minePanelX + 352 && my >= minePanelY + 6 && my <= minePanelY + 26) {
-            selectedMineSlot = -1;
-            openDropdownTunnelIdx = -1;
-            draggingMinePanel = false;
-            return true;
-        }
+    private void load(){
+        try{start(GameSave.read(SAVE));flash("Kayıt yüklendi");}
+        catch(IOException | RuntimeException e){flash("Kayıt okunamadı");e.printStackTrace();}
+    }
 
-        // Başlık Çubuğu (minePanelY .. minePanelY + 30) -> Pencereyi fareyle istediğin yere sürükleme
-        if (my >= minePanelY && my <= minePanelY + 30) {
-            draggingMinePanel = true;
-            dragOffsetX = mx - minePanelX;
-            dragOffsetY = my - minePanelY;
-            return true;
-        }
-
-        // [SEVIYE YUKSELT] Butonu (minePanelX + 220..348, minePanelY + 36..60)
-        if (mx >= minePanelX + 220 && mx <= minePanelX + 348 && my >= minePanelY + 36 && my <= minePanelY + 60) {
-            if (!mineManager.upgradeMineLevel(selectedMineSlot, storageManager)) {
-                mineManager.upgradeMineLevel(selectedMineSlot, null);
-            }
-            return true;
-        }
-
-        // Tüneller Listesi Satırları
-        for (int t = 0; t < openTunnels; t++) {
-            int ry = tunnelStartY + t * rowStepY;
-            if (my >= ry && my <= ry + 22) {
-                // 1) [Cevher Açılır Menü (Dropdown) Kutusu] (minePanelX + 86..208)
-                if (mx >= minePanelX + 86 && mx <= minePanelX + 208) {
-                    openDropdownTunnelIdx = (openDropdownTunnelIdx == t) ? -1 : t;
-                    return true;
-                }
-                // 2) [-] Tünelden Yugg Çıkar Butonu (minePanelX + 220..248)
-                if (mx >= minePanelX + 220 && mx <= minePanelX + 248) {
-                    colonyManager.unassignWorkerFromMineTunnel(mineManager, selectedMineSlot, t);
-                    return true;
-                }
-                // 3) [+] Tünele Yugg Ata Butonu (minePanelX + 318..346)
-                if (mx >= minePanelX + 318 && mx <= minePanelX + 346) {
-                    colonyManager.assignIdleWorkerToMineTunnel(mineManager, selectedMineSlot, t);
-                    return true;
-                }
-            }
-        }
-
-        // [+ YENI TUNEL AC] Butonu (Sadece bu seviyede açılabilecek tünel varsa görünür)
-        if (openTunnels < maxTunnels) {
-            int unlockBtnY = tunnelStartY + openTunnels * rowStepY + 4;
-            if (mx >= minePanelX + 12 && mx <= minePanelX + 348 && my >= unlockBtnY && my <= unlockBtnY + 24) {
-                if (!mineManager.unlockNewTunnel(selectedMineSlot, storageManager)) {
-                    mineManager.unlockNewTunnel(selectedMineSlot, null);
-                }
-                return true;
-            }
-        }
-
+    @Override public void dispose(){
+        for(var sound:sounds)if(sound!=null)sound.dispose();
+        batch.dispose();
+        art.texture.dispose();
+    }
+    private boolean key(int code){return Gdx.input.isKeyJustPressed(code);}
+    private boolean held(int code){return Gdx.input.isKeyPressed(code);}
+    private boolean hover(int x,int y,int a,int b){return mx>=x && mx<x+a && my>=y && my<y+b;}
+    private boolean hit(int x,int y,int a,int b){
+        if(!clicked || !hover(x,y,a,b))return false;
+        clicked=false;
+        cue(0);
         return true;
     }
-
-    /**
-     * Üst Bar ve İşçi/Depo Yönetim Paneli üzerindeki buton tıklamalarını işler.
-     */
-    private boolean handleUiMouseClick(int mx, int my) {
-        // Nüfus bilgisinin hemen altındaki yeşil [TAB: Isci & Depo] kutucuğu (x: 14..179, y: 50..76)
-        if (mx >= 14 && mx <= 179 && my >= 50 && my <= 76) {
-            showManagementPanel = !showManagementPanel;
-            return true;
-        }
-
-        if (!showManagementPanel) {
-            return false;
-        }
-
-        int panelX = 14;
-        int panelY = getHeight() - 365;
-        int panelW = 450;
-        int panelH = 350;
-
-        if (mx < panelX || mx > panelX + panelW || my < panelY || my > panelY + panelH) {
-            return false;
-        }
-
-        // [+1 Yugg Ekle] test butonu (panelX + 325..435, panelY + 34..56)
-        if (mx >= panelX + 325 && mx <= panelX + 435 && my >= panelY + 34 && my <= panelY + 56) {
-            colonyManager.spawnYugg(ALTAR_TILE_X + 0.5f, ALTAR_TILE_Y + 1.5f, JOB_IDLE);
-            return true;
-        }
-
-        // 6 Görev Satırı İçin [-] ve [+] Butonları:
-        byte[] jobs = {
-            JOB_GATHER_COPPER,
-            JOB_GATHER_MARBLE,
-            JOB_GATHER_BASALT,
-            JOB_GATHER_MUSHROOM,
-            JOB_MINE_HAULER,
-            JOB_HAUL_TO_ALTAR
-        };
-
-        int rowStartY = panelY + 64;
-        int rowStepY = 25;
-        int minusBtnX = panelX + 285;
-        int plusBtnX = panelX + 365;
-        int btnW = 28;
-        int btnH = 20;
-
-        for (int r = 0; r < jobs.length; r++) {
-            int ry = rowStartY + r * rowStepY;
-            if (my >= ry && my <= ry + btnH) {
-                if (mx >= minusBtnX && mx <= minusBtnX + btnW) {
-                    colonyManager.unassignWorkerFromJob(jobs[r]);
-                    return true;
-                }
-                if (mx >= plusBtnX && mx <= plusBtnX + btnW) {
-                    colonyManager.assignIdleWorkerToJob(jobs[r]);
-                    return true;
-                }
-            }
-        }
-
-        // Depodan -> Sunağa taşınacak kaynak seçimi butonları (Tıkladıkça 9 kaynak arasında geçiş veya 4 ana buton)
-        byte[] selectableResources = {
-            RESOURCE_COPPER,
-            RESOURCE_MARBLE,
-            RESOURCE_BASALT,
-            RESOURCE_WILD_MUSHROOM,
-            RESOURCE_COAL,
-            RESOURCE_TIN,
-            RESOURCE_IRON,
-            RESOURCE_BRAMIT,
-            RESOURCE_RAMTIN
-        };
-        int resBtnY = panelY + 234;
-        if (my >= resBtnY && my <= resBtnY + 22 && mx >= panelX + 14 && mx <= panelX + 436) {
-            int col = (mx - (panelX + 14)) / 47;
-            if (col >= 0 && col < selectableResources.length) {
-                colonyManager.setSelectedAltarHaulResource(selectableResources[col]);
-                return true;
-            }
-        }
-
-        // [DEPO YUKSELT (S1->S2->S3)] butonu (panelX + 305..435, panelY + 266..290)
-        if (mx >= panelX + 305 && mx <= panelX + 435 && my >= panelY + 266 && my <= panelY + 290) {
-            if (storageManager.getStorageCount() > 0) {
-                storageManager.upgradeStorage(0);
-            }
-            return true;
-        }
-
-        return true;
+    private void card(int x,int y,int a,int b){
+        fill(x+4,y+5,a,b,0x02040b,.5f);
+        fill(x,y,a,b,INK,.975f);
+        frame(x,y,a,b,RIM);
+        box(x,y,30,2,GOLD);
+        box(x+a-30,y,30,2,GOLD);
+    }
+    private boolean button(String text,int x,int y,int a,int b,int color){
+        boolean hover=hover(x,y,a,b);
+        box(x,y,a,b,hover?color:0x203045);
+        frame(x,y,a,b,hover?TEXT:RIM);
+        center(text,x+a/2,y+b/2-9,SMALL,hover?INK:color);
+        return hit(x,y,a,b);
+    }
+    private void bar(int x,int y,int a,int value,int max,int color){
+        box(x,y,a,5,RIM);
+        box(x,y,a*Math.min(value,max)/Math.max(1,max),5,color);
+    }
+    private void open(int tab){
+        panel=tab;
+        placing=dropdown=-1;
+        px=18;
+        py=82;
+        dragging=false;
     }
 
-    private void updateHoverCoords(int screenX, int screenY) {
-        float worldPixelX = (screenX - getWidth() / 2.0f) / zoom + camX;
-        float worldPixelY = (screenY - getHeight() / 2.0f) / zoom + camY;
-        hoverWorldX = (int) Math.floor(worldPixelX / TILE_PIXEL_SIZE);
-        hoverWorldY = (int) Math.floor(worldPixelY / TILE_PIXEL_SIZE);
-    }
-
-    @Override
-    public void actionPerformed(ActionEvent e) {
-        float baseSpeed = shiftPressed ? 52.0f : 26.0f;
-        float moveSpeed = baseSpeed / zoom;
-        if (upPressed) camY -= moveSpeed;
-        if (downPressed) camY += moveSpeed;
-        if (leftPressed) camX -= moveSpeed;
-        if (rightPressed) camX += moveSpeed;
-
-        // 60 FPS -> 20 TPS Simülasyon Güncellemesi
-        simEngine.update(0.016f);
-        repaint();
-    }
-
-    @Override
-    protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
-        renderMap((Graphics2D) g, getWidth(), getHeight());
-    }
-
-    public void renderMap(Graphics2D g2, int viewW, int viewH) {
-        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-
-        var oldTransform = g2.getTransform();
-        g2.translate(viewW / 2.0, viewH / 2.0);
-        g2.scale(zoom, zoom);
-        g2.translate(-camX, -camY);
-
-        // 1) Tüm Chunk'ları (-2..2) Tara
-        for (int cy = -2; cy <= 2; cy++) {
-            for (int cx = -2; cx <= 2; cx++) {
-                Chunk chunk = world.getChunk(cx, cy);
-                int chunkPixelX = cx * CHUNK_SIZE * TILE_PIXEL_SIZE;
-                int chunkPixelY = cy * CHUNK_SIZE * TILE_PIXEL_SIZE;
-                int chunkPixelSize = CHUNK_SIZE * TILE_PIXEL_SIZE;
-
-                if (chunk == null) {
-                    g2.setColor(new Color(10, 11, 16, 245));
-                    g2.fillRect(chunkPixelX, chunkPixelY, chunkPixelSize, chunkPixelSize);
-
-                    g2.setColor(new Color(24, 26, 38, 200));
-                    for (int by = 0; by < 4; by++) {
-                        for (int bx = 0; bx < 4; bx++) {
-                            g2.fillOval(
-                                chunkPixelX + bx * 512 + 40,
-                                chunkPixelY + by * 512 + 40,
-                                420, 320
-                            );
-                        }
-                    }
-
-                    g2.setColor(new Color(70, 60, 90, 140));
-                    g2.setStroke(new BasicStroke(2.0f));
-                    g2.drawRect(chunkPixelX, chunkPixelY, chunkPixelSize, chunkPixelSize);
-
-                    g2.setFont(new Font("Consolas", Font.BOLD, 24));
-                    g2.setColor(new Color(140, 130, 165, 180));
-                    g2.drawString("KARA BULUTLAR (KILITLI CHUNK " + cx + "," + cy + ")",
-                        chunkPixelX + chunkPixelSize / 2 - 240,
-                        chunkPixelY + chunkPixelSize / 2);
-                    continue;
-                }
-
-                for (int ly = 0; ly < CHUNK_SIZE; ly++) {
-                    for (int lx = 0; lx < CHUNK_SIZE; lx++) {
-                        int wx = (cx << CHUNK_SHIFT) | lx;
-                        int wy = (cy << CHUNK_SHIFT) | ly;
-                        int px = wx * TILE_PIXEL_SIZE;
-                        int py = wy * TILE_PIXEL_SIZE;
-
-                        byte terrain = chunk.getTerrain(lx, ly);
-                        if (terrain == TERRAIN_STONE) {
-                            g2.drawImage(stoneTex32, px, py, null);
-                        } else {
-                            g2.drawImage(dirtTex32, px, py, null);
-                        }
-
-                        if (showGridLines && zoom >= 0.7f) {
-                            g2.setColor(new Color(0, 0, 0, 45));
-                            g2.drawRect(px, py, TILE_PIXEL_SIZE, TILE_PIXEL_SIZE);
-                        }
-
-                        byte resType = chunk.getSurfaceResourceType(lx, ly);
-                        if (resType != RESOURCE_NONE) {
-                            drawSurfaceResourceOverlay(g2, px, py, resType);
-                        }
-                    }
-                }
-
-                // 2) Chunk içindeki Mağaraları veya 6 Seviyeli Maden Binalarını Çiz
-                for (int s = 0; s < chunk.getCaveCount(); s++) {
-                    short tileIdx = chunk.getCaveTileIndex(s);
-                    int lx = tileIdx & CHUNK_MASK;
-                    int ly = tileIdx >> CHUNK_SHIFT;
-                    int wx = (cx << CHUNK_SHIFT) | lx;
-                    int wy = (cy << CHUNK_SHIFT) | ly;
-                    int px = wx * TILE_PIXEL_SIZE;
-                    int py = wy * TILE_PIXEL_SIZE;
-
-                    boolean isMine = chunk.isCaveConvertedToMine(s);
-                    if (isMine) {
-                        int mSlot = mineManager.getMineSlotAt(wx, wy);
-                        byte mLvl = (mSlot >= 0) ? mineManager.getMineLevel(mSlot) : 1;
-
-                        // Seviye 1-2: 48x48 px | Seviye 3-4: 56x56 px | Seviye 5-6: 64x64 px
-                        int drawSize = (mLvl <= 2) ? 48 : ((mLvl <= 4) ? 56 : 64);
-                        int drawX = px + (TILE_PIXEL_SIZE - drawSize) / 2;
-                        int drawY = py + TILE_PIXEL_SIZE - drawSize + 6;
-
-                        BufferedImage customMineTex = (mLvl >= 1 && mLvl <= 6) ? mineLevelTextures[mLvl - 1] : null;
-                        if (customMineTex != null) {
-                            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-                            g2.drawImage(customMineTex, drawX, drawY, drawSize, drawSize, null);
-                            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-                        } else {
-                            g2.drawImage(caveTex64, px - 8, py - 10, null);
-                        }
-
-                        g2.setFont(new Font("Consolas", Font.BOLD, 9));
-                        g2.setColor(new Color(14, 16, 22, 200));
-                        int tagY = drawY - 12;
-                        g2.fillRect(px - 2, tagY, 36, 11);
-                        g2.setColor(new Color(255, 220, 75));
-                        g2.drawString("MADEN", px + 2, tagY + 9);
-                    } else {
-                        g2.drawImage(caveTex64, px - 8, py - 10, null);
-                        g2.setFont(new Font("Consolas", Font.PLAIN, 9));
-                        g2.setColor(new Color(0, 0, 0, 180));
-                        g2.fillRect(px - 4, py - 18, 40, 11);
-                        g2.setColor(new Color(200, 210, 220));
-                        g2.drawString("MAGARA", px - 1, py - 9);
-                    }
-                }
-
-                // 3) Chunk Sınır Çizgisi
-                g2.setColor(new Color(255, 180, 60, 110));
-                g2.setStroke(new BasicStroke(2.0f));
-                g2.drawRect(chunkPixelX, chunkPixelY, chunkPixelSize, chunkPixelSize);
-            }
+    private void keys(float dt){
+        float speed=(held(SHIFT_LEFT)?910:440)*dt/tile;
+        if(held(A)||held(LEFT))cx-=speed;
+        if(held(D)||held(RIGHT))cx+=speed;
+        if(held(W)||held(UP))cy-=speed;
+        if(held(S)||held(DOWN))cy+=speed;
+        if(key(SPACE))engine.getClock().setPaused(!engine.getClock().isPaused());
+        if(key(F11))debug=!debug;
+        if(key(G))grid=!grid;
+        if(key(V)){muted=!muted;flash(muted?"Ses kapalı":"Ses açık");}
+        if(key(M))tile=tile<18?43:9;
+        if(key(H))mode=(mode+1)%MODES.length;
+        if(key(HOME))focus(32,32);
+        if(key(C))cave(0,0);
+        if(key(N))cave(g.newestX,g.newestY);
+        if(key(F5))save();
+        if(key(TAB))open(panel==WORK?0:WORK);
+        if(key(B))open(panel==BUILD?0:BUILD);
+        if(key(I))open(panel==STOCK?0:STOCK);
+        if(key(F1))open(panel==HELP?0:HELP);
+        if(key(ESCAPE)){
+            if(dropdown>=0)dropdown=-1;
+            else if(placing>=0 || panel!=0)open(0);
+            else menu=true;
         }
-
-        // 4) 3 Seviyeli Depo Binalarını Çiz
-        drawStorageBuildings(g2);
-
-        // 5) Y-Sorting ile Yugg'ları ve Merkezi Altın İlahi Sunağı Çiz (Madenin içindeki Yugg'lar çizilmez!)
-        drawColonyYuggs(g2, true);
-
-        if (altarTex128 != null) {
-            int altarPx = ALTAR_TILE_X * TILE_PIXEL_SIZE;
-            int altarPy = ALTAR_TILE_Y * TILE_PIXEL_SIZE;
-            g2.drawImage(altarTex128, altarPx - 48, altarPy - 92, 128, 128, null);
-
-            if (showGridLines && zoom >= 0.7f) {
-                g2.setColor(new Color(255, 215, 0, 140));
-                g2.drawRect(altarPx, altarPy, TILE_PIXEL_SIZE, TILE_PIXEL_SIZE);
-            }
-        }
-
-        drawColonyYuggs(g2, false);
-
-        // 6) Mouse Hover Seçim Karesi
-        int hpx = hoverWorldX * TILE_PIXEL_SIZE;
-        int hpy = hoverWorldY * TILE_PIXEL_SIZE;
-        g2.setColor(new Color(255, 255, 255, 200));
-        g2.setStroke(new BasicStroke(2.0f));
-        g2.drawRect(hpx, hpy, TILE_PIXEL_SIZE, TILE_PIXEL_SIZE);
-
-        g2.setTransform(oldTransform);
-
-        // 7) Üst Nüfus Barı, İşçi/Depo Yönetim Paneli, Sürüklenebilir Maden Paneli ve F11 Bilgi Pencereleri
-        drawHudOverlay(g2, viewW, viewH);
+        if(Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT))open(0);
+    }
+    private void cave(int a,int b){
+        int cell=g.world.getChunk(a,b).getCaveTileIndex(0);
+        caveX=a*64+(cell&63);
+        caveY=b*64+(cell>>6);
+        focus(caveX,caveY);
+        inspectCave();
+    }
+    private void inspectCave(){
+        selected=g.mines.getMineSlotAt(caveX,caveY);
+        open(selected<0?CAVE:MINE);
     }
 
-    private void drawStorageBuildings(Graphics2D g2) {
-        for (int s = 0; s < storageManager.getStorageCount(); s++) {
-            int wx = storageManager.getStorageWorldX(s);
-            int wy = storageManager.getStorageWorldY(s);
-            byte lvl = storageManager.getStorageLevel(s);
-            int px = wx * TILE_PIXEL_SIZE;
-            int py = wy * TILE_PIXEL_SIZE;
+    @Override public void render(){
+        float dt=Math.min(.2f,Gdx.graphics.getDeltaTime());
+        if(Gdx.graphics.getWidth()<1 || Gdx.graphics.getHeight()<1)return;
+        lifetime-=dt;
+        clicked=Gdx.input.isButtonJustPressed(Input.Buttons.LEFT);
+        if(!menu && !win){
+            keys(dt);
+            if(!menu && capture<0)engine.update(dt);
+        }
+        layout();
+        ScreenUtils.clear(.033f,.047f,.078f,1f);
+        batch.begin();
+        renderWorld(menu?-1:placing);
+        if(menu)selection();
+        else if(win)victory();
+        else hud();
+        if(lifetime>0)tag(notice,w/2,h-126,GOLD);
+        batch.end();
+        if(capture>=0)captureFrame();
+    }
 
-            BufferedImage tex = (lvl >= 1 && lvl <= 3) ? storageLevelTextures[lvl - 1] : null;
-            if (tex != null) {
-                g2.drawImage(tex, px - 8, py - 10, 48, 48, null);
-            } else {
-                if (lvl == 1) {
-                    g2.setColor(new Color(95, 65, 38));
-                    g2.fillRect(px + 2, py + 4, 28, 26);
-                } else if (lvl == 2) {
-                    g2.setColor(new Color(60, 68, 78));
-                    g2.fillRect(px + 1, py + 2, 30, 28);
-                } else {
-                    g2.setColor(new Color(45, 40, 58));
-                    g2.fillRect(px, py, 32, 31);
-                }
+    private void captureFrame(){
+        Pixmap frame=Pixmap.createFromFrameBuffer(0,0,Gdx.graphics.getBackBufferWidth(),Gdx.graphics.getBackBufferHeight());
+        PixmapIO.writePNG(Gdx.files.local("build/view"+capture+".png"),frame,6,true);
+        frame.dispose();
+        switch(capture++){
+            case 0 -> {start(new Game(1));open(WORK);}
+            case 1 -> {open(BUILD);grid=true;}
+            case 2 -> {cave(0,0);g.mines.constructMineOnCave(g.world,caveX,caveY,g.store);inspectCave();}
+            case 3 -> {
+                for(int j=0;j<3;j++)g.world.getCentralAltar().completeCurrentCycle();
+                g.demand.refresh();
+                g.routes.build(g,0,Routes.TRAIN);
+                g.store.deposit(0,ITEM_FUEL,5);
+                for(int j=0;j<3;j++)g.people.assignIdleWorkerToJob(JOB_DRIVER);
+                for(int j=0;j<4;j++)g.people.assignIdleWorkerToMineTunnel(g.mines,0,0);
+                for(int j=0;j<850;j++)g.tick();
+                focus(32,32);tile=13;mode=2;open(0);
             }
-
-            int stored = storageManager.getTotalStoredInSlot(s);
-            int cap = storageManager.getCapacity(s);
-            String label = "DEPO S" + lvl + " (" + stored + "/" + cap + ")";
-            g2.setFont(new Font("Consolas", Font.BOLD, 9));
-            g2.setColor(new Color(15, 18, 24, 215));
-            g2.fillRect(px - 18, py - 14, 72, 12);
-            g2.setColor(lvl == 3 ? new Color(255, 225, 80) : new Color(150, 230, 255));
-            g2.drawString(label, px - 16, py - 5);
+            case 4 -> {tile=43;grid=false;mode=0;open(HELP);}
+            default -> Gdx.app.exit();
         }
     }
 
-    /**
-     * YuggColonyManager içindeki haritada görünür olan işçileri çizer.
-     * Kural: Madenin içine girmiş olan (isYuggInsideMine == true) Yugg'lar haritada GÖRÜNMEZ!
-     */
-    private void drawColonyYuggs(Graphics2D g2, boolean behindAltarPass) {
-        if (yuggWalkFrames[0] == null) {
+    private void selection(){
+        fill(0,0,w,h,0x050914,.89f);
+        int mid=w/2,top=h/2-306;
+        sprite(art.glow,mid-600,top-230,1200,700,0x415979,.3f);
+        center("YUGG LORD",mid,top,TITLE,GOLD);
+        center("K A D İ M   L O R D U N U   S E Ç",mid,top+86,SMALL,MUTED);
+        box(mid-225,top+95,94,1,RIM);
+        box(mid+131,top+95,94,1,RIM);
+        int[] color={RED,GOLD,0xd6a4ff};
+        String[] notes={"Bakır ve savaş metalleri","Mermer ve bazalt bloklar","Mantar likörü ve kurbanlar"};
+        for(int i=0;i<3;i++){
+            int x=mid-471+i*322,y=top+133;
+            boolean hot=hover(x,y,298,386);
+            card(x,y,298,386);
+            icon(art.lords[i],x+8,y+8,282);
+            box(x+8,y+289,282,2,color[i]);
+            center(DivineDemand.NAMES[i],x+149,y+300,HEADER,color[i]);
+            center(DivineDemand.TITLES[i],x+149,y+333,BODY,TEXT);
+            center(notes[i],x+149,y+360,SMALL,MUTED);
+            if(hot)frame(x,y,298,386,color[i]);
+            if(hit(x,y,298,386))start(new Game(i));
+        }
+        center("Altı sunuyu tamamla ve dağın hâkimi ol.",mid,top+543,BODY,TEXT);
+        boolean saved=Files.isRegularFile(SAVE);
+        if(saved && button("Kaydı yükle",mid+(resume?6:-88),top+584,176,37,MINT))load();
+        if(resume && (button("Oyuna dön",mid-(saved?182:88),top+584,176,37,GOLD)||key(ESCAPE)))menu=false;
+    }
+
+    private void victory(){
+        fill(0,0,w,h,INK,.82f);
+        int x=w/2,y=h/2;
+        card(x-255,y-196,510,392);
+        icon(art.lords[g.demand.lord],x-90,y-168,180);
+        center("Dağın hâkimi",x,y+32,HEADER,GOLD);
+        center("Altı sunu tamamlandı. Yedi bölge senin.",x,y+79,BODY,TEXT);
+        if(button("Koloniyi yönetmeye devam et",x-130,y+125,260,42,MINT))win=false;
+    }
+
+    private void hud(){
+        YuggColonyManager p=g.people;
+        fill(0,0,w,57,INK,.98f);
+        box(0,56,w,1,RIM);
+        icon(art.workers[0],16,9,38);
+        label("Yugg  "+p.getYuggCount()+" / "+g.beds(),58,7,BODY,TEXT);
+        label("Boşta  "+p.getJobCount(JOB_IDLE)+"     Binek  "+g.fauna.mounts,58,31,SMALL,MUTED);
+        label("İtaat   %"+g.obedience,218,9,SMALL,GOLD);
+        bar(218,34,100,g.obedience,100,g.obedience>45?MINT:RED);
+        int col=348;
+        for(byte i=1;i<=4;i++){
+            int n=g.store.getStoredAmount(0,i);
+            if(n<=0)continue;
+            icon(art.goods[i],col,15,26);
+            label(""+n,col+31,17,BODY,TEXT);
+            col+=78;
+        }
+        label("Bölge   "+g.world.getLoadedChunkCount(),w-434,17,BODY,BLUE);
+        var clock=engine.getClock();
+        if(button(clock.isPaused()?"Sürdür":"Duraklat",w-330,11,82,34,GOLD))clock.setPaused(!clock.isPaused());
+        int j=0;
+        for(int v:new int[]{1,2,5}){
+            if(button(v+"×",w-242+j++*43,11,38,34,clock.getSpeedMultiplier()==v?MINT:MUTED)){
+                clock.setSpeedMultiplier(v);clock.setPaused(false);
+            }
+        }
+        if(button("Kaydet",w-108,11,66,34,TEXT))save();
+        if(button("?",w-37,11,28,34,BLUE))open(HELP);
+        if(my<=57)clicked=false;
+        demand();
+        int x=w/2-376,y=h-63;
+        card(x-8,y-8,768,56);
+        String[] tabs={"İşçiler   TAB","İnşa   B","Depo   I","Mağara   C","Sunak","Makro   M",MODES[mode]+"   H"};
+        for(int k=0;k<tabs.length;k++){
+            if(button(tabs[k],x+108*k,y,103,40,k==panel-1 || k==6 && mode>0?GOLD:TEXT)){
+                switch(k){
+                    case 0,1,2 -> open(panel==k+1?0:k+1);
+                    case 3 -> cave(0,0);
+                    case 4 -> {focus(32,32);open(0);}
+                    case 5 -> tile=tile<18?43:9;
+                    case 6 -> mode=(mode+1)%MODES.length;
+                }
+            }
+        }
+        if(hover(x-8,y-8,768,56))clicked=false;
+        if(mode>0)tag(MODES[mode]+"   •   "+new String[]{"","Yugg ve ocaklar","Hareketli yükler","Kriz ve fauna","İtaat ve üretim"}[mode],w/2,102,TINT[mode]);
+        overPanel=false;
+        if(panel!=0)management();
+        if(clicked)worldClick();
+        if(g.store.getRemainingSpace(0)==0)tag("Depo dolu    •    I ile yer aç",w/2,h-151,RED);
+        else if(g.danger>0)tag("İtaat düşüyor    •    Yiyecek ve tapınak gerekli",w/2,h-151,RED);
+        if(placing>=0)tag(Sites.NAMES[placing]+"   •   Boş kare seç    /    Sağ tık iptal",w/2,75,MINT);
+        else if(g.time<g.newsUntil)tag(g.news,w/2,75,GOLD);
+        if(!overPanel && my>58 && my<h-72 && mx<w-294){
+            tag(inspection+"   •   "+tx+", "+ty,w/2,h-99,TEXT);
+            if(!details.isEmpty())tag(details,w/2,h-122,BLUE);
+        }
+        if(debug)tag(Gdx.graphics.getFramesPerSecond()+" FPS    "+g.time+" tik    Bölge "+(tx>>6)+", "+(ty>>6),w/2,130,MINT);
+    }
+
+    private void demand(){
+        int x=w-286,y=78;
+        DivineDemand d=g.demand;
+        int n=d.level();
+        CentralAltar altar=g.world.getCentralAltar();
+        int rows=0;
+        for(int q:d.quota)if(q>0)rows++;
+        int height=223+rows*46+(d.sacrifices>0?44:0);
+        card(x,y,268,height);
+        icon(art.lords[d.lord],x+14,y+16,60);
+        label(DivineDemand.NAMES[d.lord],x+89,y+17,HEADER,GOLD);
+        label("Sunu "+(n+1)+"     •     %"+d.percent(),x+89,y+52,SMALL,MUTED);
+        int a=y+94;
+        for(byte k=1;k<MAX_ITEM_TYPES;k++)if(d.quota[k]>0){
+            icon(art.goods[k],x+15,a,26);
+            label(getResourceDisplayName(k),x+48,a,SMALL,TEXT);
+            label(altar.getCurrentOfferedAmount(k)+" / "+d.quota[k],x+184,a,SMALL,MINT);
+            bar(x+48,a+23,198,altar.getCurrentOfferedAmount(k),d.quota[k],MINT);
+            a+=46;
+        }
+        if(d.sacrifices>0){
+            if(button("Kurban sun    "+altar.getCurrentCycleSacrifices()+" / "+d.sacrifices,x+16,a,236,32,RED)
+                    && !g.sacrifice())flash("Kota dolu veya boşta Yugg yok");
+            a+=44;
+        }
+        label("Sonraki lütuf",x+16,a,SMALL,MUTED);
+        label(n<6?DivineDemand.GIFTS[n+1]:"Yeni bölge",x+16,a+21,BODY,GOLD);
+        box(x+16,a+55,236,1,RIM);
+        label("Doğum  "+g.births+"    Ölüm  "+g.deaths+"    Göç  +"+g.migrants,x+16,a+66,SMALL,TEXT);
+        label("Panik  "+g.danger+"     Terk  "+g.fled+"     Kavga  "+g.raids,x+16,a+91,SMALL,MUTED);
+        if(hover(x,y,268,height))clicked=false;
+        if(n>0){
+            int b=y+height+10;
+            card(x,b,268,42+Math.min(n,6)*21);
+            label("AÇILAN LÜTUFLAR",x+16,b+10,SMALL,GOLD);
+            for(int i=1;i<=Math.min(n,6);i++)label("•   "+DivineDemand.GIFTS[i],x+17,b+33+(i-1)*21,SMALL,MINT);
+            if(hover(x,b,268,42+Math.min(n,6)*21))clicked=false;
+        }
+    }
+
+    private void worldClick(){
+        if(placing>=0){
+            if(g.sites.build(g,placing,tx,ty)){
+                cue(1);
+                selected=g.sites.size-1;
+                open(SITE);
+            }else flash("Boş araziyi ve inşa bedelini kontrol et");
             return;
         }
-        long tick = simEngine.getClock().getCurrentTick();
-        int count = colonyManager.getYuggCount();
-
-        for (int i = 0; i < count; i++) {
-            // Madenin içindeki Yugg'ları haritada çizme!
-            if (colonyManager.isYuggInsideMine(i)) {
-                continue;
+        int animal=g.fauna.at(tx,ty),site=g.sites.at(tx,ty);
+        if(animal>=0){selected=animal;open(ANIMAL);}
+        else if(g.world.hasFlagAt(tx,ty,FLAG_CAVE_ENTRANCE)){
+            caveX=tx;caveY=ty;inspectCave();
+        }else if(site>=0){selected=site;open(SITE);}
+        else if(tx==35 && ty==32)open(STOCK);
+        else if(tx==32 && ty==32)open(WORK);
+        else if(panel!=0)open(0);
+        else {
+            byte res=g.world.getSurfaceResourceTypeAt(tx,ty);
+            if(res!=0 && g.store.getRemainingSpace(0)>0){
+                Chunk c=g.world.getChunk(tx>>6,ty>>6);
+                short amount=c.mineSurfaceResource(tx&63,ty&63,(short)Math.min(5,g.store.getRemainingSpace(0)));
+                g.store.deposit(0,res,amount);
+                flash("+"+amount+" "+getResourceDisplayName(res));
             }
+        }
+    }
 
-            float tx = colonyManager.getTilePosX(i);
-            float ty = colonyManager.getTilePosY(i);
-            boolean isBehindAltar = ty < ALTAR_TILE_Y;
-            if (isBehindAltar != behindAltarPass) {
-                continue;
+    private void management(){
+        String[] titles={"","İşçiler","İnşa","Depo","Rehber","Maden","Yapı","Fauna","Mağara"};
+        int height=switch(panel){
+            case MINE -> 525-33*(8-g.mines.getUnlockedTunnelCount(selected));
+            case STOCK -> 520;
+            case BUILD -> 509;
+            case WORK -> 441;
+            case HELP -> 492;
+            case SITE -> 278;
+            default -> 181;
+        };
+        int width=384;
+        if(!Gdx.input.isButtonPressed(Input.Buttons.LEFT))dragging=false;
+        if(dragging){px=mx-dragX;py=my-dragY;}
+        px=Math.clamp(px,5,w-width-302);
+        py=Math.clamp(py,60,h-height-74);
+        overPanel=hover(px,py,width,height);
+        card(px,py,width,height);
+        label(titles[panel],px+18,py+12,HEADER,GOLD);
+        if(button("×",px+341,py+12,29,28,RED)){open(0);return;}
+        if(hit(px,py,338,44)){dragging=true;dragX=mx-px;dragY=my-py;}
+        int x=px+17,y=py+56;
+        switch(panel){
+            case WORK -> workers(x,y);
+            case BUILD -> buildings(x,y);
+            case STOCK -> storage(x,y);
+            case HELP -> help(x,y);
+            case MINE -> mine(x,y);
+            case SITE -> site(x,y);
+            case ANIMAL -> {
+                label(Fauna.name(selected)+"    •    Binekler  "+g.fauna.mounts,x,y,BODY,TEXT);
+                if(button("Avla    +12 et",x,y+47,165,40,RED)){
+                    if(g.fauna.interact(g,selected,false))open(0);else flash("Depoda yer yok");
+                }
+                if(button("Evcilleştir    6 mantar",x+174,y+47,176,40,MINT)){
+                    if(g.fauna.interact(g,selected,true))open(0);else flash("6 mantar gerekli");
+                }
             }
-
-            int px = Math.round(tx * TILE_PIXEL_SIZE) - 8;
-            int py = Math.round(ty * TILE_PIXEL_SIZE) - 10;
-            int frameIdx = (int) (((tick / 3) + i) & 3);
-
-            g2.drawImage(yuggWalkFrames[frameIdx], px, py, 16, 16, null);
-
-            short carriedAmt = colonyManager.getCarriedItemAmount(i);
-            if (carriedAmt > 0) {
-                BufferedImage itemTex = getResourceTexture(colonyManager.getCarriedItemType(i));
-                if (itemTex != null) {
-                    g2.drawImage(itemTex, px + 3, py - 6, 10, 10, null);
+            case CAVE -> {
+                label("15 mermer  •  15 bazalt",x,y,BODY,TEXT);
+                if(button("Maden kur",x,y+46,350,40,MINT)){
+                    if(g.mines.getMineCount()<MAX_MINES && g.mines.constructMineOnCave(g.world,caveX,caveY,g.store)>=0)
+                        inspectCave();
+                    else flash("Maden sınırını ve stokları kontrol et");
                 }
             }
         }
+        if(overPanel)clicked=false;
     }
 
-    private BufferedImage getResourceTexture(byte resType) {
-        return switch (resType) {
-            case RESOURCE_COPPER -> copperTex24;
-            case RESOURCE_MARBLE -> marbleTex24;
-            case RESOURCE_BASALT -> basaltTex24;
-            case RESOURCE_WILD_MUSHROOM -> mushroomTex24;
-            case RESOURCE_COAL -> coalTex24;
-            case RESOURCE_TIN -> tinTex24;
-            case RESOURCE_IRON -> ironTex24;
-            case RESOURCE_BRAMIT -> bramitTex24;
-            case RESOURCE_RAMTIN -> ramtinTex24;
-            default -> null;
-        };
+    private void workers(int x,int y){
+        YuggColonyManager p=g.people;
+        label("Boşta   "+p.getJobCount(JOB_IDLE)+"     •     Madende   "+p.getJobCount(JOB_MINE_WORKER),x,y,BODY,BLUE);
+        int j=0;
+        for(byte role=1;role<TOTAL_JOB_TYPES;role++){
+            if(role==JOB_MINE_WORKER)continue;
+            int a=y+40+38*j++;
+            byte item=YuggColonyManager.jobToResourceType(role);
+            icon(item>0?art.goods[item]:switch(role){
+                case JOB_HAUL_TO_ALTAR -> art.altar;
+                case JOB_MINE_HAULER -> art.mines[1];
+                case JOB_CRAFTER -> art.sites[2];
+                default -> art.wagon;
+            },x,a,28);
+            label(JOBS[role],x+37,a+4,BODY,role==JOB_HAUL_TO_ALTAR?GOLD:TEXT);
+            if(button("–",x+224,a,36,30,RED))p.unassignWorkerFromJob(role);
+            center(""+p.getJobCount(role),x+287,a+4,BODY,TEXT);
+            if(button("+",x+314,a,36,30,MINT) && !p.assignIdleWorkerToJob(role))flash("Boşta Yugg yok");
+        }
+        label("Sunak taşıyıcıları kotayı otomatik izler.",x,y+350,SMALL,MUTED);
     }
 
-    private void drawSurfaceResourceOverlay(Graphics2D g2, int px, int py, byte resType) {
-        BufferedImage tex = getResourceTexture(resType);
-        if (tex != null) {
-            g2.drawImage(tex, px + 4, py + 4, 24, 24, null);
-        }
-    }
-
-    private void drawHudOverlay(Graphics2D g2, int viewW, int viewH) {
-        int totalYuggs = colonyManager.getYuggCount();
-        int idleYuggs = colonyManager.getJobCount(JOB_IDLE);
-        int mineWorkers = colonyManager.getJobCount(JOB_MINE_WORKER);
-
-        // 1) HER ZAMAN GÖRÜNÜR ÜST BAR: Haritadaki Yugg Nüfusu + Madende Çalışanlar + F11 İpucu
-        int topBarY = 10;
-        int topBarH = 34;
-        int topBarW = 470;
-        g2.setColor(new Color(15, 18, 24, 235));
-        g2.fillRoundRect(14, topBarY, topBarW, topBarH, 8, 8);
-        g2.setColor(new Color(120, 140, 165));
-        g2.drawRoundRect(14, topBarY, topBarW, topBarH, 8, 8);
-
-        if (yuggWalkFrames[0] != null) {
-            g2.drawImage(yuggWalkFrames[0], 22, topBarY + 7, 20, 20, null);
-        }
-        g2.setFont(new Font("Consolas", Font.BOLD, 13));
-        g2.setColor(new Color(255, 220, 100));
-        g2.drawString("YUGG: " + totalYuggs + " (Bosta:" + idleYuggs + " | Madende:" + mineWorkers + ")", 46, topBarY + 22);
-
-        g2.setFont(new Font("Consolas", Font.PLAIN, 11));
-        g2.setColor(new Color(155, 175, 195));
-        g2.drawString("[F11: Bilgi]", 395, topBarY + 21);
-
-        // Nüfus Bilgisinin Hemen Aşağısında: Yeşil [TAB: Isci & Depo] Kutucuğu
-        int tabBoxY = topBarY + topBarH + 6; // 50px
-        int tabBoxW = 165;
-        int tabBoxH = 26;
-        g2.setColor(showManagementPanel ? new Color(45, 95, 70, 235) : new Color(32, 42, 54, 235));
-        g2.fillRoundRect(14, tabBoxY, tabBoxW, tabBoxH, 7, 7);
-        g2.setColor(new Color(120, 210, 160));
-        g2.drawRoundRect(14, tabBoxY, tabBoxW, tabBoxH, 7, 7);
-        g2.setFont(new Font("Consolas", Font.BOLD, 12));
-        g2.setColor(Color.WHITE);
-        g2.drawString("[TAB: Isci & Depo]", 26, tabBoxY + 17);
-
-        // 2) SOL ALT: İŞÇİ, TOPLAMA VE 3 SEVİYELİ DEPO YÖNETİM PANELİ
-        if (showManagementPanel) {
-            drawWorkerAndStorageManagementPanel(g2, viewH);
-        }
-
-        // 3) SÜRÜKLENEBİLİR MADEN VE TÜNEL YÖNETİM PANELİ (Seçili bir Maden varsa)
-        if (selectedMineSlot >= 0 && selectedMineSlot < mineManager.getMineCount()) {
-            drawDraggableMineManagementPanel(g2, selectedMineSlot);
-        }
-
-        // 4) SADECE F11 TUŞUNA BASILDIĞINDA GÖRÜNEN BİLGİ PENCERELERİ
-        if (!showInfoPanels) {
-            return;
-        }
-
-        int panelTopY = tabBoxY + tabBoxH + 8; // 84px
-
-        g2.setColor(new Color(15, 18, 24, 225));
-        g2.fillRoundRect(14, panelTopY, 410, 160, 8, 8);
-        g2.setColor(new Color(90, 105, 125));
-        g2.drawRoundRect(14, panelTopY, 410, 160, 8, 8);
-
-        g2.setFont(new Font("Consolas", Font.BOLD, 14));
-        g2.setColor(new Color(240, 200, 90));
-        g2.drawString("YUGG LORD - HARITA & CHUNK ONIZLEYICI", 26, panelTopY + 22);
-
-        g2.setFont(new Font("Consolas", Font.PLAIN, 12));
-        g2.setColor(new Color(210, 220, 230));
-        g2.drawString(String.format("Simulasyon Tick (20 TPS) : #%d %s",
-            simEngine.getClock().getCurrentTick(),
-            simEngine.getClock().isPaused() ? "[DURAKLATILDI]" : "[AKTIF]"), 26, panelTopY + 44);
-        g2.drawString(String.format("Acik Chunk Sayisi        : %d (Her Chunk 64x64 = 4096 Kare)",
-            world.getLoadedChunkCount()), 26, panelTopY + 62);
-        g2.drawString(String.format("Kamera Zoom              : %.2fx (%s)",
-            zoom, zoom < 0.7f ? "MAKRO - Song of Syx" : "MIKRO - Mindustry"), 26, panelTopY + 80);
-        g2.setColor(new Color(160, 185, 210));
-        g2.drawString("Kontroller: [WASD] Kamera | [Tekerlek] Zoom | [G] Izgara", 26, panelTopY + 106);
-        g2.drawString("[Sol Tik] Magara->Maden & Maden Paneli | [U] Chunk Ac", 26, panelTopY + 124);
-        g2.drawString("[Bosluk] Duraklat/Baslat | [F11] Bilgi Pencereleri Gizle", 26, panelTopY + 142);
-
-        int cx = WorldGrid.toChunkCoord(hoverWorldX);
-        int cy = WorldGrid.toChunkCoord(hoverWorldY);
-        int lx = WorldGrid.toLocalCoord(hoverWorldX);
-        int ly = WorldGrid.toLocalCoord(hoverWorldY);
-        Chunk chunk = world.getChunk(cx, cy);
-
-        int boxW = 350;
-        int boxX = viewW - boxW - 14;
-        g2.setColor(new Color(15, 18, 24, 230));
-        g2.fillRoundRect(boxX, panelTopY, boxW, 135, 8, 8);
-        g2.setColor(new Color(90, 105, 125));
-        g2.drawRoundRect(boxX, panelTopY, boxW, 135, 8, 8);
-
-        g2.setFont(new Font("Consolas", Font.BOLD, 13));
-        g2.setColor(new Color(130, 210, 255));
-        g2.drawString("MOUSE HOVER KARE DENETCISI", boxX + 14, panelTopY + 21);
-
-        g2.setFont(new Font("Consolas", Font.PLAIN, 12));
-        g2.setColor(Color.WHITE);
-        g2.drawString(String.format("Dunya Koordinati : (%d, %d)", hoverWorldX, hoverWorldY), boxX + 14, panelTopY + 42);
-        g2.drawString(String.format("Chunk / Lokal    : Chunk(%d, %d) | Lokal(%d, %d)", cx, cy, lx, ly), boxX + 14, panelTopY + 60);
-
-        if (chunk != null) {
-            byte terrain = chunk.getTerrain(lx, ly);
-            String terrainName = (terrain == TERRAIN_STONE) ? "Dag Kayasi (stone.png)" : "Toprak (dirt.png)";
-            g2.drawString("Zemin Turu       : " + terrainName, boxX + 14, panelTopY + 78);
-
-            if (chunk.hasFlag(lx, ly, FLAG_CENTRAL_ALTAR)) {
-                g2.setColor(new Color(255, 215, 0));
-                g2.drawString("Ozel Yapi        : ALTIN ILAHI SUNAK (1x1 Pivot)", boxX + 14, panelTopY + 98);
-            } else if (chunk.hasFlag(lx, ly, FLAG_STORAGE_BUILDING)) {
-                int slot = storageManager.getStorageSlotAt(hoverWorldX, hoverWorldY);
-                byte lvl = slot >= 0 ? storageManager.getStorageLevel(slot) : 1;
-                g2.setColor(new Color(130, 230, 255));
-                g2.drawString("Ozel Yapi        : DEPO BINASI (Seviye " + lvl + "/3)", boxX + 14, panelTopY + 98);
-            } else if (chunk.hasFlag(lx, ly, FLAG_CAVE_ENTRANCE)) {
-                int mSlot = mineManager.getMineSlotAt(hoverWorldX, hoverWorldY);
-                g2.setColor(new Color(255, 210, 70));
-                if (mSlot >= 0) {
-                    g2.drawString("Ozel Yapi        : MADEN S" + mineManager.getMineLevel(mSlot)
-                        + " (Tunel: " + mineManager.getUnlockedTunnelCount(mSlot) + "/" + mineManager.getMaxTunnelCount(mSlot) + ")",
-                        boxX + 14, panelTopY + 98);
-                } else {
-                    g2.drawString("Ozel Yapi        : DOGAL MAGARA (Tikla -> Maden Kur)", boxX + 14, panelTopY + 98);
-                }
-            } else {
-                byte res = chunk.getSurfaceResourceType(lx, ly);
-                short amt = chunk.getSurfaceResourceAmount(lx, ly);
-                g2.setColor(new Color(180, 230, 180));
-                g2.drawString("Yuzey Kaynagi    : " + getResourceDisplayName(res) + " (" + amt + ")", boxX + 14, panelTopY + 98);
+    private void buildings(int x,int y){
+        label("Bedel    •    Eşit miktarda mermer ve bazalt",x,y,SMALL,BLUE);
+        for(int t=0;t<Sites.NAMES.length;t++){
+            int a=y+34+t*58;
+            boolean locked=t>=2 && g.demand.level()<1;
+            icon(art.sites[t],x,a,45);
+            label(Sites.NAMES[t],x+55,a+1,BODY,TEXT);
+            label(Sites.INFO[t],x+55,a+25,SMALL,MUTED);
+            if(button(locked?"1. sunu":Sites.COST[t]+" + "+Sites.COST[t],x+276,a+5,74,34,locked?MUTED:MINT)){
+                if(locked)flash("Önce ilk sunuyu tamamla");
+                else if(g.store.getStoredAmount(0,RESOURCE_BASALT)<Sites.COST[t] || g.store.getStoredAmount(0,RESOURCE_MARBLE)<Sites.COST[t])
+                    flash("Yeterli mermer ve bazalt yok");
+                else {open(0);placing=t;return;}
             }
         }
     }
 
-    /**
-     * Sürüklenebilir (Draggable) 6 Seviyeli Maden ve Tünel Yönetim Penceresi.
-     * Sadeleştirilmiş tasarım: Gereksiz başlıklar, 0 olan stoklar ve uyarı kutuları gösterilmez;
-     * tünel cevherleri aşağı açılır (dropdown) menü ile seçilir.
-     */
-    private void drawDraggableMineManagementPanel(Graphics2D g2, int mineSlot) {
-        int px = minePanelX;
-        int py = minePanelY;
-        int pw = MINE_PANEL_WIDTH;
-        int ph = getMinePanelHeight(mineSlot);
+    private void storage(int x,int y){
+        StorageManager s=g.store;
+        label("Seviye "+s.getStorageLevel(0)+"    •    "+s.getTotalStoredInSlot(0)+" / "+s.getCapacity(0),x,y,BODY,BLUE);
+        if(s.getStorageLevel(0)<3 && button("Yükselt",x+248,y-4,102,31,MINT))s.upgradeStorage(0);
+        bar(x,y+36,350,s.getTotalStoredInSlot(0),s.getCapacity(0),MINT);
+        int j=0;
+        for(byte i=1;i<MAX_ITEM_TYPES;i++){
+            int n=s.getStoredAmount(0,i);
+            if(n<=0)continue;
+            int a=x+(j%2)*179,b=y+62+(j/2)*39;
+            icon(art.goods[i],a,b,25);
+            label(getResourceDisplayName(i),a+29,b+4,SMALL,TEXT);
+            String amount=""+n;
+            label(amount,a+169-width(amount,SMALL),b+4,SMALL,GOLD);
+            if(hit(a,b,170,29)){s.withdraw(0,i,10);flash("Stok azaltıldı");}
+            j++;
+        }
+        label("Yer açmak için ürüne tıkla    •    En fazla 10 atılır",x,y+424,SMALL,MUTED);
+    }
 
-        byte lvl = mineManager.getMineLevel(mineSlot);
-        int openTunnels = mineManager.getUnlockedTunnelCount(mineSlot);
-        int maxTunnels = mineManager.getMaxTunnelCount(mineSlot);
-        int maxWorkersPerTunnel = mineManager.getMaxWorkersPerTunnel(mineSlot);
-
-        // Pencere Arka Planı
-        g2.setColor(new Color(16, 19, 27, 244));
-        g2.fillRoundRect(px, py, pw, ph, 10, 10);
-        g2.setColor(new Color(235, 185, 65));
-        g2.setStroke(new BasicStroke(2.0f));
-        g2.drawRoundRect(px, py, pw, ph, 10, 10);
-
-        // Sürüklenebilir Başlık Çubuğu
-        g2.setColor(new Color(38, 44, 62, 245));
-        g2.fillRoundRect(px + 2, py + 2, pw - 4, 28, 8, 8);
-        g2.setFont(new Font("Consolas", Font.BOLD, 13));
-        g2.setColor(new Color(255, 215, 80));
-        g2.drawString(String.format("MADEN #%d (%d,%d)",
-            mineSlot + 1, mineManager.getMineWorldX(mineSlot), mineManager.getMineWorldY(mineSlot)),
-            px + 12, py + 20);
-
-        // [X] Kapat Butonu
-        g2.setColor(new Color(140, 45, 50));
-        g2.fillRoundRect(px + 324, py + 6, 28, 20, 5, 5);
-        g2.setColor(new Color(240, 130, 130));
-        g2.drawRoundRect(px + 324, py + 6, 28, 20, 5, 5);
-        g2.setColor(Color.WHITE);
-        g2.drawString("X", px + 334, py + 20);
-
-        // Seviye Bilgisi ve [SEVIYE YUKSELT] Butonu
-        g2.setFont(new Font("Consolas", Font.BOLD, 12));
-        g2.setColor(new Color(145, 225, 255));
-        g2.drawString(String.format("Seviye: %d/6  (Tunel: %d/%d)", lvl, openTunnels, maxTunnels), px + 12, py + 52);
-
-        boolean canUpgrade = lvl < MINE_MAX_LEVEL;
-        g2.setColor(canUpgrade ? new Color(45, 90, 120) : new Color(45, 48, 55));
-        g2.fillRoundRect(px + 220, py + 36, 128, 22, 6, 6);
-        g2.setColor(canUpgrade ? new Color(120, 215, 255) : new Color(90, 95, 105));
-        g2.drawRoundRect(px + 220, py + 36, 128, 22, 6, 6);
-        g2.setFont(new Font("Consolas", Font.BOLD, 11));
-        g2.setColor(canUpgrade ? Color.WHITE : new Color(155, 160, 170));
-        g2.drawString(canUpgrade ? "Seviye Yukselt S" + (lvl + 1) : "Maks Seviye 6", px + 230, py + 51);
-
-        int availCount = MineManager.getAvailableResourceCountForLevel(lvl);
-
-        // Maden İç Rezervi: Sarı başlık kaldırıldı; SADECE miktarı > 0 olan cevherler gösterilir!
-        boolean hasReserves = (mineManager.getTotalReserveInMine(mineSlot) > 0);
-        if (hasReserves) {
-            g2.setColor(new Color(28, 33, 44));
-            g2.fillRoundRect(px + 10, py + 66, pw - 20, 26, 6, 6);
-            g2.setColor(new Color(85, 100, 125));
-            g2.drawRoundRect(px + 10, py + 66, pw - 20, 26, 6, 6);
-
-            byte[] allOres = {
-                RESOURCE_COPPER, RESOURCE_BASALT, RESOURCE_MARBLE, RESOURCE_COAL,
-                RESOURCE_TIN, RESOURCE_IRON, RESOURCE_BRAMIT, RESOURCE_RAMTIN
-            };
-            StringBuilder activeReserves = new StringBuilder();
-            for (byte ore : allOres) {
-                int amt = mineManager.getReserveAmount(mineSlot, ore);
-                if (amt > 0) {
-                    if (activeReserves.length() > 0) activeReserves.append("  ");
-                    activeReserves.append(getResourceDisplayName(ore)).append(":").append(amt);
+    private void site(int x,int y){
+        Sites s=g.sites;
+        int t=s.type[selected];
+        icon(art.sites[t],x,y,56);
+        label(Sites.NAMES[t],x+69,y+2,BODY,TEXT);
+        label(Sites.INFO[t],x+69,y+29,SMALL,MUTED);
+        if(Sites.works(t)){
+            if(button(s.paused[selected]?"Başlat":"Durdur",x+241,y+74,109,34,GOLD))s.paused[selected]=!s.paused[selected];
+            label("Üretim işçisi    "+g.people.getJobCount(JOB_CRAFTER),x,y+78,BODY,BLUE);
+            if(button("İşçi ata",x,y+119,100,32,MINT) && !g.people.assignIdleWorkerToJob(JOB_CRAFTER))flash("Boşta Yugg yok");
+            if(t==Sites.FOUNDRY){
+                label("Cüruf  "+s.slag[selected]+" / 4",x+117,y+124,BODY,RED);
+                if(s.slag[selected]>=4)label("Üretim durdu. Atık sahası gerekli.",x,y+172,SMALL,RED);
+            }
+            if(t==Sites.STILL){
+                int j=0;
+                for(byte k:Sites.POTIONS){
+                    if(button(getResourceDisplayName(k),x+118*j++,y+165,112,32,k==s.product[selected]?GOLD:MUTED))s.product[selected]=k;
                 }
             }
-            g2.setFont(new Font("Consolas", Font.BOLD, 11));
-            g2.setColor(new Color(225, 235, 245));
-            g2.drawString(activeReserves.toString(), px + 16, py + 83);
+        }else if(t==Sites.DUMP)label("Toplam cüruf   "+s.waste,x,y+85,BODY,GOLD);
+        else label(t==Sites.HOME?"Yatak   "+g.beds():"İtaat   %"+g.obedience,x,y+85,BODY,MINT);
+    }
+
+    private int dropdownTop(int y,byte level){
+        return Math.min(y+71+dropdown*33,h-76-25*getAvailableResourceCountForLevel(level));
+    }
+
+    private void mine(int x,int y){
+        MineManager m=g.mines;
+        int i=selected,n=m.getUnlockedTunnelCount(i);
+        byte level=m.getMineLevel(i);
+        label("S"+level+"    •    "+m.getTotalInsideWorkersInMine(i)+" içeride",x+100,y-37,SMALL,BLUE);
+        if(dropdown>=0 && clicked){
+            int a=dropdownTop(y,level);
+            int k=(my-a)/25;
+            if(hover(x+38,a,132,25*getAvailableResourceCountForLevel(level)))
+                m.setTunnelResource(i,dropdown,getAvailableResourceAt(level,k));
+            dropdown=-1;clicked=false;
         }
-
-        int tunnelStartY = py + (hasReserves ? 102 : 70);
-        int rowStepY = 28;
-
-        for (int t = 0; t < openTunnels; t++) {
-            int ry = tunnelStartY + t * rowStepY;
-            byte tunnelRes = mineManager.getTunnelResource(mineSlot, t);
-            int assigned = mineManager.getTunnelAssignedWorkers(mineSlot, t);
-            int inside = mineManager.getTunnelInsideWorkers(mineSlot, t);
-
-            // "1.Tunel", "2.Tunel", "3.Tunel" yazımı
-            g2.setFont(new Font("Consolas", Font.BOLD, 12));
-            g2.setColor(new Color(230, 235, 245));
-            g2.drawString((t + 1) + ".Tunel", px + 14, ry + 16);
-
-            // [Cevher Açılır Menü (Dropdown) Kutusu] (px + 86..208) - "[Degistir]" yazısı kaldırıldı
-            boolean isDropOpen = (openDropdownTunnelIdx == t);
-            g2.setColor(isDropOpen ? new Color(60, 78, 105) : new Color(45, 58, 78));
-            g2.fillRoundRect(px + 86, ry, 122, 22, 6, 6);
-            g2.setColor(isDropOpen ? new Color(255, 215, 90) : new Color(130, 185, 240));
-            g2.drawRoundRect(px + 86, ry, 122, 22, 6, 6);
-
-            BufferedImage oreIcon = getResourceTexture(tunnelRes);
-            if (oreIcon != null) {
-                g2.drawImage(oreIcon, px + 92, ry + 3, 16, 16, null);
-            }
-            g2.setFont(new Font("Consolas", Font.BOLD, 11));
-            g2.setColor(new Color(255, 235, 150));
-            g2.drawString(getResourceDisplayName(tunnelRes), px + 114, ry + 15);
-            g2.setColor(new Color(180, 210, 245));
-            g2.drawString("v", px + 194, ry + 15);
-
-            // [-] Butonu (px + 220..248)
-            g2.setColor(new Color(85, 40, 45));
-            g2.fillRoundRect(px + 220, ry, 28, 22, 5, 5);
-            g2.setColor(new Color(210, 110, 110));
-            g2.drawRoundRect(px + 220, ry, 28, 22, 5, 5);
-            g2.setFont(new Font("Consolas", Font.BOLD, 13));
-            g2.setColor(Color.WHITE);
-            g2.drawString("-", px + 230, ry + 16);
-
-            // Sayı Gösterimi ("Iceride:" yazısı kaldırıldı -> sadece "0 / 5")
-            g2.setFont(new Font("Consolas", Font.BOLD, 12));
-            g2.setColor(inside > 0 ? new Color(130, 245, 160) : new Color(220, 200, 130));
-            g2.drawString(String.format("%d / %d", assigned, maxWorkersPerTunnel), px + 258, ry + 16);
-
-            // [+] Butonu (px + 318..346)
-            boolean canAddWorker = assigned < maxWorkersPerTunnel && colonyManager.getJobCount(JOB_IDLE) > 0;
-            g2.setColor(canAddWorker ? new Color(40, 85, 55) : new Color(45, 48, 55));
-            g2.fillRoundRect(px + 318, ry, 28, 22, 5, 5);
-            g2.setColor(canAddWorker ? new Color(110, 215, 140) : new Color(90, 95, 105));
-            g2.drawRoundRect(px + 318, ry, 28, 22, 5, 5);
-            g2.setFont(new Font("Consolas", Font.BOLD, 13));
-            g2.setColor(Color.WHITE);
-            g2.drawString("+", px + 328, ry + 16);
+        if(level<6 && button("S"+(level+1)+"    "+getUpgradeMineBasaltCost(level)+" bazalt  "+getUpgradeMineCopperCost(level)+" bakır",x,y,173,30,GOLD)
+                && !m.upgradeMineLevel(i,g.store))flash("Yeterli bazalt ve bakır yok");
+        if(n<m.getMaxTunnelCount(i) && button("+ Tünel   "+15*n+" bakır / mermer",x+178,y,172,30,BLUE)
+                && !m.unlockNewTunnel(i,g.store))flash("Yeterli mermer ve bakır yok");
+        for(int j=0;j<n;j++){
+            int a=y+42+j*33;
+            label(""+(j+1),x+7,a+5,SMALL,MUTED);
+            if(button(getResourceDisplayName(m.getTunnelResource(i,j))+"   v",x+38,a,132,28,TEXT))dropdown=j;
+            if(button("–",x+184,a,32,28,RED))g.people.unassignWorkerFromMineTunnel(m,i,j);
+            center(m.getTunnelAssignedWorkers(i,j)+" / "+m.getMaxWorkersPerTunnel(i),x+266,a+5,SMALL,TEXT);
+            if(button("+",x+318,a,32,28,MINT) && !g.people.assignIdleWorkerToMineTunnel(m,i,j))flash("Tünel dolu veya boşta Yugg yok");
         }
-
-        // [+ Yeni Tunel Ac] Butonu (Sadece bu seviyede yeni tünel açılabiliyorsa çizilir; gri uyarı kutusu tamamen kaldırıldı!)
-        if (openTunnels < maxTunnels) {
-            int unlockBtnY = tunnelStartY + openTunnels * rowStepY + 4;
-            g2.setColor(new Color(50, 90, 65));
-            g2.fillRoundRect(px + 12, unlockBtnY, pw - 24, 24, 6, 6);
-            g2.setColor(new Color(120, 230, 155));
-            g2.drawRoundRect(px + 12, unlockBtnY, pw - 24, 24, 6, 6);
-            g2.setFont(new Font("Consolas", Font.BOLD, 11));
-            g2.setColor(Color.WHITE);
-            g2.drawString(String.format("+ %d.Tunel Ac (%d Bakir, %d Mermer)",
-                openTunnels + 1,
-                MineManager.getUnlockTunnelCopperCost(openTunnels),
-                MineManager.getUnlockTunnelMarbleCost(openTunnels)), px + 44, unlockBtnY + 16);
+        int j=0;
+        int originalY=y;
+        y-=33*(8-n);
+        for(byte k=1;k<MAX_ITEM_TYPES;k++){
+            int amount=m.getReserveAmount(i,k);
+            if(amount<=0)continue;
+            int a=x+j%4*88,b=y+312+j/4*25;
+            icon(art.goods[k],a,b,22);
+            label(""+amount,a+25,b+2,SMALL,GOLD);
+            j++;
         }
-
-        // Eğer bir tünelin aşağı açılır (dropdown) cevher seçim menüsü açıksa en üst katmanda çiz!
-        if (openDropdownTunnelIdx >= 0 && openDropdownTunnelIdx < openTunnels) {
-            int dropX = px + 86;
-            int dropY = tunnelStartY + openDropdownTunnelIdx * rowStepY + 23;
-            int dropW = 122;
-            int itemH = 22;
-            int dropH = availCount * itemH + 4;
-            byte currentTunnelRes = mineManager.getTunnelResource(mineSlot, openDropdownTunnelIdx);
-
-            g2.setColor(new Color(20, 25, 36, 252));
-            g2.fillRoundRect(dropX, dropY, dropW, dropH, 6, 6);
-            g2.setColor(new Color(235, 195, 75));
-            g2.drawRoundRect(dropX, dropY, dropW, dropH, 6, 6);
-
-            for (int i = 0; i < availCount; i++) {
-                byte optionRes = MineManager.getAvailableResourceAt(lvl, i);
-                int itemY = dropY + 2 + i * itemH;
-                boolean isCurrent = (optionRes == currentTunnelRes);
-
-                if (isCurrent) {
-                    g2.setColor(new Color(65, 85, 115));
-                    g2.fillRoundRect(dropX + 3, itemY, dropW - 6, itemH - 2, 4, 4);
-                }
-
-                BufferedImage icon = getResourceTexture(optionRes);
-                if (icon != null) {
-                    g2.drawImage(icon, dropX + 8, itemY + 2, 16, 16, null);
-                }
-                g2.setFont(new Font("Consolas", isCurrent ? Font.BOLD : Font.PLAIN, 11));
-                g2.setColor(isCurrent ? new Color(255, 235, 140) : new Color(220, 230, 240));
-                g2.drawString(getResourceDisplayName(optionRes), dropX + 30, itemY + 15);
-            }
+        int current=g.routes.mode[i],next=current+1;
+        if(current<2){
+            boolean locked=g.demand.level()<next+1;
+            String action=current==0?"Kanal    •    10 bazalt    10 bakır":"Ray    •    10 bazalt    20 bakır";
+            if(button(locked?(next+1)+". sunu    •    "+(current==0?"Kanal":"Ray"):action,x,y+368,350,33,locked?MUTED:MINT)
+                    && !locked && !g.routes.build(g,i,next))flash("Yetersiz malzeme veya kapalı güzergâh");
+        }
+        if(current==Routes.TRAIN){
+            label("Lokomotifçi  "+g.people.getJobCount(JOB_DRIVER)+" / "+g.routes.crewNeeded(i)+"     Yakıt  "+g.store.getStoredAmount(0,ITEM_FUEL),x,y+375,BODY,GOLD);
+        }
+        if(g.hazard[i]!=0) label(Game.HAZARDS[g.hazard[i]]+"    "+(g.downtime[i]+19)/20+" sn",x,y+419,SMALL,RED);
+        else label(current==0?"Depoya taşımak için maden taşıyıcısı ata.":"Depoya ulaşan yük    "+g.routes.delivered[i],x,y+419,SMALL,BLUE);
+        if(dropdown>=0){
+            int a=dropdownTop(originalY,level);
+            for(int k=0;k<getAvailableResourceCountForLevel(level);k++)
+                button(getResourceDisplayName(getAvailableResourceAt(level,k)),x+38,a+k*25,132,25,GOLD);
         }
     }
 
-    /**
-     * İşçi Atama (Kaynak -> Depo, Maden -> Depo, Depo -> Sunak) ve 3 Seviyeli Depo Yönetim Panelini çizer.
-     */
-    private void drawWorkerAndStorageManagementPanel(Graphics2D g2, int viewH) {
-        int panelX = 14;
-        int panelY = viewH - 365;
-        int panelW = 450;
-        int panelH = 350;
-
-        g2.setColor(new Color(14, 17, 23, 238));
-        g2.fillRoundRect(panelX, panelY, panelW, panelH, 10, 10);
-        g2.setColor(new Color(110, 130, 155));
-        g2.drawRoundRect(panelX, panelY, panelW, panelH, 10, 10);
-
-        g2.setFont(new Font("Consolas", Font.BOLD, 13));
-        g2.setColor(new Color(245, 205, 85));
-        g2.drawString("ISCI, MADEN TASIMA VE DEPO YONETIM PANELI", panelX + 14, panelY + 22);
-
-        int idleCount = colonyManager.getJobCount(JOB_IDLE);
-        int insideMineCount = colonyManager.getJobCount(JOB_MINE_WORKER);
-        g2.setFont(new Font("Consolas", Font.BOLD, 12));
-        g2.setColor(new Color(180, 235, 190));
-        g2.drawString("Bosta Yugg: " + idleCount + "  (Maden Icinde: " + insideMineCount + ")", panelX + 14, panelY + 48);
-
-        g2.setColor(new Color(45, 75, 105));
-        g2.fillRoundRect(panelX + 325, panelY + 34, 110, 20, 6, 6);
-        g2.setColor(new Color(120, 185, 240));
-        g2.drawRoundRect(panelX + 325, panelY + 34, 110, 20, 6, 6);
-        g2.setFont(new Font("Consolas", Font.BOLD, 11));
-        g2.setColor(Color.WHITE);
-        g2.drawString("[+1 Yugg Ekle]", panelX + 334, panelY + 48);
-
-        String[] rowLabels = {
-            "Bakir Toplayici  (Yuzey -> Depo)",
-            "Mermer Toplayici (Yuzey -> Depo)",
-            "Bazalt Toplayici (Yuzey -> Depo)",
-            "Mantar Toplayici (Yuzey -> Depo)",
-            "Maden Tasiyicisi (Maden -> Depo)",
-            "Sunak Tasiyicisi (Depo  -> Sunak)"
-        };
-        byte[] jobs = {
-            JOB_GATHER_COPPER,
-            JOB_GATHER_MARBLE,
-            JOB_GATHER_BASALT,
-            JOB_GATHER_MUSHROOM,
-            JOB_MINE_HAULER,
-            JOB_HAUL_TO_ALTAR
-        };
-        BufferedImage[] rowIcons = {
-            copperTex24,
-            marbleTex24,
-            basaltTex24,
-            mushroomTex24,
-            mineLevelTextures[0] != null ? mineLevelTextures[0] : caveTex64,
-            altarTex128
-        };
-
-        int rowStartY = panelY + 64;
-        int rowStepY = 25;
-        int minusBtnX = panelX + 285;
-        int plusBtnX = panelX + 365;
-
-        for (int r = 0; r < jobs.length; r++) {
-            int ry = rowStartY + r * rowStepY;
-            if (rowIcons[r] != null) {
-                g2.drawImage(rowIcons[r], panelX + 14, ry + 2, 16, 16, null);
-            }
-            g2.setFont(new Font("Consolas", Font.PLAIN, 12));
-            g2.setColor(r == 4 ? new Color(135, 230, 255) : (r == 5 ? new Color(255, 220, 110) : new Color(220, 228, 238)));
-            g2.drawString(rowLabels[r], panelX + 36, ry + 15);
-
-            g2.setColor(new Color(85, 40, 45));
-            g2.fillRoundRect(minusBtnX, ry, 28, 20, 5, 5);
-            g2.setColor(new Color(210, 110, 110));
-            g2.drawRoundRect(minusBtnX, ry, 28, 20, 5, 5);
-            g2.setFont(new Font("Consolas", Font.BOLD, 13));
-            g2.setColor(Color.WHITE);
-            g2.drawString("-", minusBtnX + 10, ry + 15);
-
-            int assigned = colonyManager.getJobCount(jobs[r]);
-            g2.setColor(new Color(255, 235, 140));
-            g2.drawString(String.valueOf(assigned), minusBtnX + 48, ry + 15);
-
-            g2.setColor(new Color(40, 85, 55));
-            g2.fillRoundRect(plusBtnX, ry, 28, 20, 5, 5);
-            g2.setColor(new Color(110, 215, 140));
-            g2.drawRoundRect(plusBtnX, ry, 28, 20, 5, 5);
-            g2.setColor(Color.WHITE);
-            g2.drawString("+", plusBtnX + 10, ry + 15);
+    private void help(int x,int y){
+        if(button(muted?"Ses kapalı   V":"Ses açık   V",x+186,y-43,114,28,BLUE))muted=!muted;
+        String[] lines={"01    İlk sunu","İşçilerden bir sunak taşıyıcısı ata.",
+                "Mantar topla. Açlık itaati düşürür.",
+                "02    Üretim","İnşa menüsünden bir yapı seç ve boş kareye koy.",
+                "Üretim işçileri tüm açık yapılara sırayla gider.",
+                "Cüruf için atık sahası, likör ve yakıt için imbik kur.",
+                "03    Derin madenler","C ile mağarayı bul. Tünele madenci ata.",
+                "Kömür S2, kalay S3, demir S4, Bramit S5, Ramtin S6.",
+                "Ray başına 3 lokomotifçi ve sefer başına 1 yakıt.",
+                "04    Harita","WASD   Kamera     •     Tekerlek   Yakınlaştır",
+                "M   Makro     H   Katman     G   Izgara     N   Yeni bölge",
+                "Boşluk   Duraklat     F5   Kaydet     Esc   Menü"};
+        for(int i=0;i<lines.length;i++){
+            boolean header=lines[i].startsWith("0");
+            label(lines[i],x,y+i*28,header?BODY:SMALL,header?GOLD:TEXT);
         }
-
-        // Depodan -> Sunağa Taşınacak Kaynak Seçimi (9 kaynak türü)
-        g2.setFont(new Font("Consolas", Font.BOLD, 11));
-        g2.setColor(new Color(210, 195, 145));
-        g2.drawString("Depodan Sunaga Tasinacak Kaynak Secimi:", panelX + 14, panelY + 228);
-
-        byte[] selectableResources = {
-            RESOURCE_COPPER,
-            RESOURCE_MARBLE,
-            RESOURCE_BASALT,
-            RESOURCE_WILD_MUSHROOM,
-            RESOURCE_COAL,
-            RESOURCE_TIN,
-            RESOURCE_IRON,
-            RESOURCE_BRAMIT,
-            RESOURCE_RAMTIN
-        };
-        String[] shortNames = {"Bakr", "Mrmr", "Bzlt", "Mntr", "Komr", "Kaly", "Demr", "Brmt", "Rmtn"};
-        byte currentSelected = colonyManager.getSelectedAltarHaulResource();
-        int resBtnY = panelY + 234;
-
-        for (int idx = 0; idx < selectableResources.length; idx++) {
-            int bx = panelX + 14 + idx * 47;
-            boolean active = (currentSelected == selectableResources[idx]);
-            g2.setColor(active ? new Color(110, 85, 25) : new Color(32, 38, 48));
-            g2.fillRoundRect(bx, resBtnY, 44, 22, 5, 5);
-            g2.setColor(active ? new Color(255, 215, 70) : new Color(90, 105, 125));
-            g2.drawRoundRect(bx, resBtnY, 44, 22, 5, 5);
-            g2.setFont(new Font("Consolas", active ? Font.BOLD : Font.PLAIN, 10));
-            g2.setColor(active ? new Color(255, 240, 150) : new Color(200, 210, 220));
-            g2.drawString(shortNames[idx], bx + 8, resBtnY + 15);
-        }
-
-        // 3 Seviyeli Depo Bilgisi ve Yükseltme Butonu
-        byte depLvl = storageManager.getStorageCount() > 0 ? storageManager.getStorageLevel(0) : 1;
-        int depStored = storageManager.getTotalStoredAcrossAll();
-        int depCap = storageManager.getTotalCapacityAcrossAll();
-
-        g2.setFont(new Font("Consolas", Font.BOLD, 12));
-        g2.setColor(new Color(135, 220, 255));
-        g2.drawString(String.format("DEPO SEVIYESI: %d/3 (%d / %d)", depLvl, depStored, depCap),
-            panelX + 14, panelY + 282);
-
-        boolean canUpgrade = depLvl < STORAGE_MAX_LEVEL;
-        g2.setColor(canUpgrade ? new Color(45, 85, 110) : new Color(45, 48, 55));
-        g2.fillRoundRect(panelX + 305, panelY + 266, 130, 22, 6, 6);
-        g2.setColor(canUpgrade ? new Color(120, 215, 255) : new Color(90, 95, 105));
-        g2.drawRoundRect(panelX + 305, panelY + 266, 130, 22, 6, 6);
-        g2.setFont(new Font("Consolas", Font.BOLD, 11));
-        g2.setColor(canUpgrade ? Color.WHITE : new Color(150, 155, 165));
-        g2.drawString(canUpgrade ? "[DEPO YUKSELT]" : "[MAKS SEVIYE 3]", panelX + 315, panelY + 281);
-
-        // Depo Stokları (Sadece miktarı > 0 olanlar gösterilir, 0 olanlar yazılmaz)
-        byte[] allResources = {
-            RESOURCE_COPPER, RESOURCE_MARBLE, RESOURCE_BASALT, RESOURCE_WILD_MUSHROOM,
-            RESOURCE_COAL, RESOURCE_TIN, RESOURCE_IRON, RESOURCE_BRAMIT, RESOURCE_RAMTIN
-        };
-        StringBuilder depLine = new StringBuilder("Depo : ");
-        boolean anyStored = false;
-        for (byte r : allResources) {
-            int amt = storageManager.getTotalStoredAcrossAll(r);
-            if (amt > 0) {
-                if (anyStored) depLine.append(" | ");
-                depLine.append(getResourceDisplayName(r)).append(":").append(amt);
-                anyStored = true;
-            }
-        }
-        if (!anyStored) depLine.append("-");
-
-        g2.setFont(new Font("Consolas", Font.PLAIN, 11));
-        g2.setColor(new Color(200, 235, 200));
-        g2.drawString(depLine.toString(), panelX + 14, panelY + 308);
-
-        CentralAltar altar = world.getCentralAltar();
-        StringBuilder altarLine = new StringBuilder("Sunak: ");
-        boolean anyOffered = false;
-        for (byte r : allResources) {
-            int amt = altar.getCurrentOfferedAmount(r);
-            if (amt > 0) {
-                if (anyOffered) altarLine.append(" | ");
-                altarLine.append(getResourceDisplayName(r)).append(":").append(amt);
-                anyOffered = true;
-            }
-        }
-        if (!anyOffered) altarLine.append("-");
-
-        g2.setColor(new Color(255, 215, 110));
-        g2.drawString(altarLine.toString(), panelX + 14, panelY + 328);
-    }
-
-    public void exportPreviewImage(File outFile) throws IOException {
-        int w = 1280;
-        int h = 800;
-        this.camX = ALTAR_TILE_X * TILE_PIXEL_SIZE;
-        this.camY = (ALTAR_TILE_Y - 2) * TILE_PIXEL_SIZE;
-        this.zoom = 1.6f;
-        this.hoverWorldX = ALTAR_TILE_X;
-        this.hoverWorldY = ALTAR_TILE_Y;
-
-        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g2 = img.createGraphics();
-        g2.setColor(new Color(18, 18, 22));
-        g2.fillRect(0, 0, w, h);
-        renderMap(g2, w, h);
-        g2.dispose();
-        ImageIO.write(img, "PNG", outFile);
-    }
-
-    public static void main(String[] args) throws Exception {
-        MapPreviewApp app = new MapPreviewApp();
-
-        File previewFile = new File("assets/textures/map_preview_screenshot.png");
-        app.exportPreviewImage(previewFile);
-        System.out.println("[OK] Harita onizleme gorseli uretildi: " + previewFile.getAbsolutePath());
-
-        if (args.length > 0 && args[0].equals("--headless")) {
-            System.exit(0);
-            return;
-        }
-
-        SwingUtilities.invokeLater(() -> {
-            JFrame frame = new JFrame("Yugg Lord - Görsel Harita, 6 Seviyeli Tünelli Maden ve İşçi Yönetimi");
-            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            frame.setContentPane(app);
-            frame.pack();
-            frame.setLocationRelativeTo(null);
-            frame.setVisible(true);
-            app.requestFocusInWindow();
-        });
     }
 }

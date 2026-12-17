@@ -46,6 +46,9 @@ public final class TileConstants {
     public static final byte RESOURCE_IRON = 12;             // Demir (Maden S4+)
     public static final byte RESOURCE_BRAMIT = 13;           // Bramit - Evrene özgü element (Maden S5+)
     public static final byte RESOURCE_RAMTIN = 14;           // Ramtin - Evrene özgü element (Maden S6)
+    public static final byte ITEM_SALVE = 15;
+    public static final byte ITEM_FUEL = 16;
+    public static final byte ITEM_MEAT = 17;
     public static final int MAX_ITEM_TYPES = 20;             // İlkel dizi boyutu için üst sınır
 
     // --- MAĞARA (CAVE) VE 6 SEVİYELİ TÜNELLİ MADEN (MINE) KURALLARI ---
@@ -91,22 +94,29 @@ public final class TileConstants {
     public static final byte JOB_HAUL_TO_ALTAR = 5;   // Seçili kaynağı Depodan alıp Sunağa taşıyan
     public static final byte JOB_MINE_WORKER = 6;     // Madenin içine girip tünelde cevher kazan madenci (Haritada görünmez)
     public static final byte JOB_MINE_HAULER = 7;     // Maden iç rezervinde biriken cevherleri Depoya taşıyan taşımacı
-    public static final int TOTAL_JOB_TYPES = 8;
+    public static final byte JOB_CRAFTER = 8;
+    public static final byte JOB_DRIVER = 9;
+    public static final int TOTAL_JOB_TYPES = 10;
 
     public static String getResourceDisplayName(byte resType) {
         return switch (resType) {
-            case RESOURCE_COPPER -> "Bakir";
+            case RESOURCE_COPPER -> "Bakır";
             case RESOURCE_BASALT -> "Bazalt";
             case RESOURCE_MARBLE -> "Mermer";
             case RESOURCE_WILD_MUSHROOM -> "Mantar";
-            case RESOURCE_COAL -> "Komur";
+            case RESOURCE_COAL -> "Kömür";
             case RESOURCE_TIN -> "Kalay";
             case RESOURCE_IRON -> "Demir";
             case RESOURCE_BRAMIT -> "Bramit";
             case RESOURCE_RAMTIN -> "Ramtin";
-            case ITEM_REFINED_COPPER -> "Aritilmis Bakir";
+            case ITEM_REFINED_COPPER -> "Saf bakır";
             case ITEM_BASALT_BLOCK -> "Bazalt Blok";
-            case ITEM_SLAG -> "Curuf";
+            case ITEM_SLAG -> "Cüruf";
+            case ITEM_MUSHROOM_LIQUOR -> "Mantar likörü";
+            case ITEM_GLOWING_MUSHROOM_EXTRACT -> "Mantar özü";
+            case ITEM_SALVE -> "Merhem";
+            case ITEM_FUEL -> "Biyoyakıt";
+            case ITEM_MEAT -> "Et";
             default -> "Yok";
         };
     }

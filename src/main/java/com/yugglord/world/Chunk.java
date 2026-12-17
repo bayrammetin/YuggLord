@@ -15,7 +15,8 @@ import static com.yugglord.world.TileConstants.*;
  * - Mağara imar edilene kadar doğal "Mağara" olarak kalır; oyuncu kaynak harcayıp imar ettiğinde
  *   o kareye "Maden" (Mine) binası (buildingEntityId) bağlanır ve özel bir bina gibi davranır.
  */
-public final class Chunk {
+public final class Chunk implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
 
     public final int chunkX;
     public final int chunkY;

@@ -9,7 +9,8 @@ import static com.yugglord.world.TileConstants.*;
  * Hiçbir tekil "Yugg" nesnesi oluşturmaz; tüm işçilerin konumu, görevi, durumu, çalıştığı maden/tünel
  * ve sırtında taşıdığı materyal bilgisi düz ilkel (primitive) dizilerde tutulur ve 20 TPS hızında güncellenir.
  */
-public final class YuggColonyManager {
+public final class YuggColonyManager implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
 
     public static final int MAX_YUGGS = 2048;
     public static final short CARRY_CAPACITY_PER_YUGG = 10;
@@ -26,6 +27,158 @@ public final class YuggColonyManager {
     public static final byte STATE_WALK_TO_MINE_ENTER = 6;   // Madene atanan Yugg maden kapısına yürüyor
     public static final byte STATE_INSIDE_MINE_WORKING = 7;  // Yugg madenin içine girdi (haritada görünmez) ve tünelde çalışıyor
     public static final byte STATE_WALK_TO_MINE_PICKUP = 8;  // Maden Taşıyıcısı madende biriken cevheri almaya gidiyor
+
+    public static final byte CALM = 0, PANIC = 1, FIGHT = 2, MAD = 3;
+    public final byte[] hunger = new byte[MAX_YUGGS], energy = new byte[MAX_YUGGS],
+            obedience = new byte[MAX_YUGGS], fear = new byte[MAX_YUGGS],
+            satisfaction = new byte[MAX_YUGGS], mood = new byte[MAX_YUGGS];
+    public final boolean[] sleeping = new boolean[MAX_YUGGS], mounted = new boolean[MAX_YUGGS];
+    public final boolean[] ridingBeetle = new boolean[MAX_YUGGS];
+    private final int[] station = new int[MAX_YUGGS];
+    private int nextStation;
+
+    private static byte clamp(int v) { return (byte)Math.max(0, Math.min(100, v)); }
+
+    // Swap-remove all components, including a miner's assignment and unfinished trips.
+    private void remove(Game g, int i) {
+        if (jobRoles[i] == JOB_MINE_WORKER)
+            g.mines.onWorkerUnassignedFromTunnel(assignedMineSlot[i], assignedTunnelIdx[i], isYuggInsideMine(i));
+        if (carriedItemAmount[i] > 0) g.store.deposit(0, carriedItemType[i], carriedItemAmount[i]);
+        jobCounts[jobRoles[i]]--;
+        int last = --yuggCount;
+        tilePosX[i] = tilePosX[last];
+        tilePosY[i] = tilePosY[last];
+        jobRoles[i] = jobRoles[last];
+        states[i] = states[last];
+        targetTileX[i] = targetTileX[last];
+        targetTileY[i] = targetTileY[last];
+        targetStorageSlot[i] = targetStorageSlot[last];
+        assignedMineSlot[i] = assignedMineSlot[last];
+        assignedTunnelIdx[i] = assignedTunnelIdx[last];
+        carriedItemType[i] = carriedItemType[last];
+        carriedItemAmount[i] = carriedItemAmount[last];
+        timerTicks[i] = timerTicks[last];
+        station[i] = station[last];
+        hunger[i] = hunger[last];
+        energy[i] = energy[last];
+        obedience[i] = obedience[last];
+        fear[i] = fear[last];
+        satisfaction[i] = satisfaction[last];
+        mood[i] = mood[last];
+        sleeping[i] = sleeping[last];
+        mounted[i] = mounted[last];
+        ridingBeetle[i] = ridingBeetle[last];
+    }
+
+    boolean sacrifice(Game g) {
+        for (int i = yuggCount-1; i >= 0; i--) {
+            if (jobRoles[i] == JOB_IDLE && carriedItemAmount[i] == 0) {
+                remove(g, i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void needs(Game g) {
+        int loyalty = 0;
+        g.danger = 0;
+        int faith = Math.min(10, g.sites.count[Sites.SHRINE] * 5);
+        for (int i = yuggCount-1; i >= 0; i--) {
+            boolean housed = i < g.beds();
+            hunger[i] = clamp(hunger[i] + 1);
+            if (hunger[i] >= 60 && (g.store.withdraw(0, ITEM_MEAT, 1) > 0
+                    || g.store.withdraw(0, RESOURCE_WILD_MUSHROOM, 1) > 0)) hunger[i] = 0;
+            energy[i] = clamp(energy[i] + (sleeping[i] ? (housed ? 14 : 4) : jobRoles[i] == JOB_IDLE ? 2 : -1));
+            if (energy[i] < 10) sleeping[i] = true;
+            if (energy[i] >= 90) sleeping[i] = false;
+            fear[i] = clamp(fear[i] + (hunger[i] > 70 ? 5 : -3) + (housed ? 0 : 2) - faith);
+            if (fear[i] >= 45 && g.store.withdraw(0, ITEM_SALVE, 1) > 0) {
+                fear[i] = 0;
+                energy[i] = 100;
+            }
+            satisfaction[i] = clamp(100 - hunger[i]/2 - (100-energy[i])/4 - (housed ? 0 : 30));
+            obedience[i] = clamp(30 + satisfaction[i]*7/10 - fear[i]*2/3 + faith*3);
+            mood[i] = obedience[i] >= 40 ? CALM : obedience[i] >= 25 ? PANIC : obedience[i] >= 10 ? FIGHT : MAD;
+            if (mood[i] == FIGHT && yuggCount > 1) {
+                int victim = (i+1)%yuggCount;
+                energy[victim] = clamp(energy[victim]-12);
+                g.raids++;
+            }
+            if (mood[i] == MAD && g.time % 200 == 0 && yuggCount > 3 && g.rng.nextInt(5) == 0) {
+                remove(g, i);
+                g.fled++;
+                continue;
+            }
+            if (mood[i] != CALM) g.danger++;
+            loyalty += obedience[i];
+        }
+        g.obedience = loyalty / Math.max(1, yuggCount);
+    }
+
+    void updateGame(Game g) {
+        int animals = g.fauna.mounts;
+        for (int i = 0; i < yuggCount; i++) {
+            mounted[i] = animals > 0 && (jobRoles[i] == JOB_MINE_HAULER || jobRoles[i] >= 1 && jobRoles[i] <= 4);
+            ridingBeetle[i] = mounted[i] && animals <= g.fauna.beetles;
+            if (mounted[i]) animals--;
+        }
+        update(g.world, g.store, g.mines, g.time, g);
+    }
+
+    private short capacity(int i, Game g) {
+        return (short)(CARRY_CAPACITY_PER_YUGG * (mounted[i] ? 3 : 1) * (g != null && g.demand.level() >= 5 ? 2 : 1));
+    }
+
+    private void craft(Game g, int i) {
+        Sites s = g.sites;
+        if (station[i] < 0) {
+            for (int j = 0; j < s.size; j++) {
+                int b = nextStation % s.size;
+                nextStation = (b + 1) % s.size;
+                byte input = Sites.input(s.type[b]);
+                if (s.paused[b] || !Sites.works(s.type[b]) || s.slag[b] >= Sites.SLAG_LIMIT) continue;
+                if (g.store.getStoredAmount(0,s.product[b]) >= g.stockLimit(s.product[b])) continue;
+                if (input == RESOURCE_NONE ? g.store.getRemainingSpace(0) < 1 : g.store.getStoredAmount(0,input) < 4) continue;
+                station[i] = b;
+                timerTicks[i] = 40;
+                break;
+            }
+            if (station[i] < 0) return;
+        }
+        int b = station[i];
+        byte input = Sites.input(s.type[b]);
+        if (s.paused[b] || s.slag[b] >= Sites.SLAG_LIMIT) {
+            station[i] = -1;
+            return;
+        }
+        if (input != RESOURCE_NONE && carriedItemAmount[i] == 0) {
+            targetTileX[i] = Routes.DEPOT_X;
+            targetTileY[i] = Routes.DEPOT_Y;
+            if (moveTowardsTarget(i)) {
+                if (g.store.getStoredAmount(0,input) < 4) { station[i] = -1; return; }
+                carriedItemType[i] = input;
+                carriedItemAmount[i] = (short)g.store.withdraw(0,input,4);
+            }
+            return;
+        }
+        targetTileX[i] = s.x[b];
+        targetTileY[i] = s.y[b];
+        if (moveTowardsTarget(i) && --timerTicks[i] <= 0) {
+            carriedItemType[i] = s.product[b];
+            carriedItemAmount[i] = (short)(s.type[b] == Sites.FARM ? (g.demand.level() >= 4 ? 12 : 6) : 2);
+            if (s.type[b] == Sites.FOUNDRY) s.slag[b]++;
+            station[i] = -1;
+            states[i] = STATE_WALK_TO_STORAGE_DROP;
+        }
+    }
+
+    private int unclaimed(DivineDemand demand, byte item) {
+        int left = demand.remaining(item);
+        for (int j = 0; j < yuggCount && left > 0; j++)
+            if (jobRoles[j] == JOB_HAUL_TO_ALTAR && carriedItemType[j] == item) left -= carriedItemAmount[j];
+        return Math.max(0, left);
+    }
 
     private int yuggCount = 0;
 
@@ -74,6 +227,10 @@ public final class YuggColonyManager {
         carriedItemType[id] = RESOURCE_NONE;
         carriedItemAmount[id] = 0;
         timerTicks[id] = (short) ((id * 17) & 31);
+        hunger[id] = mood[id] = fear[id] = 0;
+        energy[id] = satisfaction[id] = obedience[id] = 100;
+        sleeping[id] = mounted[id] = false;
+        station[id] = -1;
         jobCounts[initialJob]++;
         return id;
     }
@@ -114,6 +271,7 @@ public final class YuggColonyManager {
         }
         for (int i = yuggCount - 1; i >= 0; i--) {
             if (jobRoles[i] == currentJob) {
+                station[i] = -1;
                 jobCounts[currentJob]--;
                 jobRoles[i] = JOB_IDLE;
                 jobCounts[JOB_IDLE]++;
@@ -246,10 +404,22 @@ public final class YuggColonyManager {
      * maden rezervi taşıma (Maden -> Depo) ve sunu taşıma (Depo -> Sunak) görevlerini ilerletir.
      */
     public void updateTick(WorldGrid world, StorageManager storageManager, MineManager mineManager, long currentTick) {
+        update(world, storageManager, mineManager, currentTick, null);
+    }
+
+    private void update(WorldGrid world, StorageManager storageManager, MineManager mineManager, long currentTick, Game game) {
         CentralAltar altar = world.getCentralAltar();
 
         for (int i = 0; i < yuggCount; i++) {
             byte role = jobRoles[i];
+            if (game != null) {
+                if (sleeping[i] || mood[i] >= FIGHT || (mood[i] == PANIC && (currentTick & 1) == 0)) continue;
+                if (role == JOB_CRAFTER && (station[i] >= 0 || carriedItemAmount[i] == 0)) {
+                    craft(game, i);
+                    continue;
+                }
+                if (role == JOB_DRIVER && carriedItemAmount[i] == 0) continue;
+            }
 
             // 1) Eğer Yugg Maden İşçisi (JOB_MINE_WORKER) ise ve sırtında yük yoksa:
             if (role == JOB_MINE_WORKER && carriedItemAmount[i] <= 0) {
@@ -258,7 +428,7 @@ public final class YuggColonyManager {
             }
 
             // 2) Eğer Yugg'un sırtında yük varsa ve görevi Sunak Taşıyıcısı DEĞİLSE -> Önce Depoya bırakmalı
-            if (carriedItemAmount[i] > 0 && role != JOB_HAUL_TO_ALTAR) {
+            if (carriedItemAmount[i] > 0 && (role != JOB_HAUL_TO_ALTAR || (game != null && game.demand.remaining(carriedItemType[i]) == 0))) {
                 int storageSlot = storageManager.findNearestStorageWithSpace((int) tilePosX[i], (int) tilePosY[i]);
                 if (storageSlot >= 0) {
                     targetStorageSlot[i] = storageSlot;
@@ -275,8 +445,8 @@ public final class YuggColonyManager {
                             states[i] = (role == JOB_MINE_WORKER) ? STATE_WALK_TO_MINE_ENTER : STATE_IDLE_WANDER;
                         }
                     }
-                    continue;
                 }
+                continue;
             }
 
             // 3) Görev Rolüne Göre Durum Makinesi
@@ -284,11 +454,12 @@ public final class YuggColonyManager {
                 updateIdleWander(i, altar.worldX, altar.worldY, currentTick);
             } else if (role >= JOB_GATHER_COPPER && role <= JOB_GATHER_MUSHROOM) {
                 byte desiredResource = jobToResourceType(role);
-                updateGatherer(i, desiredResource, world, storageManager, altar, currentTick);
+                if (game != null && storageManager.getStoredAmount(0,desiredResource) >= game.stockLimit(desiredResource)) continue;
+                updateGatherer(i, desiredResource, world, storageManager, altar, currentTick, game);
             } else if (role == JOB_MINE_HAULER) {
-                updateMineHauler(i, storageManager, mineManager, altar, currentTick);
+                updateMineHauler(i, storageManager, mineManager, altar, currentTick, game);
             } else if (role == JOB_HAUL_TO_ALTAR) {
-                updateAltarHauler(i, world, storageManager, altar, currentTick);
+                updateAltarHauler(i, world, storageManager, altar, currentTick, game);
             }
         }
     }
@@ -326,21 +497,21 @@ public final class YuggColonyManager {
      * ve en yakın boş yeri olan Depoya taşır.
      */
     private void updateMineHauler(int i, StorageManager storageManager, MineManager mineManager,
-                                  CentralAltar altar, long currentTick) {
+                                  CentralAltar altar, long currentTick, Game game) {
         if (mineManager == null || storageManager.findNearestStorageWithSpace((int) tilePosX[i], (int) tilePosY[i]) < 0) {
             updateIdleWander(i, altar.worldX, altar.worldY, currentTick);
             return;
         }
 
-        int mineSlot = mineManager.findNearestMineWithReserve((int) tilePosX[i], (int) tilePosY[i]);
+        int mineSlot = mineManager.findNearestMineWithReserve((int) tilePosX[i], (int) tilePosY[i], game);
         if (mineSlot >= 0) {
             states[i] = STATE_WALK_TO_MINE_PICKUP;
             targetTileX[i] = mineManager.getMineWorldX(mineSlot);
             targetTileY[i] = mineManager.getMineWorldY(mineSlot);
             if (moveTowardsTarget(i)) {
-                byte abundantType = mineManager.getMostAbundantReserveType(mineSlot);
+                byte abundantType = game == null ? mineManager.getMostAbundantReserveType(mineSlot) : game.nextOre(mineSlot);
                 if (abundantType != RESOURCE_NONE) {
-                    int taken = mineManager.withdrawReserve(mineSlot, abundantType, CARRY_CAPACITY_PER_YUGG);
+                    int taken = mineManager.withdrawReserve(mineSlot, abundantType, capacity(i, game));
                     if (taken > 0) {
                         carriedItemType[i] = abundantType;
                         carriedItemAmount[i] = (short) taken;
@@ -356,7 +527,7 @@ public final class YuggColonyManager {
     }
 
     private void updateGatherer(int i, byte desiredResource, WorldGrid world,
-                                StorageManager storageManager, CentralAltar altar, long currentTick) {
+                                StorageManager storageManager, CentralAltar altar, long currentTick, Game game) {
         byte st = states[i];
 
         if (st == STATE_WALK_TO_RESOURCE) {
@@ -382,7 +553,7 @@ public final class YuggColonyManager {
                 int ly = WorldGrid.toLocalCoord(targetTileY[i]);
                 Chunk chunk = world.getChunk(cx, cy);
                 if (chunk != null) {
-                    short mined = chunk.mineSurfaceResource(lx, ly, CARRY_CAPACITY_PER_YUGG);
+                    short mined = chunk.mineSurfaceResource(lx, ly, capacity(i, game));
                     if (mined > 0) {
                         carriedItemType[i] = desiredResource;
                         carriedItemAmount[i] = mined;
@@ -403,30 +574,44 @@ public final class YuggColonyManager {
     }
 
     private void updateAltarHauler(int i, WorldGrid world, StorageManager storageManager,
-                                   CentralAltar altar, long currentTick) {
+                                   CentralAltar altar, long currentTick, Game game) {
         if (carriedItemAmount[i] > 0) {
             states[i] = STATE_WALK_TO_ALTAR_OFFER;
             targetTileX[i] = altar.worldX;
             targetTileY[i] = altar.worldY;
             if (moveTowardsTarget(i)) {
-                altar.offerMaterial(carriedItemType[i], carriedItemAmount[i]);
-                carriedItemAmount[i] = 0;
+                int offered = game == null ? carriedItemAmount[i] : Math.min(game.demand.remaining(carriedItemType[i]), carriedItemAmount[i]);
+                altar.offerMaterial(carriedItemType[i], offered);
+                carriedItemAmount[i] -= (short) offered;
+                if (carriedItemAmount[i] > 0) return;
                 carriedItemType[i] = RESOURCE_NONE;
                 states[i] = STATE_IDLE_WANDER;
             }
             return;
         }
 
-        int slot = storageManager.findNearestStorageWithItem((int) tilePosX[i], (int) tilePosY[i], selectedAltarHaulResource);
+        byte chosen = selectedAltarHaulResource;
+        int limit = capacity(i, game);
+        if (game != null) {
+            chosen = RESOURCE_NONE;
+            for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
+                if (game.demand.remaining(k) > 0 && storageManager.getStoredAmount(0,k) > 0) {
+                    int left = unclaimed(game.demand,k);
+                    if (left > 0) { chosen = k; limit = Math.min(limit,left); break; }
+                }
+            }
+            if (chosen == RESOURCE_NONE) return;
+        }
+        int slot = storageManager.findNearestStorageWithItem((int) tilePosX[i], (int) tilePosY[i], chosen);
         if (slot >= 0) {
             states[i] = STATE_WALK_TO_STORAGE_PICKUP;
             targetStorageSlot[i] = slot;
             targetTileX[i] = storageManager.getStorageWorldX(slot);
             targetTileY[i] = storageManager.getStorageWorldY(slot);
             if (moveTowardsTarget(i)) {
-                int taken = storageManager.withdraw(slot, selectedAltarHaulResource, CARRY_CAPACITY_PER_YUGG);
+                int taken = storageManager.withdraw(slot, chosen, limit);
                 if (taken > 0) {
-                    carriedItemType[i] = selectedAltarHaulResource;
+                    carriedItemType[i] = chosen;
                     carriedItemAmount[i] = (short) taken;
                     states[i] = STATE_WALK_TO_ALTAR_OFFER;
                     targetTileX[i] = altar.worldX;
@@ -464,12 +649,9 @@ public final class YuggColonyManager {
 
         int tieBreaker = yuggIdx & 7;
 
-        for (int cy = -2; cy <= 2; cy++) {
-            for (int cx = -2; cx <= 2; cx++) {
-                Chunk chunk = world.getChunk(cx, cy);
-                if (chunk == null) {
-                    continue;
-                }
+        for (Chunk chunk : world.loadedSlots()) {
+                if (chunk == null) continue;
+                int cx = chunk.chunkX, cy = chunk.chunkY;
                 for (int ly = 0; ly < CHUNK_SIZE; ly++) {
                     for (int lx = 0; lx < CHUNK_SIZE; lx++) {
                         if (chunk.getSurfaceResourceType(lx, ly) == resourceType) {
@@ -486,7 +668,6 @@ public final class YuggColonyManager {
                         }
                     }
                 }
-            }
         }
 
         if (bestDistSq != Integer.MAX_VALUE) {

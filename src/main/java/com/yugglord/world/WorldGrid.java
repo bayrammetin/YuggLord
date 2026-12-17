@@ -17,7 +17,8 @@ import static com.yugglord.world.TileConstants.*;
  * - Her İlahi Sunu (Divine Demand) tamamlandığında, açık Chunk'ların komşularından rastgele 1 tanesi seçilir,
  *   o anda prosedürel olarak üretilir (1 ila 3 doğal mağara ile) ve üzerindeki kara bulut kalkar.
  */
-public final class WorldGrid {
+public final class WorldGrid implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
 
     private static final long EMPTY_KEY = Long.MIN_VALUE;
     private static final int[] DIR_X = {0, 1, 0, -1};
@@ -25,6 +26,7 @@ public final class WorldGrid {
 
     private long[] keys;
     private Chunk[] values;
+    Chunk[] loadedSlots() { return values; }
     private int capacity;
     private int mask;
     private int size;

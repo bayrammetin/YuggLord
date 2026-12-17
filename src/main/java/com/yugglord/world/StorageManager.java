@@ -15,7 +15,8 @@ import static com.yugglord.world.TileConstants.*;
  *   boş yeri olan Depoya bırakır.
  * - Sunak Taşıyıcısı Yugg'lar ise Yönetim Panelinden seçilen kaynağı Depodan alıp Merkezi Sunağa taşır.
  */
-public final class StorageManager {
+public final class StorageManager implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
 
     public static final int MAX_STORAGE_BUILDINGS = 64;
 

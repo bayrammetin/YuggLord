@@ -30,7 +30,8 @@ import static com.yugglord.world.TileConstants.*;
  *    - Çıkarılan cevherler madenin kendi iç rezervinde (limitsiz tampon stok) birikir ve
  *      Maden Taşıyıcısı (JOB_MINE_HAULER) Yugg gelip alana kadar madende bekler.
  */
-public final class MineManager {
+public final class MineManager implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
 
     public static final int MAX_MINES = 64;
 
@@ -309,8 +310,11 @@ public final class MineManager {
      * Yugg'lar üretim yapar; içeride Yugg yoksa üretim yapılmaz.
      * Çıkan cevherler madenin kendi iç rezervinde (internalReserves) birikir.
      */
-    public void updateTick() {
+    public void updateTick() { updateTick(null); }
+
+    void updateTick(int[] downtime) {
         for (int m = 0; m < mineCount; m++) {
+            if (downtime != null && downtime[m] > 0) continue;
             int openTunnels = unlockedTunnelCounts[m];
             int baseIdx = m * MAX_TUNNELS_PER_MINE;
 
@@ -387,10 +391,14 @@ public final class MineManager {
      * Verilen koordinata en yakın ve iç rezervinde taşınmayı bekleyen cevher bulunan Maden slotunu döner (Yoksa -1).
      */
     public int findNearestMineWithReserve(int fromWx, int fromWy) {
+        return findNearestMineWithReserve(fromWx, fromWy, null);
+    }
+
+    int findNearestMineWithReserve(int fromWx, int fromWy, Game game) {
         int bestSlot = -1;
         int bestDistSq = Integer.MAX_VALUE;
         for (int m = 0; m < mineCount; m++) {
-            if (totalReserveStored[m] <= 0) {
+            if (totalReserveStored[m] <= 0 || (game != null && game.nextOre(m) == RESOURCE_NONE)) {
                 continue;
             }
             int dx = worldX[m] - fromWx;
