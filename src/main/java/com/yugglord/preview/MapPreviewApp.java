@@ -19,7 +19,7 @@ import static com.yugglord.world.MineManager.*;
 public final class MapPreviewApp extends Playfield {
     private static final Path SAVE=Path.of(System.getProperty("jpackage.app-path","YuggLord.exe"))
             .toAbsolutePath().getParent().resolve("saves/colony.dat");
-    private static final int WORK=1, BUILD=2, STOCK=3, HELP=4, MINE=5, SITE=6, ANIMAL=7, CAVE=8;
+    private static final int WORK=1, BUILD=2, STOCK=3, HELP=4, MINE=5, SITE=6, ANIMAL=7, CAVE=8, MOUNTS=9;
     private static final String[] JOBS={"Boşta","Bakır","Mermer","Bazalt","Mantar","Sunak taşıyıcısı",
             "Madenci","Maden taşıyıcısı","Üretim işçisi","Lokomotifçi","Avcı / Bakıcı"};
     private final SimulationEngine engine=new SimulationEngine();
@@ -161,6 +161,7 @@ public final class MapPreviewApp extends Playfield {
         if(key(TAB))open(panel==WORK?0:WORK);
         if(key(B))open(panel==BUILD?0:BUILD);
         if(key(I)){if(selected<0||selected>=g.store.getStorageCount())selected=0;open(panel==STOCK?0:STOCK);}
+        if(key(P))open(panel==MOUNTS?0:MOUNTS);
         if(key(F1))open(panel==HELP?0:HELP);
         if(key(ESCAPE)){
             if(dropdown>=0)dropdown=-1;
@@ -269,7 +270,8 @@ public final class MapPreviewApp extends Playfield {
         box(0,56,w,1,RIM);
         icon(art.workers[0],16,9,38);
         label("Yugg  "+p.getYuggCount()+" / "+g.beds(),58,7,BODY,TEXT);
-        label("Boşta  "+p.getJobCount(JOB_IDLE)+"     Binek  "+g.fauna.mounts,58,31,SMALL,MUTED);
+        label("Boşta  "+p.getJobCount(JOB_IDLE)+"     Binek  "+g.fauna.getActiveMountedCount()+"/"+g.fauna.mounts,58,31,SMALL,g.fauna.mounts>0?MINT:MUTED);
+        if(hit(120,27,92,24))open(panel==MOUNTS?0:MOUNTS);
         label("İtaat   %"+g.obedience,218,9,SMALL,GOLD);
         bar(218,34,100,g.obedience,100,g.obedience>45?MINT:RED);
         int col=348;
@@ -382,8 +384,9 @@ public final class MapPreviewApp extends Playfield {
             }else flash("Boş araziyi ve inşa bedelini kontrol et");
             return;
         }
-        int animal=g.fauna.at(tx,ty),site=g.sites.at(tx,ty),storeSlot=g.store.getStorageSlotAt(tx,ty);
+        int animal=g.fauna.at(tx,ty),tamed=g.fauna.tamedAt(tx,ty),site=g.sites.at(tx,ty),storeSlot=g.store.getStorageSlotAt(tx,ty);
         if(animal>=0){selected=animal;open(ANIMAL);}
+        else if(tamed>=0){selected=tamed;open(MOUNTS);}
         else if(g.world.hasFlagAt(tx,ty,FLAG_CAVE_ENTRANCE)){
             caveX=tx;caveY=ty;inspectCave();
         }else if(site>=0){selected=site;open(SITE);}
@@ -403,7 +406,7 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void management(){
-        String[] titles={"","İşçiler","İnşa","Depo","Rehber","Maden","Yapı","Fauna","Mağara"};
+        String[] titles={"","İşçiler","İnşa","Depo","Rehber","Maden","Yapı","Fauna","Mağara","Binekler"};
         int height=switch(panel){
             case MINE -> 525-33*(8-g.mines.getUnlockedTunnelCount(selected));
             case STOCK -> 540;
@@ -412,6 +415,7 @@ public final class MapPreviewApp extends Playfield {
             case HELP -> 492;
             case SITE -> 312;
             case ANIMAL -> 225;
+            case MOUNTS -> 480;
             default -> 181;
         };
         int width=384;
@@ -432,9 +436,11 @@ public final class MapPreviewApp extends Playfield {
             case HELP -> help(x,y);
             case MINE -> mine(x,y);
             case SITE -> site(x,y);
+            case MOUNTS -> mountsPanel(x,y);
             case ANIMAL -> {
                 if(selected<0 || selected>=g.fauna.size || g.fauna.respawn[selected]!=0){open(0);break;}
                 label(Fauna.name(selected)+"    •    Binekler  "+g.fauna.mounts,x,y,BODY,TEXT);
+                if(g.fauna.mounts>0 && button("Binekler (P)",x+245,y-3,105,24,GOLD)){open(MOUNTS);break;}
                 label("Avcı / Bakıcı Yugg: "+g.people.getJobCount(JOB_HUNTER),x,y+28,SMALL,BLUE);
                 if(button("+ Avcı ata",x+230,y+23,120,28,MINT) && !g.people.assignIdleWorkerToJob(JOB_HUNTER))
                     flash("Boşta Yugg yok");
@@ -487,6 +493,35 @@ public final class MapPreviewApp extends Playfield {
             if(button("+",x+314,a,36,30,MINT) && !p.assignIdleWorkerToJob(role))flash("Boşta Yugg yok");
         }
         label("Sunak taşıyıcıları kotayı otomatik izler.",x,y+388,SMALL,MUTED);
+        if(g.fauna.mounts>0 && button("Binekler ("+g.fauna.mounts+")  P",x+232,y-4,118,28,GOLD))open(MOUNTS);
+    }
+
+    private void mountsPanel(int x,int y){
+        Fauna f=g.fauna;
+        label("Evcil: "+f.mounts+"   •   Aktif binilen: "+f.getActiveMountedCount()+"   (Kısayol: P)",x,y,SMALL,BLUE);
+        if(f.mounts==0){
+            label("Henüz evcilleştirilmiş binek yok.",x,y+44,BODY,TEXT);
+            label("Mağara çevresindeki taş böceği veya kaya",x,y+80,SMALL,MUTED);
+            label("kertenkelelerine tıklayıp 6 mantarla evcilleştir.",x,y+104,SMALL,MUTED);
+            label("• Taş böceği: 4× yük kapasitesi (40 birim)",x,y+148,SMALL,GOLD);
+            label("• Kaya kertenkelesi: 2.5× yük ve +%45 hız",x,y+174,SMALL,MINT);
+            return;
+        }
+        int limit=Math.min(f.mounts,7);
+        for(int m=0;m<limit;m++){
+            int rowY=y+30+m*52;
+            byte sp=f.mountSpecies[m];
+            int r=f.mountRider[m];
+            icon(art.animals[sp==Fauna.SPECIES_BEETLE?0:2],x,rowY+2,36);
+            label(Fauna.speciesName(sp)+" #"+(m+1),x+44,rowY,SMALL,TEXT);
+            String state=r<0?"Otlakta boşta":(f.mountBoarded[m]?("Binici: "+JOBS[g.people.getJobRole(r)]):"Biniciye yürüyor");
+            label(state,x+44,rowY+20,SMALL,f.mountBoarded[m]?MINT:MUTED);
+            byte pol=f.mountPolicy[m];
+            if(button(Fauna.POLICY_NAMES[pol],x+202,rowY+4,74,28,pol==Fauna.POLICY_PEN?MUTED:GOLD))f.cycleMountPolicy(g,m);
+            if(r>=0 && button("İn",x+280,rowY+4,34,28,RED))f.dismount(g,m);
+            if(button("Git",x+318,rowY+4,32,28,BLUE))focus((int)f.mountX[m],(int)f.mountY[m]);
+        }
+        label("Rol düğmesiyle Oto / Lojistik / Toplayıcı / Dinlen seç.",x,y+398,SMALL,MUTED);
     }
 
     private void buildings(int x,int y){

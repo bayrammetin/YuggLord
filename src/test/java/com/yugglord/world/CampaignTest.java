@@ -298,6 +298,83 @@ public class CampaignTest {
         check(g.people.fear[2] < 45, "Fearful Yugg visited Shrine and calmed down");
     }
 
+    private static void pathfindingAndPhysicalMounts() {
+        // 1) Engel sakınmalı A* yol bulma testi: Yugg ile kaynak arasına FLAG_SOLID kaya duvarı ve bina örelim
+        WorldGrid world = new WorldGrid();
+        world.initializeStartingWorld(new java.util.Random(12345L));
+        // Alanı tamamen düz temiz toprak yap
+        Chunk c = world.getChunk(0, 0);
+        for (int y = 10; y <= 24; y++) {
+            for (int x = 10; x <= 24; x++) {
+                c.setTerrain(x, y, TERRAIN_DIRT);
+                c.setSurfaceResource(x, y, RESOURCE_NONE, (short) 0);
+                c.removeFlag(x, y, (byte) (FLAG_SOLID | FLAG_HAS_BUILDING | FLAG_CAVE_ENTRANCE | FLAG_CENTRAL_ALTAR));
+                c.setBuildingEntity(x, y, NO_ENTITY);
+            }
+        }
+        StorageManager store = new StorageManager();
+        store.addStorageBuilding(world, 12, 16);
+        // x = 16 boyunca y = 13..19 arasında dikey bir kaya/bina engeli ör (düz çizgi x=12,y=16 -> x=20,y=16 yolunu tamamen kapatır!)
+        for (int wallY = 13; wallY <= 19; wallY++) {
+            c.addFlag(16, wallY, FLAG_SOLID);
+        }
+        world.setSurfaceResourceAt(20, 16, RESOURCE_COPPER, (short) 100);
+
+        YuggColonyManager colony = new YuggColonyManager();
+        int worker = colony.spawnYugg(12.5f, 16.5f, JOB_IDLE);
+        colony.assignIdleWorkerToJob(JOB_GATHER_COPPER);
+
+        boolean touchedWall = false;
+        boolean detouredAroundWall = false;
+        for (int t = 1; t <= 260; t++) {
+            colony.updateTick(world, store, t);
+            int tx = (int) Math.floor(colony.getTilePosX(worker));
+            int ty = (int) Math.floor(colony.getTilePosY(worker));
+            if (tx == 16 && ty >= 13 && ty <= 19) {
+                touchedWall = true;
+            }
+            if (ty < 13 || ty > 19) {
+                detouredAroundWall = true;
+            }
+        }
+        check(!touchedWall, "Yugg never walked through solid rock/building wall");
+        check(detouredAroundWall, "Yugg detoured around the wall via A* pathfinding");
+        check(store.getTotalStoredAcrossAll(RESOURCE_COPPER) >= 10,
+                "Yugg navigated around wall to resource and returned around wall to depot");
+
+        // 2) Fiziksel Evcil Binekler testi: Evcil binek ışınlanmadan binicisine yürümeli, politikayla yönetilebilmeli
+        Game g = new Game(0);
+        // Tüm Yugg'ları boşta tut, yalnızca Yugg #0'ı Bakır Toplayıcı yap
+        int beetle = g.fauna.spawnTamedMount(Fauna.SPECIES_BEETLE, 20.5f, 20.5f);
+        int lizard = g.fauna.spawnTamedMount(Fauna.SPECIES_LIZARD, 44.5f, 20.5f);
+        check(beetle == 0 && lizard == 1 && g.fauna.mounts == 2, "Two physical tamed mounts spawned");
+        check(!g.fauna.mountBoarded[beetle] && g.fauna.getActiveMountedCount() == 0,
+                "Newly tamed mount starts unboarded at its world position");
+
+        // Binek politikasını POLICY_PEN (Dinlen) yapınca hiçbir işçiye atanmamalı
+        g.fauna.setMountPolicy(g, lizard, Fauna.POLICY_PEN);
+        assign(g, JOB_GATHER_COPPER);
+        g.tick();
+        check(g.fauna.mountRider[beetle] >= 0 && !g.fauna.mountBoarded[beetle],
+                "Beetle paired with gatherer but NOT teleported on first tick");
+        check(g.fauna.mountRider[lizard] < 0, "Resting (POLICY_PEN) lizard is not auto-assigned");
+
+        // Yeterli süre çalıştırınca taş böceği fiziksel olarak yürüyüp işçiye ulaşmalı ve binilmeli
+        run(g, 140);
+        check(g.fauna.mountBoarded[beetle] && g.fauna.getActiveMountedCount() == 1,
+                "Beetle physically walked to rider and boarded");
+        int rider = g.fauna.mountRider[beetle];
+        check(g.people.mounted[rider] && g.people.ridingBeetle[rider], "Rider mounted on Stone Beetle");
+
+        // Politika yalnızca Lojistik (POLICY_HAUL) yapılınca Toplayıcı Yugg binekten fiziksel olarak inmeli
+        float riderX = g.people.getTilePosX(rider), riderY = g.people.getTilePosY(rider);
+        g.fauna.setMountPolicy(g, beetle, Fauna.POLICY_HAUL);
+        check(!g.fauna.mountBoarded[beetle] && g.fauna.mountRider[beetle] < 0,
+                "Policy change physically dismounted incompatible gatherer");
+        check(Math.hypot(g.fauna.mountX[beetle] - riderX, g.fauna.mountY[beetle] - riderY) < 0.1,
+                "Dismounted beetle remained at rider's physical map coordinates");
+    }
+
     public static void main(String[] args) throws Exception {
         for(int i=0;i<3;i++)campaign(i);
         productionAndSave();
@@ -306,6 +383,7 @@ public class CampaignTest {
         life();
         multiStorageUpgradeAndDemolish();
         physicalNeedsAndSlag();
+        pathfindingAndPhysicalMounts();
         System.out.println("CampaignTest: "+tests+" checks passed");
     }
 }

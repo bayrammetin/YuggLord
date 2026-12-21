@@ -31,7 +31,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
   - **Fiziksel Cüruf Lojistiği:** `Sites.drain()` içindeki uzaktan sihirli cüruf silme kodunun kaldırılması; Dökümhanede biriken cürufun Yugg'lar tarafından sırtlanıp **Atık Sahasına** fiziksel olarak taşınması (taşınmazsa dökümhanenin gerçekten tıkanması).
   - **Gerçek İhtiyaç Döngüsü:** Acıkan Yugg'un yemek (mantar/et) için Depoya/Aşevine yürümesi; yorulan Yugg'un olduğu yerde donmak yerine **Konut** binasına gidip dinlenmesi; korkan Yugg'un **Tapınak** ziyaret ederek veya merhem alarak sakinleşmesi.
   - **Fiziksel Avcılık & Evcilleştirme:** Hayvana tıklayınca uzaktan anında et ışınlanması yerine, atanan **Avcı/Bakıcı Yugg**'ların haritada hayvanın yanına yürüyüp avlaması (eti Depoya taşıması) veya besleyip evcilleştirmesi.
-- [ ] **1.3 — Engel Sakınmalı Yol Bulma (Pathfinding) ve Fiziksel Binekler:**
+- [x] **1.3 — Engel Sakınmalı Yol Bulma (Pathfinding) ve Fiziksel Binekler:**
   - Kuş uçuşu düz çizgi yürüyüşünün (`moveTowardsTarget`) yerine binaların, kayaların, sunağın ve engellerin etrafından dolaşan ızgara tabanlı (A* / akış alanı) yol bulma sistemi.
   - Evcilleştirilen taş böceği ve kaya kertenkelelerinin görünmez bir sayaç (`mounts++`) yerine gerçek binek/yük hayvanı olarak atanıp yönetilebilmesi.
 

@@ -40,7 +40,7 @@ Her sunu komşu bir bölgeyi açar. Dördüncü sunu çift hasat, beşinci sunu 
 |---|---|
 | WASD veya yön tuşları, sol Shift | Kamerayı hareket ettir, hızlandır |
 | Fare tekerleği, M | Yakınlaştır veya uzaklaştır, makro görünüme geç |
-| Tab, B, I | İşçiler, inşa, depo |
+| Tab, B, I, P | İşçiler, inşa, depo, evcil binek yönetimi |
 | C, N, Home | İlk mağara, son açılan bölgenin ilk mağarası, sunak |
 | H, G | Harita katmanını değiştir, ızgarayı aç veya kapat |
 | Boşluk, üst çubuk | Duraklat veya sürdür, 1× / 2× / 5× hız seç |

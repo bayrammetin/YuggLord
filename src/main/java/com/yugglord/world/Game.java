@@ -143,8 +143,8 @@ public final class Game implements Serializable {
         geology();
         if (time % 4 == 0 || obedience >= 60 || (obedience >= 30 && time % 2 == 0)) mines.updateTick(downtime);
         routes.tick(this);
-        people.updateGame(this);
         fauna.tick(this);
+        people.updateGame(this);
         if (demand.percent() == 100) {
             world.getCentralAltar().completeCurrentCycle();
             Chunk c = world.unlockRandomAdjacentChunk(rng);

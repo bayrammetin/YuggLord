@@ -40,6 +40,7 @@ public final class YuggColonyManager implements java.io.Serializable {
     public static final byte STATE_TAME_WALK = 19;           // 6 mantarla hayvanın yanına yürüyüp evcilleştiriyor
 
     private static final byte BUILD_NONE = 0, BUILD_SITE = 1, BUILD_STORAGE = 2, BUILD_MINE = 3;
+    private static final int PATH_STRIDE = 24;
 
     public static final byte CALM = 0, PANIC = 1, FIGHT = 2, MAD = 3;
     public final byte[] hunger = new byte[MAX_YUGGS], energy = new byte[MAX_YUGGS],
@@ -47,13 +48,32 @@ public final class YuggColonyManager implements java.io.Serializable {
             satisfaction = new byte[MAX_YUGGS], mood = new byte[MAX_YUGGS];
     public final boolean[] sleeping = new boolean[MAX_YUGGS], mounted = new boolean[MAX_YUGGS];
     public final boolean[] ridingBeetle = new boolean[MAX_YUGGS];
+    private final int[] assignedMount = new int[MAX_YUGGS];
     private final int[] station = new int[MAX_YUGGS];
     private final byte[] buildKind = new byte[MAX_YUGGS];
     private final int[] buildSlot = new int[MAX_YUGGS];
     private final byte[] buildRes = new byte[MAX_YUGGS];
     private final short[] buildAmt = new short[MAX_YUGGS];
     private final int[] targetRef = new int[MAX_YUGGS];
+
+    // Engel sakınmalı A* yol bulma (Pathfinder) ve Yugg başına sıkıştırılmış waypoint dizileri (SoA / Zero-GC)
+    private transient Pathfinder pathfinder;
+    private transient WorldGrid activeWorld;
+    private final short[] wpX = new short[MAX_YUGGS * PATH_STRIDE];
+    private final short[] wpY = new short[MAX_YUGGS * PATH_STRIDE];
+    private final byte[] wpLen = new byte[MAX_YUGGS];
+    private final byte[] wpIdx = new byte[MAX_YUGGS];
+    private final int[] pathGoalX = new int[MAX_YUGGS];
+    private final int[] pathGoalY = new int[MAX_YUGGS];
+    private final byte[] pathCooldown = new byte[MAX_YUGGS];
     private int nextStation;
+
+    Pathfinder pathfinder() {
+        if (pathfinder == null) {
+            pathfinder = new Pathfinder();
+        }
+        return pathfinder;
+    }
 
     private static byte clamp(int v) { return (byte)Math.max(0, Math.min(100, v)); }
 
@@ -63,6 +83,14 @@ public final class YuggColonyManager implements java.io.Serializable {
             g.mines.onWorkerUnassignedFromTunnel(assignedMineSlot[i], assignedTunnelIdx[i], isYuggInsideMine(i));
         if ((states[i] == STATE_HUNT_WALK || states[i] == STATE_TAME_WALK) && targetRef[i] >= 0 && targetRef[i] < g.fauna.size)
             g.fauna.engaged[targetRef[i]] = false;
+        if (assignedMount[i] >= 0 && assignedMount[i] < g.fauna.mounts) {
+            int m = assignedMount[i];
+            g.fauna.mountX[m] = tilePosX[i];
+            g.fauna.mountY[m] = tilePosY[i];
+            g.fauna.mountRider[m] = -1;
+            g.fauna.mountBoarded[m] = false;
+            assignedMount[i] = -1;
+        }
         if (carriedItemAmount[i] > 0) {
             if (carriedItemType[i] == ITEM_SLAG) {
                 if (g.sites.count[Sites.DUMP] > 0) g.sites.waste += carriedItemAmount[i];
@@ -99,6 +127,21 @@ public final class YuggColonyManager implements java.io.Serializable {
         sleeping[i] = sleeping[last];
         mounted[i] = mounted[last];
         ridingBeetle[i] = ridingBeetle[last];
+        assignedMount[i] = assignedMount[last];
+        wpLen[i] = wpLen[last];
+        wpIdx[i] = wpIdx[last];
+        pathGoalX[i] = pathGoalX[last];
+        pathGoalY[i] = pathGoalY[last];
+        pathCooldown[i] = pathCooldown[last];
+        if (i < last) {
+            System.arraycopy(wpX, last * PATH_STRIDE, wpX, i * PATH_STRIDE, PATH_STRIDE);
+            System.arraycopy(wpY, last * PATH_STRIDE, wpY, i * PATH_STRIDE, PATH_STRIDE);
+            if (assignedMount[i] >= 0 && assignedMount[i] < g.fauna.mounts) {
+                g.fauna.mountRider[assignedMount[i]] = i;
+            }
+        }
+        assignedMount[last] = -1;
+        wpLen[last] = 0;
     }
 
     boolean sacrifice(Game g) {
@@ -162,17 +205,43 @@ public final class YuggColonyManager implements java.io.Serializable {
     }
 
     void updateGame(Game g) {
-        int animals = g.fauna.mounts;
         for (int i = 0; i < yuggCount; i++) {
-            mounted[i] = animals > 0 && (jobRoles[i] == JOB_MINE_HAULER || jobRoles[i] >= 1 && jobRoles[i] <= 4);
-            ridingBeetle[i] = mounted[i] && animals <= g.fauna.beetles;
-            if (mounted[i]) animals--;
+            int m = assignedMount[i];
+            if (m >= 0 && m < g.fauna.mounts && g.fauna.mountRider[m] == i && g.fauna.mountBoarded[m]) {
+                mounted[i] = true;
+                ridingBeetle[i] = g.fauna.mountSpecies[m] == Fauna.SPECIES_BEETLE;
+            } else {
+                mounted[i] = false;
+                ridingBeetle[i] = false;
+            }
         }
         update(g.world, g.store, g.mines, g.time, g);
+        for (int i = 0; i < yuggCount; i++) {
+            int m = assignedMount[i];
+            if (m >= 0 && m < g.fauna.mounts && g.fauna.mountRider[m] == i && g.fauna.mountBoarded[m]) {
+                g.fauna.mountX[m] = tilePosX[i];
+                g.fauna.mountY[m] = tilePosY[i];
+            }
+        }
     }
 
     private short capacity(int i, Game g) {
-        return (short)(CARRY_CAPACITY_PER_YUGG * (mounted[i] ? 3 : 1) * (g != null && g.demand.level() >= 5 ? 2 : 1));
+        int baseCap = !mounted[i] ? CARRY_CAPACITY_PER_YUGG : (ridingBeetle[i] ? 40 : 25);
+        return (short)(baseCap * (g != null && g.demand.level() >= 5 ? 2 : 1));
+    }
+
+    public int getAssignedMount(int id) {
+        return assignedMount[id];
+    }
+
+    void setAssignedMount(int id, int mountIdx) {
+        assignedMount[id] = mountIdx;
+    }
+
+    void onMountReleased(int id) {
+        assignedMount[id] = -1;
+        mounted[id] = false;
+        ridingBeetle[id] = false;
     }
 
     private boolean craft(Game g, int i) {
@@ -357,9 +426,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 }
             }
         }
-        if (blueprintNeed(g, kind, slot, RESOURCE_MARBLE) == 0
-                && blueprintNeed(g, kind, slot, RESOURCE_BASALT) == 0
-                && blueprintWorkLeft(g, kind, slot) > 0) {
+        if (blueprintWorkLeft(g, kind, slot) > 0) {
             buildKind[i] = kind;
             buildSlot[i] = slot;
             buildRes[i] = RESOURCE_NONE;
@@ -409,9 +476,19 @@ public final class YuggColonyManager implements java.io.Serializable {
                 && g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE) > 0) return true;
         if (unclaimedBlueprintNeed(g, kind, slot, RESOURCE_BASALT, i) > 0
                 && g.store.getTotalStoredAcrossAll(RESOURCE_BASALT) > 0) return true;
-        return blueprintNeed(g, kind, slot, RESOURCE_MARBLE) == 0
-                && blueprintNeed(g, kind, slot, RESOURCE_BASALT) == 0
-                && blueprintWorkLeft(g, kind, slot) > 0;
+        if (blueprintWorkLeft(g, kind, slot) <= 0) return false;
+        // Tüm malzemeler teslim edildiyse veya yoldaysa en fazla 2 çekiç ustası şantiyede hazır bekleyip inşa edebilir
+        if (unclaimedBlueprintNeed(g, kind, slot, RESOURCE_MARBLE, i) == 0
+                && unclaimedBlueprintNeed(g, kind, slot, RESOURCE_BASALT, i) == 0) {
+            int workersOnSite = 0;
+            for (int j = 0; j < yuggCount; j++) {
+                if (j != i && states[j] == STATE_BUILD_WORK && buildKind[j] == kind && buildSlot[j] == slot) {
+                    workersOnSite++;
+                }
+            }
+            return workersOnSite < 2;
+        }
+        return false;
     }
 
     private void updateBuilderState(Game g, int i) {
@@ -491,18 +568,21 @@ public final class YuggColonyManager implements java.io.Serializable {
                 }
             }
         } else if (states[i] == STATE_BUILD_WORK) {
-            if (blueprintNeed(g, kind, slot, RESOURCE_MARBLE) > 0 || blueprintNeed(g, kind, slot, RESOURCE_BASALT) > 0) {
-                buildKind[i] = BUILD_NONE;
-                states[i] = STATE_IDLE_WANDER;
-                return;
-            }
             targetTileX[i] = blueprintX(g, kind, slot);
             targetTileY[i] = blueprintY(g, kind, slot);
             if (moveTowardsTarget(i)) {
-                advanceBlueprintWork(g, kind, slot);
-                if (blueprintWorkLeft(g, kind, slot) <= 0) {
+                if (blueprintNeed(g, kind, slot, RESOURCE_MARBLE) == 0
+                        && blueprintNeed(g, kind, slot, RESOURCE_BASALT) == 0) {
+                    advanceBlueprintWork(g, kind, slot);
+                    if (blueprintWorkLeft(g, kind, slot) <= 0) {
+                        buildKind[i] = BUILD_NONE;
+                        buildSlot[i] = -1;
+                        states[i] = STATE_IDLE_WANDER;
+                    }
+                } else if (unclaimedBlueprintNeed(g, kind, slot, RESOURCE_MARBLE, i) > 0
+                        || unclaimedBlueprintNeed(g, kind, slot, RESOURCE_BASALT, i) > 0) {
+                    // Hala sahiplenilmemiş malzeme varsa gidip depodan getirsin
                     buildKind[i] = BUILD_NONE;
-                    buildSlot[i] = -1;
                     states[i] = STATE_IDLE_WANDER;
                 }
             }
@@ -1002,12 +1082,19 @@ public final class YuggColonyManager implements java.io.Serializable {
         hunger[id] = mood[id] = fear[id] = 0;
         energy[id] = satisfaction[id] = obedience[id] = 100;
         sleeping[id] = mounted[id] = false;
+        ridingBeetle[id] = false;
+        assignedMount[id] = -1;
         station[id] = -1;
         buildKind[id] = BUILD_NONE;
         buildSlot[id] = -1;
         buildRes[id] = RESOURCE_NONE;
         buildAmt[id] = 0;
         targetRef[id] = -1;
+        wpLen[id] = 0;
+        wpIdx[id] = 0;
+        pathGoalX[id] = (int) startTileX;
+        pathGoalY[id] = (int) startTileY;
+        pathCooldown[id] = 0;
         jobCounts[initialJob]++;
         return id;
     }
@@ -1190,6 +1277,7 @@ public final class YuggColonyManager implements java.io.Serializable {
     }
 
     private void update(WorldGrid world, StorageManager storageManager, MineManager mineManager, long currentTick, Game game) {
+        this.activeWorld = world;
         CentralAltar altar = world.getCentralAltar();
 
         for (int i = 0; i < yuggCount; i++) {
@@ -1496,12 +1584,22 @@ public final class YuggColonyManager implements java.io.Serializable {
             moveTowardsTarget(i);
             return;
         }
-        int hash = (int) ((i * 31L + currentTick * 13L) & 0x7FFFFFFF);
-        int offsetX = (hash % 11) - 5;
-        int offsetY = ((hash / 11) % 9) - 4;
-        targetTileX[i] = centerX + offsetX;
-        targetTileY[i] = centerY + offsetY;
-        timerTicks[i] = (short) (25 + (hash % 30));
+        int baseHash = (int) ((i * 31L + currentTick * 13L) & 0x7FFFFFFF);
+        int chosenX = centerX;
+        int chosenY = centerY + 1;
+        for (int attempt = 0; attempt < 5; attempt++) {
+            int h = (baseHash + attempt * 97) & 0x7FFFFFFF;
+            int candX = centerX + (h % 11) - 5;
+            int candY = centerY + ((h / 11) % 9) - 4;
+            if (activeWorld == null || !Pathfinder.isHardObstacle(activeWorld, candX, candY)) {
+                chosenX = candX;
+                chosenY = candY;
+                break;
+            }
+        }
+        targetTileX[i] = chosenX;
+        targetTileY[i] = chosenY;
+        timerTicks[i] = (short) (25 + (baseHash % 30));
     }
 
     private boolean findNearestSurfaceResource(int yuggIdx, byte resourceType, WorldGrid world) {
@@ -1542,21 +1640,111 @@ public final class YuggColonyManager implements java.io.Serializable {
         return false;
     }
 
-    private boolean moveTowardsTarget(int i) {
-        float destX = targetTileX[i] + 0.5f;
-        float destY = targetTileY[i] + 0.5f;
+    private boolean stepTowardsPoint(int i, float destX, float destY, float speed) {
         float dx = destX - tilePosX[i];
         float dy = destY - tilePosY[i];
         float distSq = dx * dx + dy * dy;
-
-        if (distSq <= MOVE_SPEED_TILES_PER_TICK * MOVE_SPEED_TILES_PER_TICK) {
+        if (distSq <= speed * speed) {
             tilePosX[i] = destX;
             tilePosY[i] = destY;
             return true;
         }
         float dist = (float) Math.sqrt(distSq);
-        tilePosX[i] += (dx / dist) * MOVE_SPEED_TILES_PER_TICK;
-        tilePosY[i] += (dy / dist) * MOVE_SPEED_TILES_PER_TICK;
+        tilePosX[i] += (dx / dist) * speed;
+        tilePosY[i] += (dy / dist) * speed;
+        return false;
+    }
+
+    /**
+     * Kuş uçuşu düz çizgi yürüyüşü yerine binaların, kayaların, mağaraların ve sunağın etrafından dolaşan
+     * A* (Pathfinder) waypoint sistemini kullanarak Yugg'u hedef kareye ilerletir.
+     */
+    private boolean moveTowardsTarget(int i) {
+        float speed = (mounted[i] && !ridingBeetle[i])
+                ? (MOVE_SPEED_TILES_PER_TICK * 1.45f)
+                : MOVE_SPEED_TILES_PER_TICK;
+        int gx = targetTileX[i];
+        int gy = targetTileY[i];
+        WorldGrid world = this.activeWorld;
+        if (world == null) {
+            return stepTowardsPoint(i, gx + 0.5f, gy + 0.5f, speed);
+        }
+
+        int sx = (int) Math.floor(tilePosX[i]);
+        int sy = (int) Math.floor(tilePosY[i]);
+        if (sx == gx && sy == gy) {
+            wpLen[i] = 0;
+            return stepTowardsPoint(i, gx + 0.5f, gy + 0.5f, speed);
+        }
+
+        int base = i * PATH_STRIDE;
+        if (pathGoalX[i] != gx || pathGoalY[i] != gy || wpLen[i] == 0 || (wpLen[i] > 0 && wpIdx[i] >= wpLen[i])) {
+            if (wpLen[i] < 0 && pathGoalX[i] == gx && pathGoalY[i] == gy && pathCooldown[i] > 0) {
+                pathCooldown[i]--;
+                return false;
+            }
+            int len = pathfinder().findPath(world, sx, sy, gx, gy, wpX, wpY, base, PATH_STRIDE);
+            pathGoalX[i] = gx;
+            pathGoalY[i] = gy;
+            wpIdx[i] = 0;
+            wpLen[i] = (byte) len;
+            if (len <= 0) {
+                pathCooldown[i] = 15;
+                return false;
+            }
+        } else if (wpLen[i] < 0) {
+            if (pathCooldown[i] > 0) {
+                pathCooldown[i]--;
+                return false;
+            }
+            int len = pathfinder().findPath(world, sx, sy, gx, gy, wpX, wpY, base, PATH_STRIDE);
+            wpIdx[i] = 0;
+            wpLen[i] = (byte) len;
+            if (len <= 0) {
+                pathCooldown[i] = 15;
+                return false;
+            }
+        }
+
+        int wx = wpX[base + wpIdx[i]];
+        int wy = wpY[base + wpIdx[i]];
+
+        // Yol planlandıktan sonra önümüzdeki kareye yeni bir bina/engel kurulduysa anında yeniden planla
+        boolean waypointBlocked = (wx != gx || wy != gy) && Pathfinder.isHardObstacle(world, wx, wy);
+        if (!waypointBlocked) {
+            float dx = (wx + 0.5f) - tilePosX[i];
+            float dy = (wy + 0.5f) - tilePosY[i];
+            float dist = (float) Math.hypot(dx, dy);
+            if (dist > 0.05f) {
+                int aheadX = (int) Math.floor(tilePosX[i] + (dx / dist) * Math.min(0.48f, dist));
+                int aheadY = (int) Math.floor(tilePosY[i] + (dy / dist) * Math.min(0.48f, dist));
+                if ((aheadX != sx || aheadY != sy) && (aheadX != gx || aheadY != gy)
+                        && Pathfinder.isHardObstacle(world, aheadX, aheadY)) {
+                    waypointBlocked = true;
+                }
+            }
+        }
+        if (waypointBlocked) {
+            int len = pathfinder().findPath(world, sx, sy, gx, gy, wpX, wpY, base, PATH_STRIDE);
+            pathGoalX[i] = gx;
+            pathGoalY[i] = gy;
+            wpIdx[i] = 0;
+            wpLen[i] = (byte) len;
+            if (len <= 0) {
+                pathCooldown[i] = 15;
+                return false;
+            }
+            wx = wpX[base];
+            wy = wpY[base];
+        }
+
+        if (stepTowardsPoint(i, wx + 0.5f, wy + 0.5f, speed)) {
+            wpIdx[i]++;
+            if (wx == gx && wy == gy) {
+                wpLen[i] = 0;
+                return true;
+            }
+        }
         return false;
     }
 

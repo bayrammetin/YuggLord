@@ -5,13 +5,36 @@ import static com.yugglord.world.TileConstants.*;
 public final class Fauna implements java.io.Serializable {
     private static final long serialVersionUID = 1L;
     private static final int LIMIT = 256;
+    public static final int MAX_MOUNTS = 128;
+    private static final int MOUNT_PATH_STRIDE = 16;
+
     public static final byte ORDER_NONE = 0, ORDER_HUNT = 1, ORDER_TAME = 2;
+    public static final byte SPECIES_BEETLE = 0, SPECIES_LIZARD = 1;
+    public static final byte POLICY_AUTO = 0, POLICY_HAUL = 1, POLICY_GATHER = 2, POLICY_PEN = 3;
+    public static final String[] POLICY_NAMES = {"Oto", "Lojistik", "Toplayıcı", "Dinlen"};
+
     public final int[] x = new int[LIMIT], y = new int[LIMIT], respawn = new int[LIMIT];
     public final byte[] order = new byte[LIMIT];
     public final boolean[] engaged = new boolean[LIMIT];
     private final int[] homeX = new int[LIMIT], homeY = new int[LIMIT];
     public int size, mounts, beetles;
+
+    // --- FİZİKSEL EVCİL BİNEK / YÜK HAYVANI SoA DİZİLERİ ---
+    public final float[] mountX = new float[MAX_MOUNTS], mountY = new float[MAX_MOUNTS];
+    public final byte[] mountSpecies = new byte[MAX_MOUNTS];
+    public final byte[] mountPolicy = new byte[MAX_MOUNTS];
+    public final int[] mountRider = new int[MAX_MOUNTS];
+    public final boolean[] mountBoarded = new boolean[MAX_MOUNTS];
+    private final short[] mountWpX = new short[MAX_MOUNTS * MOUNT_PATH_STRIDE];
+    private final short[] mountWpY = new short[MAX_MOUNTS * MOUNT_PATH_STRIDE];
+    private final byte[] mountWpLen = new byte[MAX_MOUNTS];
+    private final byte[] mountWpIdx = new byte[MAX_MOUNTS];
+    private final int[] mountGoalX = new int[MAX_MOUNTS];
+    private final int[] mountGoalY = new int[MAX_MOUNTS];
+
     public static String name(int i) { return i % 2 == 0 ? "Taş böceği" : "Kaya kertenkelesi"; }
+    public static String speciesName(byte species) { return species == SPECIES_BEETLE ? "Taş böceği" : "Kaya kertenkelesi"; }
+    public static String speciesTrait(byte species) { return species == SPECIES_BEETLE ? "4× Yük (40)" : "2.5× Yük (25) • +%45 Hız"; }
 
     void populate(Chunk c) {
         for (int k = 0; k < c.getCaveCount() && size <= LIMIT-4; k++) {
@@ -32,13 +55,34 @@ public final class Fauna implements java.io.Serializable {
     }
 
     /**
+     * Harita üzerinde şu an binilmemiş (serbest yürüyen / dinlenen) evcil bineği koordinata göre bulur.
+     */
+    public int tamedAt(int tx, int ty) {
+        for (int m = 0; m < mounts; m++) {
+            if (mountBoarded[m]) continue;
+            if ((int) Math.floor(mountX[m]) == tx && (int) Math.floor(mountY[m]) == ty) {
+                return m;
+            }
+        }
+        return -1;
+    }
+
+    public int getActiveMountedCount() {
+        int n = 0;
+        for (int m = 0; m < mounts; m++) {
+            if (mountBoarded[m]) n++;
+        }
+        return n;
+    }
+
+    /**
      * Hayvan için fiziksel avlama veya evcilleştirme emri verir (uzaktan anında et/binek ışınlamaz;
      * Avcı/Bakıcı veya boştaki Yugg hayvanın yanına yürüyerek işlemi fiziksel olarak gerçekleştirir).
      */
     public boolean interact(Game g, int i, boolean tame) {
         if (i < 0 || i >= size || respawn[i] != 0 || order[i] != ORDER_NONE) return false;
         if (tame) {
-            if (!g.store.hasEnoughAcrossAll(RESOURCE_WILD_MUSHROOM, 6)) return false;
+            if (mounts >= MAX_MOUNTS || !g.store.hasEnoughAcrossAll(RESOURCE_WILD_MUSHROOM, 6)) return false;
             order[i] = ORDER_TAME;
         } else {
             if (g.store.getTotalRemainingSpaceAcrossAll() < 12) return false;
@@ -66,9 +110,88 @@ public final class Fauna implements java.io.Serializable {
         if (i < 0 || i >= size) return;
         order[i] = ORDER_NONE;
         engaged[i] = false;
-        mounts++;
-        if (i % 2 == 0) beetles++;
         respawn[i] = 1800;
+        spawnTamedMount((i % 2 == 0) ? SPECIES_BEETLE : SPECIES_LIZARD, x[i] + 0.5f, y[i] + 0.5f);
+    }
+
+    /**
+     * Haritada belirtilen dünya konumuna gerçek bir evcil binek/yük hayvanı varlığı ekler.
+     */
+    public int spawnTamedMount(byte species, float wx, float wy) {
+        if (mounts >= MAX_MOUNTS) return -1;
+        int m = mounts++;
+        mountX[m] = wx;
+        mountY[m] = wy;
+        mountSpecies[m] = species;
+        mountPolicy[m] = POLICY_AUTO;
+        mountRider[m] = -1;
+        mountBoarded[m] = false;
+        mountWpLen[m] = 0;
+        mountWpIdx[m] = 0;
+        mountGoalX[m] = (int) wx;
+        mountGoalY[m] = (int) wy;
+        if (species == SPECIES_BEETLE) beetles++;
+        return m;
+    }
+
+    public static boolean matchesPolicy(byte policy, byte jobRole) {
+        return switch (policy) {
+            case POLICY_HAUL -> jobRole == JOB_MINE_HAULER || jobRole == JOB_HAUL_TO_ALTAR || jobRole == JOB_CRAFTER;
+            case POLICY_GATHER -> jobRole >= JOB_GATHER_COPPER && jobRole <= JOB_GATHER_MUSHROOM;
+            case POLICY_AUTO -> jobRole == JOB_MINE_HAULER
+                    || (jobRole >= JOB_GATHER_COPPER && jobRole <= JOB_GATHER_MUSHROOM)
+                    || jobRole == JOB_HAUL_TO_ALTAR;
+            default -> false; // POLICY_PEN
+        };
+    }
+
+    public void cycleMountPolicy(Game g, int m) {
+        if (m < 0 || m >= mounts) return;
+        byte next = (byte) ((mountPolicy[m] + 1) % POLICY_NAMES.length);
+        setMountPolicy(g, m, next);
+    }
+
+    public void setMountPolicy(Game g, int m, byte newPolicy) {
+        if (m < 0 || m >= mounts || newPolicy < 0 || newPolicy >= POLICY_NAMES.length) return;
+        mountPolicy[m] = newPolicy;
+        int r = mountRider[m];
+        if (r >= 0 && (r >= g.people.getYuggCount() || !matchesPolicy(newPolicy, g.people.getJobRole(r)))) {
+            dismount(g, m);
+        }
+    }
+
+    public boolean assignMountToYugg(Game g, int m, int yuggIdx) {
+        if (m < 0 || m >= mounts || yuggIdx < 0 || yuggIdx >= g.people.getYuggCount()) return false;
+        if (g.people.isYuggInsideMine(yuggIdx) || g.people.sleeping[yuggIdx]) return false;
+        int prevMount = g.people.getAssignedMount(yuggIdx);
+        if (prevMount >= 0 && prevMount != m) {
+            dismount(g, prevMount);
+        }
+        if (mountRider[m] >= 0 && mountRider[m] != yuggIdx) {
+            dismount(g, m);
+        }
+        mountRider[m] = yuggIdx;
+        g.people.setAssignedMount(yuggIdx, m);
+        float dx = mountX[m] - g.people.getTilePosX(yuggIdx);
+        float dy = mountY[m] - g.people.getTilePosY(yuggIdx);
+        mountBoarded[m] = (dx * dx + dy * dy) <= 0.7f * 0.7f;
+        mountWpLen[m] = 0;
+        return true;
+    }
+
+    public void dismount(Game g, int m) {
+        if (m < 0 || m >= mounts) return;
+        int r = mountRider[m];
+        if (r >= 0 && r < g.people.getYuggCount()) {
+            if (mountBoarded[m]) {
+                mountX[m] = g.people.getTilePosX(r);
+                mountY[m] = g.people.getTilePosY(r);
+            }
+            g.people.onMountReleased(r);
+        }
+        mountRider[m] = -1;
+        mountBoarded[m] = false;
+        mountWpLen[m] = 0;
     }
 
     void tick(Game g) {
@@ -90,5 +213,139 @@ public final class Fauna implements java.io.Serializable {
                     && !g.world.hasFlagAt(a,b,FLAG_HAS_BUILDING) && !g.world.hasFlagAt(a,b,FLAG_CAVE_ENTRANCE)
                     && at(a,b) < 0) { x[i] = a; y[i] = b; }
         }
+
+        updatePhysicalMounts(g);
+    }
+
+    private void updatePhysicalMounts(Game g) {
+        YuggColonyManager p = g.people;
+        for (int m = 0; m < mounts; m++) {
+            int r = mountRider[m];
+            // 1) Mevcut binici uygunluğunu doğrula (Madene girdiyse, uyuyorsa veya rolü değiştiyse binekten iner)
+            if (r >= 0) {
+                if (r >= p.getYuggCount() || p.getAssignedMount(r) != m
+                        || p.isYuggInsideMine(r) || p.sleeping[r]
+                        || !matchesPolicy(mountPolicy[m], p.getJobRole(r))) {
+                    dismount(g, m);
+                    r = -1;
+                }
+            }
+
+            // 2) Boşta ve politikası Dinlen (POLICY_PEN) olmayan binek için en uygun biniciyi bul
+            if (r < 0 && mountPolicy[m] != POLICY_PEN) {
+                int bestYugg = -1;
+                float bestScore = Float.MAX_VALUE;
+                for (int yIdx = 0; yIdx < p.getYuggCount(); yIdx++) {
+                    if (p.getAssignedMount(yIdx) >= 0 || p.isYuggInsideMine(yIdx) || p.sleeping[yIdx]) continue;
+                    byte role = p.getJobRole(yIdx);
+                    if (!matchesPolicy(mountPolicy[m], role)) continue;
+                    float dx = p.getTilePosX(yIdx) - mountX[m];
+                    float dy = p.getTilePosY(yIdx) - mountY[m];
+                    float score = dx * dx + dy * dy;
+                    // Taş böcekleri ağır maden taşımacılarını, kaya kertenkeleleri yüzey/sunak taşıyıcılarını tercih eder
+                    if (mountSpecies[m] == SPECIES_BEETLE && role == JOB_MINE_HAULER) score *= 0.45f;
+                    else if (mountSpecies[m] == SPECIES_LIZARD && role != JOB_MINE_HAULER) score *= 0.55f;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestYugg = yIdx;
+                    }
+                }
+                if (bestYugg >= 0) {
+                    assignMountToYugg(g, m, bestYugg);
+                    r = bestYugg;
+                }
+            }
+
+            // 3) Binek hareketini fiziksel olarak ilerlet (Işınlanma yok; A* ile engellerin etrafından binicisine yürür!)
+            if (r >= 0) {
+                if (mountBoarded[m]) {
+                    mountX[m] = p.getTilePosX(r);
+                    mountY[m] = p.getTilePosY(r);
+                } else {
+                    float rx = p.getTilePosX(r);
+                    float ry = p.getTilePosY(r);
+                    float dx = rx - mountX[m];
+                    float dy = ry - mountY[m];
+                    if (dx * dx + dy * dy <= 0.7f * 0.7f) {
+                        mountBoarded[m] = true;
+                        mountX[m] = rx;
+                        mountY[m] = ry;
+                    } else {
+                        float speed = mountSpecies[m] == SPECIES_LIZARD ? 0.24f : 0.19f;
+                        moveMountAlongPath(g.world, p.pathfinder(), m, (int) Math.floor(rx), (int) Math.floor(ry), speed);
+                    }
+                }
+            } else {
+                // Boşta/dinlenen binek en yakın deponun yanındaki açık otlak alanına döner
+                int pastureX = 34 + (m % 3);
+                int pastureY = 34 + ((m / 3) % 2);
+                if (g.store.getBuiltStorageCount() > 0) {
+                    int sSlot = g.store.findNearestStorageWithSpace((int) mountX[m], (int) mountY[m]);
+                    if (sSlot < 0) sSlot = 0;
+                    int bx = g.store.getStorageWorldX(sSlot);
+                    int by = g.store.getStorageWorldY(sSlot);
+                    for (int dy = 1; dy <= 3; dy++) {
+                        int candX = bx + ((m % 3) - 1);
+                        int candY = by + dy;
+                        if (!Pathfinder.isHardObstacle(g.world, candX, candY)) {
+                            pastureX = candX;
+                            pastureY = candY;
+                            break;
+                        }
+                    }
+                }
+                moveMountAlongPath(g.world, p.pathfinder(), m, pastureX, pastureY, 0.12f);
+            }
+        }
+    }
+
+    private void moveMountAlongPath(WorldGrid world, Pathfinder pf, int m, int gx, int gy, float speed) {
+        int sx = (int) Math.floor(mountX[m]);
+        int sy = (int) Math.floor(mountY[m]);
+        if (sx == gx && sy == gy) {
+            float destX = gx + 0.5f, destY = gy + 0.5f;
+            float dx = destX - mountX[m], dy = destY - mountY[m];
+            float d2 = dx * dx + dy * dy;
+            if (d2 <= speed * speed) {
+                mountX[m] = destX;
+                mountY[m] = destY;
+            } else {
+                float d = (float) Math.sqrt(d2);
+                mountX[m] += (dx / d) * speed;
+                mountY[m] += (dy / d) * speed;
+            }
+            mountWpLen[m] = 0;
+            return;
+        }
+        int base = m * MOUNT_PATH_STRIDE;
+        if (mountGoalX[m] != gx || mountGoalY[m] != gy || mountWpLen[m] <= 0 || mountWpIdx[m] >= mountWpLen[m]) {
+            int len = pf.findPath(world, sx, sy, gx, gy, mountWpX, mountWpY, base, MOUNT_PATH_STRIDE);
+            mountGoalX[m] = gx;
+            mountGoalY[m] = gy;
+            mountWpIdx[m] = 0;
+            mountWpLen[m] = (byte) Math.max(0, len);
+            if (len <= 0) return;
+        }
+        int wx = mountWpX[base + mountWpIdx[m]];
+        int wy = mountWpY[base + mountWpIdx[m]];
+        int nextStepX = sx + Integer.compare(wx, sx);
+        int nextStepY = sy + Integer.compare(wy, sy);
+        if ((nextStepX != gx || nextStepY != gy) && Pathfinder.isHardObstacle(world, nextStepX, nextStepY)) {
+            mountWpLen[m] = 0;
+            return;
+        }
+        float destX = wx + 0.5f, destY = wy + 0.5f;
+        float dx = destX - mountX[m], dy = destY - mountY[m];
+        float d2 = dx * dx + dy * dy;
+        if (d2 <= speed * speed) {
+            mountX[m] = destX;
+            mountY[m] = destY;
+            mountWpIdx[m]++;
+        } else {
+            float d = (float) Math.sqrt(d2);
+            mountX[m] += (dx / d) * speed;
+            mountY[m] += (dy / d) * speed;
+        }
     }
 }
+

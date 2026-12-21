@@ -266,6 +266,18 @@ class Playfield extends ApplicationAdapter {
             if(mode==3)spot(x+.5f,y+.5f,2.5f,TINT[3],.7f);
             if(tx==x && ty==y)inspection=Fauna.name(i)+(g.fauna.order[i]==0?"  •  Avla veya evcilleştir":(g.fauna.order[i]==Fauna.ORDER_TAME?"  •  Evcilleştiriliyor":"  •  Avlanıyor"));
         }
+        for(int m=0;m<g.fauna.mounts;m++)if(!g.fauna.mountBoarded[m]){
+            float mxPos=g.fauna.mountX[m],myPos=g.fauna.mountY[m];
+            boolean beetle=g.fauna.mountSpecies[m]==Fauna.SPECIES_BEETLE;
+            spot(mxPos,myPos,1.15f,MINT,.25f);
+            unit(art.animals[(beetle?0:2)+(int)(g.time/6%2)],mxPos,myPos,.88f);
+            if(tile>22)tag("BİNEK",sx(mxPos),sy(myPos-.4f)-18,g.fauna.mountPolicy[m]==Fauna.POLICY_PEN?GOLD:MINT);
+            if(Math.abs(sx(mxPos)-mx)<tile*.45 && Math.abs(sy(myPos)-my)<tile*.45){
+                inspection="Evcil "+Fauna.speciesName(g.fauna.mountSpecies[m])+" #"+(m+1)+"  •  "+Fauna.POLICY_NAMES[g.fauna.mountPolicy[m]]
+                        +(g.fauna.mountRider[m]>=0?" (Biniciye yürüyor)":" (Boşta)");
+                details=Fauna.speciesTrait(g.fauna.mountSpecies[m])+"   •   Yönetmek için tıkla (veya P)";
+            }
+        }
         drawRoutes();
         drawPeople(true);
         spot(32.5f,31.4f,3.5f,0xffb62a,.4f);
@@ -306,7 +318,8 @@ class Playfield extends ApplicationAdapter {
                     case YuggColonyManager.STATE_TAME_FEED_PICKUP, YuggColonyManager.STATE_TAME_WALK -> "  •  Evcilleştiriyor";
                     default -> "";
                 };
-                inspection="Yugg "+(i+1)+"  •  "+MOODS[p.mood[i]]+act+(item==0?"":"  •  "+getResourceDisplayName(item)+" × "+p.getCarriedItemAmount(i));
+                String mountNote=p.mounted[i]?("  •  "+(p.ridingBeetle[i]?"Taş böceği":"Kaya kertenkelesi")):"";
+                inspection="Yugg "+(i+1)+"  •  "+MOODS[p.mood[i]]+mountNote+act+(item==0?"":"  •  "+getResourceDisplayName(item)+" × "+p.getCarriedItemAmount(i));
                 details="İtaat "+p.obedience[i]+"   Korku "+p.fear[i]+"   Tatmin "+p.satisfaction[i]+"   Açlık "+p.hunger[i]+"   Enerji "+p.energy[i];
             }
         }
