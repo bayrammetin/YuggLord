@@ -19,6 +19,7 @@ public final class StorageManager implements java.io.Serializable {
     private static final long serialVersionUID = 1L;
 
     public static final int MAX_STORAGE_BUILDINGS = 64;
+    public static final int BUILD_STORAGE_COST = 15; // 15 Mermer + 15 Bazalt
 
     private int storageCount = 0;
     private final int[] worldX = new int[MAX_STORAGE_BUILDINGS];
@@ -28,6 +29,44 @@ public final class StorageManager implements java.io.Serializable {
 
     // Düzleştirilmiş 1D stok dizisi: [slot * MAX_ITEM_TYPES + itemType]
     private final int[] inventory = new int[MAX_STORAGE_BUILDINGS * MAX_ITEM_TYPES];
+    private final int[] tempTransfer = new int[MAX_ITEM_TYPES];
+
+    public static int getBuildMarbleCost() {
+        return BUILD_STORAGE_COST;
+    }
+
+    public static int getBuildBasaltCost() {
+        return BUILD_STORAGE_COST;
+    }
+
+    public static int getUpgradeMarbleCost(byte currentLevel) {
+        return currentLevel * 20;
+    }
+
+    public static int getUpgradeBasaltCost(byte currentLevel) {
+        return currentLevel * 20;
+    }
+
+    public boolean canBuildStorage(Game g, int wx, int wy) {
+        return storageCount < MAX_STORAGE_BUILDINGS
+                && !(Math.abs(wx - 32) <= 1 && wy >= 29 && wy <= 32)
+                && g.world.getTerrainAt(wx, wy) != TERRAIN_VOID
+                && !g.world.hasFlagAt(wx, wy, FLAG_HAS_BUILDING)
+                && !g.world.hasFlagAt(wx, wy, FLAG_CAVE_ENTRANCE)
+                && !g.world.hasFlagAt(wx, wy, FLAG_CENTRAL_ALTAR)
+                && g.world.getSurfaceResourceTypeAt(wx, wy) == RESOURCE_NONE
+                && !g.routes.occupied(wx, wy);
+    }
+
+    public int buildStorage(Game g, int wx, int wy) {
+        if (!canBuildStorage(g, wx, wy)) {
+            return -1;
+        }
+        if (!consumeResourcesAcrossAll(RESOURCE_MARBLE, getBuildMarbleCost(), RESOURCE_BASALT, getBuildBasaltCost())) {
+            return -1;
+        }
+        return addStorageBuilding(g.world, wx, wy);
+    }
 
     /**
      * Haritada belirtilen dünya koordinatına Seviye 1 Depo Binası inşa eder.
@@ -66,15 +105,90 @@ public final class StorageManager implements java.io.Serializable {
 
     /**
      * Belirtilen slottaki Depo binasının seviyesini 1 artırır (Seviye 1 -> 2 -> Maksimum 3).
+     * Yükseltme bedelini tüm depolardaki toplam mermer ve bazalt stokundan düşer.
      *
-     * @return Yükseltme başarılıysa true, zaten Seviye 3 ise false.
+     * @return Kaynaklar yeterli olup yükseltme yapıldıysa true, yetersizse veya Seviye 3 ise false.
      */
     public boolean upgradeStorage(int slot) {
         checkSlot(slot);
-        if (levels[slot] >= STORAGE_MAX_LEVEL) {
+        byte currentLvl = levels[slot];
+        if (currentLvl >= STORAGE_MAX_LEVEL) {
             return false;
         }
-        levels[slot]++;
+        int marbleCost = getUpgradeMarbleCost(currentLvl);
+        int basaltCost = getUpgradeBasaltCost(currentLvl);
+        if (!consumeResourcesAcrossAll(RESOURCE_MARBLE, marbleCost, RESOURCE_BASALT, basaltCost)) {
+            return false;
+        }
+        levels[slot] = (byte) (currentLvl + 1);
+        return true;
+    }
+
+    /**
+     * Belirtilen slottaki Depo binasını yıkar (Kolonideki son depo yıkılamaz).
+     * İçindeki ürünleri kalan en yakın depolara aktarır ve toplam inşa/yükseltme bedelinin %50'sini iade eder.
+     */
+    public boolean demolishStorage(Game g, int slot) {
+        if (slot < 0 || slot >= storageCount || storageCount <= 1) {
+            return false;
+        }
+        int wx = worldX[slot];
+        int wy = worldY[slot];
+        byte lvl = levels[slot];
+
+        int baseIdx = slot * MAX_ITEM_TYPES;
+        for (int k = 0; k < MAX_ITEM_TYPES; k++) {
+            tempTransfer[k] = inventory[baseIdx + k];
+            inventory[baseIdx + k] = 0;
+        }
+
+        Chunk chunk = g.world.getChunk(WorldGrid.toChunkCoord(wx), WorldGrid.toChunkCoord(wy));
+        if (chunk != null) {
+            int lx = WorldGrid.toLocalCoord(wx);
+            int ly = WorldGrid.toLocalCoord(wy);
+            chunk.removeFlag(lx, ly, FLAG_STORAGE_BUILDING);
+            chunk.setBuildingEntity(lx, ly, NO_ENTITY);
+        }
+
+        int last = --storageCount;
+        if (slot < last) {
+            worldX[slot] = worldX[last];
+            worldY[slot] = worldY[last];
+            levels[slot] = levels[last];
+            totalStored[slot] = totalStored[last];
+            int lastBase = last * MAX_ITEM_TYPES;
+            for (int k = 0; k < MAX_ITEM_TYPES; k++) {
+                inventory[baseIdx + k] = inventory[lastBase + k];
+                inventory[lastBase + k] = 0;
+            }
+            Chunk movedChunk = g.world.getChunk(WorldGrid.toChunkCoord(worldX[slot]), WorldGrid.toChunkCoord(worldY[slot]));
+            if (movedChunk != null) {
+                movedChunk.setBuildingEntity(WorldGrid.toLocalCoord(worldX[slot]), WorldGrid.toLocalCoord(worldY[slot]),
+                        STORAGE_ENTITY_ID_BASE + slot);
+            }
+        } else {
+            totalStored[last] = 0;
+        }
+
+        // Yıkılan deponun içindeki stokları kalan en yakın depolara aktar
+        for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
+            if (tempTransfer[k] > 0) {
+                depositNearest(wx, wy, k, tempTransfer[k]);
+                tempTransfer[k] = 0;
+            }
+        }
+
+        // Toplam harcanan inşaat + yükseltme maliyetinin %50'sini iade et
+        int invested = BUILD_STORAGE_COST;
+        for (byte l = 1; l < lvl; l++) {
+            invested += getUpgradeMarbleCost(l);
+        }
+        int refund = invested / 2;
+        depositNearest(wx, wy, RESOURCE_MARBLE, refund);
+        depositNearest(wx, wy, RESOURCE_BASALT, refund);
+
+        g.people.onStorageDemolished(slot, last);
+        g.routes.onStorageDemolished(g, wx, wy);
         return true;
     }
 
@@ -176,6 +290,62 @@ public final class StorageManager implements java.io.Serializable {
             sum += totalStored[s];
         }
         return sum;
+    }
+
+    public int getTotalRemainingSpaceAcrossAll() {
+        int sum = 0;
+        for (int s = 0; s < storageCount; s++) {
+            sum += getRemainingSpace(s);
+        }
+        return sum;
+    }
+
+    /**
+     * Verilen koordinata en yakın boş yeri olan depolara sırayla ürün yerleştirir.
+     *
+     * @return Gerçekte depolara eklenebilen toplam miktar.
+     */
+    public int depositNearest(int fromWx, int fromWy, byte itemType, int amount) {
+        if (itemType <= RESOURCE_NONE || itemType >= MAX_ITEM_TYPES || amount <= 0) {
+            return 0;
+        }
+        int remaining = amount;
+        while (remaining > 0) {
+            int slot = findNearestStorageWithSpace(fromWx, fromWy);
+            if (slot < 0) {
+                break;
+            }
+            int added = deposit(slot, itemType, remaining);
+            if (added <= 0) {
+                break;
+            }
+            remaining -= added;
+        }
+        return amount - remaining;
+    }
+
+    /**
+     * Verilen koordinata en yakın ve istenen ürüne sahip depolardan sırayla çekim yapar.
+     *
+     * @return Gerçekte çekilebilen toplam miktar.
+     */
+    public int withdrawNearest(int fromWx, int fromWy, byte itemType, int amount) {
+        if (itemType <= RESOURCE_NONE || itemType >= MAX_ITEM_TYPES || amount <= 0) {
+            return 0;
+        }
+        int remaining = amount;
+        while (remaining > 0) {
+            int slot = findNearestStorageWithItem(fromWx, fromWy, itemType);
+            if (slot < 0) {
+                break;
+            }
+            int taken = withdraw(slot, itemType, remaining);
+            if (taken <= 0) {
+                break;
+            }
+            remaining -= taken;
+        }
+        return amount - remaining;
     }
 
     public int getStorageSlotAt(int wx, int wy) {

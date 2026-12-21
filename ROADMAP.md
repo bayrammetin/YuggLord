@@ -22,7 +22,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 ## Aşama 1: Temel Hataların Giderilmesi ve Gerçek Fiziksel Simülasyon
 *Amaç: Kodda tespit edilen kestirmeleri ve "sihirli" arka plan hesaplarını kaldırıp her aksiyonu haritada gözle görünür, fiziksel bir Yugg eylemine dönüştürmek.*
 
-- [ ] **1.1 — Çoklu Depo, Depo Yükseltme Bedeli ve Bina Yıkma:**
+- [x] **1.1 — Çoklu Depo, Depo Yükseltme Bedeli ve Bina Yıkma:**
   - `StorageManager` ve tüm sistemlerdeki sabit tek depo (`slot 0`, `(35, 32)`) kilidinin kaldırılması; oyuncunun yeni **Depo** binaları inşa edebilmesi ve işçilerin/hatların en yakın uygun depoyu kullanması.
   - Bedelsiz çalışan Depo yükseltmesine (Seviye 1 → 2 → 3) gerçek kaynak maliyetleri eklenmesi.
   - Yanlış veya eski binaları kaldırabilmek için **Bina Yıkma (`demolish`)** ve kısmi kaynak iadesi mekaniğinin eklenmesi.

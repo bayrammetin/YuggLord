@@ -51,17 +51,31 @@ public final class Phase3StorageAndWorkerTest {
         assertEquals(500, stored, "Seviye 1 depo en fazla 500 birim almali");
         assertEquals(0, storageMgr.getRemainingSpace(slot), "Seviye 1 deponun kalan bos yeri 0 olmali");
 
-        // Seviye 2'ye yükselt (Kapasite 1500 olmalı)
-        assertTrue(storageMgr.upgradeStorage(slot), "Seviye 1 -> Seviye 2 yukseltmesi basarili olmali");
+        // Mermer ve Bazalt yokken bedelsiz yükseltme reddedilmeli
+        assertTrue(!storageMgr.upgradeStorage(slot), "Mermer ve Bazalt yokken depo yukseltmesi basarisiz olmali");
+        assertEquals(1, storageMgr.getStorageLevel(slot), "Kaynak yetersizken depo Seviye 1 kalmali");
+
+        // Ikinci bir depo insa edip icine yukseltme malzemelerini (20+40=60 Mermer ve 60 Bazalt) koy
+        int secondSlot = storageMgr.addStorageBuilding(world, 30, 32);
+        assertEquals(1, secondSlot, "Ikinci depo slotu 1 olmali");
+        storageMgr.deposit(secondSlot, RESOURCE_MARBLE, 60);
+        storageMgr.deposit(secondSlot, RESOURCE_BASALT, 60);
+
+        // Seviye 2'ye yükselt (20 Mermer + 20 Bazalt harcanmalı, Kapasite 1500 olmalı)
+        assertTrue(storageMgr.upgradeStorage(slot), "Seviye 1 -> Seviye 2 yukseltmesi kaynak harcayarak basarili olmali");
         assertEquals(2, storageMgr.getStorageLevel(slot), "Depo Seviye 2 olmali");
         assertEquals(STORAGE_CAPACITY_LVL2, storageMgr.getCapacity(slot), "Seviye 2 depo kapasitesi 1500 olmali");
+        assertEquals(40, storageMgr.getTotalStoredAcrossAll(RESOURCE_MARBLE), "S2 yukseltmesi sonrasi 40 Mermer kalmali");
 
-        // Seviye 3'e yükselt (Kapasite 5000 olmalı)
-        assertTrue(storageMgr.upgradeStorage(slot), "Seviye 2 -> Seviye 3 yukseltmesi basarili olmali");
+        // Seviye 3'e yükselt (40 Mermer + 40 Bazalt harcanmalı, Kapasite 5000 olmalı)
+        assertTrue(storageMgr.upgradeStorage(slot), "Seviye 2 -> Seviye 3 yukseltmesi kaynak harcayarak basarili olmali");
         assertEquals(3, storageMgr.getStorageLevel(slot), "Depo Seviye 3 olmali");
         assertEquals(STORAGE_CAPACITY_LVL3, storageMgr.getCapacity(slot), "Seviye 3 depo kapasitesi 5000 olmali");
+        assertEquals(0, storageMgr.getTotalStoredAcrossAll(RESOURCE_MARBLE), "S3 yukseltmesi sonrasi Mermer tamamen harcanmis olmali");
 
         // Seviye 3 üstüne yükseltme yapılamamalı
+        storageMgr.deposit(secondSlot, RESOURCE_MARBLE, 100);
+        storageMgr.deposit(secondSlot, RESOURCE_BASALT, 100);
         assertTrue(!storageMgr.upgradeStorage(slot), "Seviye 3 depo daha fazla yukseltilememeli");
     }
 

@@ -16,6 +16,12 @@ public final class Routes implements java.io.Serializable {
 
     public int length(int i) { return pathX[i].length - 1; }
 
+    public int targetStorageSlot(Game g, int i) {
+        if (mode[i] == 0 || pathX[i] == null || pathX[i].length == 0) return -1;
+        int end = pathX[i].length - 1;
+        return g.store.getStorageSlotAt(pathX[i][end], pathY[i][end]);
+    }
+
     private static float interpolate(int[] axis, float d) {
         int k = (int)d;
         if (k >= axis.length-1) return axis[axis.length-1];
@@ -25,13 +31,14 @@ public final class Routes implements java.io.Serializable {
     public float wy(int i, float d) { return interpolate(pathY[i],d); }
 
     public boolean occupied(int tx, int ty) {
-        for (int i = 0; i < LIMIT; i++) if (mode[i] != 0)
+        for (int i = 0; i < LIMIT; i++) if (mode[i] != 0 && pathX[i] != null)
             for (int d = 1; d < length(i); d++) if (pathX[i][d] == tx && pathY[i][d] == ty) return true;
         return false;
     }
 
-    // Only runs on a construction command. One visited bitmap per unlocked chunk.
+    // Only runs on a construction command (or storage relocation). BFS reaches the nearest reachable Storage building.
     private boolean plan(Game g, int i) {
+        if (g.store.getStorageCount() <= 0) return false;
         int cells = g.world.getLoadedChunkCount() * TILES_PER_CHUNK;
         int[] xs = new int[cells], ys = new int[cells], parent = new int[cells];
         var visited = new java.util.IdentityHashMap<Chunk,java.util.BitSet>();
@@ -43,7 +50,7 @@ public final class Routes implements java.io.Serializable {
         for (int head = 0; head < tail; head++) {
             for (int dir = 0; dir < 4; dir++) {
                 int x = xs[head]+DX[dir], y = ys[head]+DY[dir];
-                if (x == DEPOT_X && y == DEPOT_Y) {
+                if (g.store.getStorageSlotAt(x, y) >= 0) {
                     int n = 1;
                     for (int p = head; p >= 0; p = parent[p]) n++;
                     pathX[i] = new int[n];
@@ -80,6 +87,46 @@ public final class Routes implements java.io.Serializable {
         return true;
     }
 
+    void onStorageDemolished(Game g, int wx, int wy) {
+        for (int i = 0; i < g.mines.getMineCount(); i++) {
+            if (mode[i] == 0 || pathX[i] == null) continue;
+            int end = pathX[i].length - 1;
+            if (pathX[i][end] == wx && pathY[i][end] == wy) {
+                if (plan(g, i)) {
+                    position[i] = Math.min(position[i], length(i));
+                } else {
+                    if (amount[i] > 0) {
+                        g.store.depositNearest(wx, wy, item[i], amount[i]);
+                    }
+                    clearSlot(i);
+                }
+            }
+        }
+    }
+
+    void onMineSwapRemoved(int removed, int last) {
+        if (removed < last) {
+            mode[removed] = mode[last];
+            amount[removed] = amount[last];
+            delivered[removed] = delivered[last];
+            item[removed] = item[last];
+            position[removed] = position[last];
+            pathX[removed] = pathX[last];
+            pathY[removed] = pathY[last];
+        }
+        clearSlot(last);
+    }
+
+    void clearSlot(int i) {
+        mode[i] = 0;
+        amount[i] = 0;
+        delivered[i] = 0;
+        item[i] = RESOURCE_NONE;
+        position[i] = 0f;
+        pathX[i] = null;
+        pathY[i] = null;
+    }
+
     public int crewNeeded(int i) {
         int n = 0;
         for (int j = 0; j <= i; j++) if (mode[j] == TRAIN) n += CREW;
@@ -89,18 +136,25 @@ public final class Routes implements java.io.Serializable {
     void tick(Game g) {
         for (int i = 0; i < g.mines.getMineCount(); i++) {
             if (mode[i] == 0) continue;
+            int dstSlot = targetStorageSlot(g, i);
+            if (dstSlot < 0) {
+                if (!plan(g, i)) continue;
+                dstSlot = targetStorageSlot(g, i);
+                if (dstSlot < 0) continue;
+            }
             boolean rail = mode[i] == TRAIN;
             if (rail && g.people.getJobCount(JOB_DRIVER) < crewNeeded(i)) continue;
             if (amount[i] == 0) {
-                if (g.store.getRemainingSpace(0) == 0) continue;
+                if (g.store.getRemainingSpace(dstSlot) == 0) continue;
                 item[i] = g.nextOre(i);
                 if (item[i] == RESOURCE_NONE) continue;
-                if (rail && g.store.withdraw(0, ITEM_FUEL, 1) == 0) continue;
+                if (rail && g.store.withdraw(dstSlot, ITEM_FUEL, 1) == 0
+                        && g.store.withdrawNearest(g.mines.getMineWorldX(i), g.mines.getMineWorldY(i), ITEM_FUEL, 1) == 0) continue;
                 amount[i] = g.mines.withdrawReserve(i, item[i], rail ? 120 : 4);
             }
             position[i] = Math.min(length(i), position[i] + (rail ? .48f : .17f));
             if (position[i] >= length(i)) {
-                int unloaded = g.store.deposit(0, item[i], amount[i]);
+                int unloaded = g.store.deposit(dstSlot, item[i], amount[i]);
                 amount[i] -= unloaded;
                 delivered[i] += unloaded;
                 if (amount[i] == 0) position[i] = 0;

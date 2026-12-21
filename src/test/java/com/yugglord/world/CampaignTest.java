@@ -41,7 +41,6 @@ public class CampaignTest {
         check(!g.sites.build(g,Sites.STILL,31,34),"Locked technology");
         initial(g);
         g.store.upgradeStorage(0);
-        g.store.upgradeStorage(0);
         for(byte j=JOB_GATHER_COPPER;j<=JOB_GATHER_MUSHROOM;j++)assign(g,j);
         int m=mine(g);
         check(m==0,"Cave");
@@ -65,12 +64,13 @@ public class CampaignTest {
                 }else g.mines.upgradeMineLevel(m,g.store);
             }
             if(i%100==0){
+                if(g.store.getStorageLevel(0)<3 && g.store.getRemainingSpace(0)<250)g.store.upgradeStorage(0);
                 for(byte role=1;role<=4;role++){
-                    int stock=g.store.getStoredAmount(0,YuggColonyManager.jobToResourceType(role));
+                    int stock=g.store.getTotalStoredAcrossAll(YuggColonyManager.jobToResourceType(role));
                     if(stock>400)g.people.unassignWorkerFromJob(role);
                     if(stock<100 && g.people.getJobCount(role)==0)g.people.assignIdleWorkerToJob(role);
                 }
-                g.sites.paused[b]=g.store.getStoredAmount(0,g.sites.product[b])>65;
+                g.sites.paused[b]=g.store.getTotalStoredAcrossAll(g.sites.product[b])>65;
             }
             g.tick();
         }
@@ -186,12 +186,75 @@ public class CampaignTest {
         check(stress.people.getJobCount(JOB_IDLE)==stress.people.getYuggCount(),"Job counts after departures");
     }
 
+    private static void multiStorageUpgradeAndDemolish() {
+        Game g = new Game(0);
+        // Son kalan tek depo yıkılamamalı
+        check(!g.store.demolishStorage(g, 0), "Cannot demolish last storage");
+
+        // Mağaranın hemen yanına 2. bir Depo inşa et (15 Mermer + 15 Bazalt bedelle)
+        int caveCell = g.world.getChunk(0, 0).getCaveTileIndex(0);
+        int cx = caveCell & 63, cy = caveCell >> 6;
+        int depX = -1, depY = -1;
+        for (int r = 1; r <= 5 && depX < 0; r++) {
+            for (int dy = -r; dy <= r && depX < 0; dy++) {
+                for (int dx = -r; dx <= r && depX < 0; dx++) {
+                    if (g.store.canBuildStorage(g, cx + dx, cy + dy)) {
+                        depX = cx + dx;
+                        depY = cy + dy;
+                    }
+                }
+            }
+        }
+        check(depX >= 0, "Found valid tile near cave for second storage");
+        int marbleBefore = g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE);
+        int secondSlot = g.store.buildStorage(g, depX, depY);
+        check(secondSlot == 1 && g.store.getStorageCount() == 2, "Second storage built");
+        check(g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE) == marbleBefore - StorageManager.BUILD_STORAGE_COST,
+                "Storage build cost deducted");
+
+        // Maden ve kanal kurulduğunda en yakın olan 2. Depoya bağlanmalı!
+        int m = mine(g);
+        for (int n = 0; n < 2; n++) g.world.getCentralAltar().completeCurrentCycle();
+        g.demand.refresh();
+        check(g.routes.build(g, m, Routes.CHANNEL), "Channel built to nearest storage");
+        check(g.routes.targetStorageSlot(g, m) == secondSlot, "Route targets nearest storage instead of slot 0");
+
+        // 2. Depoya ürün koyup yıkalım: stok 1. depoya aktarılmalı, %50 bedel iade edilmeli ve hat 1. depoya yeniden bağlanmalı
+        g.store.deposit(secondSlot, RESOURCE_COAL, 25);
+        int marblePreDemolish = g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE);
+        check(g.store.demolishStorage(g, secondSlot), "Second storage demolished");
+        check(g.store.getStorageCount() == 1, "Storage count back to 1");
+        check(g.store.getStoredAmount(0, RESOURCE_COAL) == 25, "Items transferred to remaining storage on demolish");
+        check(g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE) == marblePreDemolish + StorageManager.BUILD_STORAGE_COST / 2,
+                "50% storage refund granted");
+        check(g.routes.targetStorageSlot(g, m) == 0, "Route re-planned to remaining storage");
+
+        // Yapı (Konut) kurma ve yıkma (%50 iade + yatak sayısının geri düşmesi)
+        int hIdx = build(g, Sites.HOME);
+        check(g.beds() == 26, "House added 12 beds");
+        int mBeforeHouseDemolish = g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE);
+        check(g.sites.demolish(g, hIdx), "House demolished");
+        check(g.beds() == 14 && g.sites.size == 0, "Beds reverted and site removed");
+        check(g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE) == mBeforeHouseDemolish + Sites.COST[Sites.HOME] / 2,
+                "50% site refund granted");
+
+        // Maden yıkma (Mağaranın tekrar doğal mağaraya dönmesi ve %50 iade)
+        check(g.people.assignIdleWorkerToMineTunnel(g.mines, m, 0), "Assign miner before demolish");
+        run(g, 80);
+        check(g.mines.demolishMine(g, m), "Mine demolished");
+        check(g.mines.getMineCount() == 0 && g.people.getJobCount(JOB_MINE_WORKER) == 0,
+                "Miners evicted and mine count 0");
+        check(g.world.hasFlagAt(cx, cy, FLAG_CAVE_ENTRANCE) && !g.world.hasFlagAt(cx, cy, FLAG_HAS_BUILDING),
+                "Cave tile reverted to natural cave");
+    }
+
     public static void main(String[] args) throws Exception {
         for(int i=0;i<3;i++)campaign(i);
         productionAndSave();
         transport();
         workshopAndHazard();
         life();
+        multiStorageUpgradeAndDemolish();
         System.out.println("CampaignTest: "+tests+" checks passed");
     }
 }

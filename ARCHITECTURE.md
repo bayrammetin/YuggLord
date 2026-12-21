@@ -36,7 +36,7 @@ Oyun Java 21 ile yazılmıştır. [MapPreviewApp](src/main/java/com/yugglord/pre
 - **İtaat.** Açlık, enerji ve barınma tatmini etkiler. Tatmin, korku ve tapınak etkisi itaati belirler. İtaat 40’ın altında panik, 25’in altında kavga, 10’un altında kriz başlar.
 - **Fauna.** [Fauna](src/main/java/com/yugglord/world/Fauna.java) mağara yakınındaki canlıları izler. Av 12 et verir. Evcilleştirme 6 mantar tüketir. Binekler yüzey toplayıcılarının ve maden taşıyıcılarının yük kapasitesini üçe katlar.
 
-[StorageManager](src/main/java/com/yugglord/world/StorageManager.java) depo başına ürün miktarını düz bir dizide saklar. Oyun tek bir merkez depo kullanır. Seviyelere göre toplam kapasite 500, 1.500 ve 5.000 birimdir. `Game.stockLimit` otomatik toplama ve üretimde ürün başına hedef stok belirler.
+[StorageManager](src/main/java/com/yugglord/world/StorageManager.java) en fazla 64 depo binasının ürün miktarını düz bir dizide saklar. Oyuncu başlangıçtaki `(35, 32)` deposuna ek olarak haritada yeni depolar inşa edebilir (`15` mermer ve `15` bazalt). Seviyelere göre depo başına kapasite 500, 1.500 ve 5.000 birimdir; yükseltmeler sırasıyla `20` ve `40` mermer/bazalt harcar. İşçiler, üretim binaları ve maden hatları en yakın uygun depoyu kullanır. `Game.stockLimit` toplam koloni kapasitesine göre ürün başına hedef stok belirler. Yapılar, madenler ve (son kalan depo hariç) depolar yıkıldığında harcanan kaynağın %50'si iade edilir; yıkılan deponun stoku kalan depolara aktarılır.
 
 [Sites](src/main/java/com/yugglord/world/Sites.java) konum, tarif, duraklatma durumu ve cüruf miktarını tutar. Üretim işçileri uygun yapılar arasında sırayla dolaşır. Depodan girdiyi alır, yapıda 40 adım çalışır ve çıktıyı depoya taşırlar.
 

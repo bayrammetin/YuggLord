@@ -43,7 +43,8 @@ public final class YuggColonyManager implements java.io.Serializable {
     private void remove(Game g, int i) {
         if (jobRoles[i] == JOB_MINE_WORKER)
             g.mines.onWorkerUnassignedFromTunnel(assignedMineSlot[i], assignedTunnelIdx[i], isYuggInsideMine(i));
-        if (carriedItemAmount[i] > 0) g.store.deposit(0, carriedItemType[i], carriedItemAmount[i]);
+        if (carriedItemAmount[i] > 0)
+            g.store.depositNearest((int) tilePosX[i], (int) tilePosY[i], carriedItemType[i], carriedItemAmount[i]);
         jobCounts[jobRoles[i]]--;
         int last = --yuggCount;
         tilePosX[i] = tilePosX[last];
@@ -86,14 +87,15 @@ public final class YuggColonyManager implements java.io.Serializable {
         int faith = Math.min(10, g.sites.count[Sites.SHRINE] * 5);
         for (int i = yuggCount-1; i >= 0; i--) {
             boolean housed = i < g.beds();
+            int wx = (int) tilePosX[i], wy = (int) tilePosY[i];
             hunger[i] = clamp(hunger[i] + 1);
-            if (hunger[i] >= 60 && (g.store.withdraw(0, ITEM_MEAT, 1) > 0
-                    || g.store.withdraw(0, RESOURCE_WILD_MUSHROOM, 1) > 0)) hunger[i] = 0;
+            if (hunger[i] >= 60 && (g.store.withdrawNearest(wx, wy, ITEM_MEAT, 1) > 0
+                    || g.store.withdrawNearest(wx, wy, RESOURCE_WILD_MUSHROOM, 1) > 0)) hunger[i] = 0;
             energy[i] = clamp(energy[i] + (sleeping[i] ? (housed ? 14 : 4) : jobRoles[i] == JOB_IDLE ? 2 : -1));
             if (energy[i] < 10) sleeping[i] = true;
             if (energy[i] >= 90) sleeping[i] = false;
             fear[i] = clamp(fear[i] + (hunger[i] > 70 ? 5 : -3) + (housed ? 0 : 2) - faith);
-            if (fear[i] >= 45 && g.store.withdraw(0, ITEM_SALVE, 1) > 0) {
+            if (fear[i] >= 45 && g.store.withdrawNearest(wx, wy, ITEM_SALVE, 1) > 0) {
                 fear[i] = 0;
                 energy[i] = 100;
             }
@@ -138,8 +140,8 @@ public final class YuggColonyManager implements java.io.Serializable {
                 nextStation = (b + 1) % s.size;
                 byte input = Sites.input(s.type[b]);
                 if (s.paused[b] || !Sites.works(s.type[b]) || s.slag[b] >= Sites.SLAG_LIMIT) continue;
-                if (g.store.getStoredAmount(0,s.product[b]) >= g.stockLimit(s.product[b])) continue;
-                if (input == RESOURCE_NONE ? g.store.getRemainingSpace(0) < 1 : g.store.getStoredAmount(0,input) < 4) continue;
+                if (g.store.getTotalStoredAcrossAll(s.product[b]) >= g.stockLimit(s.product[b])) continue;
+                if (input == RESOURCE_NONE ? g.store.getTotalRemainingSpaceAcrossAll() < 1 : !g.store.hasEnoughAcrossAll(input, 4)) continue;
                 station[i] = b;
                 timerTicks[i] = 40;
                 break;
@@ -147,18 +149,34 @@ public final class YuggColonyManager implements java.io.Serializable {
             if (station[i] < 0) return;
         }
         int b = station[i];
-        byte input = Sites.input(s.type[b]);
-        if (s.paused[b] || s.slag[b] >= Sites.SLAG_LIMIT) {
+        if (b >= s.size || s.paused[b] || s.slag[b] >= Sites.SLAG_LIMIT) {
             station[i] = -1;
             return;
         }
-        if (input != RESOURCE_NONE && carriedItemAmount[i] == 0) {
-            targetTileX[i] = Routes.DEPOT_X;
-            targetTileY[i] = Routes.DEPOT_Y;
+        byte input = Sites.input(s.type[b]);
+        if (input != RESOURCE_NONE && (carriedItemType[i] != input || carriedItemAmount[i] < 4)) {
+            if (carriedItemAmount[i] > 0 && carriedItemType[i] != input) {
+                station[i] = -1;
+                return;
+            }
+            int needed = 4 - carriedItemAmount[i];
+            int slot = g.store.findNearestStorageWithItem((int) tilePosX[i], (int) tilePosY[i], input);
+            if (slot < 0) {
+                station[i] = -1;
+                return;
+            }
+            targetStorageSlot[i] = slot;
+            targetTileX[i] = g.store.getStorageWorldX(slot);
+            targetTileY[i] = g.store.getStorageWorldY(slot);
+            states[i] = STATE_WALK_TO_STORAGE_PICKUP;
             if (moveTowardsTarget(i)) {
-                if (g.store.getStoredAmount(0,input) < 4) { station[i] = -1; return; }
+                int taken = g.store.withdraw(slot, input, needed);
+                if (taken <= 0) {
+                    if (carriedItemAmount[i] == 0) station[i] = -1;
+                    return;
+                }
                 carriedItemType[i] = input;
-                carriedItemAmount[i] = (short)g.store.withdraw(0,input,4);
+                carriedItemAmount[i] += (short) taken;
             }
             return;
         }
@@ -170,6 +188,55 @@ public final class YuggColonyManager implements java.io.Serializable {
             if (s.type[b] == Sites.FOUNDRY) s.slag[b]++;
             station[i] = -1;
             states[i] = STATE_WALK_TO_STORAGE_DROP;
+        }
+    }
+
+    void onSiteDemolished(int removedIdx, int lastIdx) {
+        for (int i = 0; i < yuggCount; i++) {
+            if (station[i] == removedIdx) {
+                station[i] = -1;
+                if (carriedItemAmount[i] == 0) states[i] = STATE_IDLE_WANDER;
+            } else if (station[i] == lastIdx) {
+                station[i] = removedIdx;
+            }
+        }
+    }
+
+    void onStorageDemolished(int removedSlot, int lastSlot) {
+        for (int i = 0; i < yuggCount; i++) {
+            if (targetStorageSlot[i] == removedSlot) {
+                targetStorageSlot[i] = -1;
+                if (states[i] == STATE_WALK_TO_STORAGE_PICKUP) {
+                    states[i] = STATE_IDLE_WANDER;
+                }
+            } else if (targetStorageSlot[i] == lastSlot) {
+                targetStorageSlot[i] = removedSlot;
+            }
+        }
+    }
+
+    void onMineDemolished(MineManager mineManager, int removedSlot, int lastSlot) {
+        int wx = mineManager.getMineWorldX(removedSlot);
+        int wy = mineManager.getMineWorldY(removedSlot);
+        for (int i = 0; i < yuggCount; i++) {
+            if (jobRoles[i] == JOB_MINE_WORKER && assignedMineSlot[i] == removedSlot) {
+                if (states[i] == STATE_INSIDE_MINE_WORKING) {
+                    tilePosX[i] = wx + 0.5f;
+                    tilePosY[i] = wy + 0.8f;
+                }
+                jobCounts[JOB_MINE_WORKER]--;
+                jobRoles[i] = JOB_IDLE;
+                jobCounts[JOB_IDLE]++;
+                assignedMineSlot[i] = -1;
+                assignedTunnelIdx[i] = -1;
+                states[i] = STATE_IDLE_WANDER;
+                timerTicks[i] = 0;
+            } else if (jobRoles[i] == JOB_MINE_WORKER && assignedMineSlot[i] == lastSlot) {
+                assignedMineSlot[i] = removedSlot;
+            } else if (jobRoles[i] == JOB_MINE_HAULER && states[i] == STATE_WALK_TO_MINE_PICKUP
+                    && targetTileX[i] == wx && targetTileY[i] == wy) {
+                states[i] = STATE_IDLE_WANDER;
+            }
         }
     }
 
@@ -454,7 +521,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 updateIdleWander(i, altar.worldX, altar.worldY, currentTick);
             } else if (role >= JOB_GATHER_COPPER && role <= JOB_GATHER_MUSHROOM) {
                 byte desiredResource = jobToResourceType(role);
-                if (game != null && storageManager.getStoredAmount(0,desiredResource) >= game.stockLimit(desiredResource)) continue;
+                if (game != null && storageManager.getTotalStoredAcrossAll(desiredResource) >= game.stockLimit(desiredResource)) continue;
                 updateGatherer(i, desiredResource, world, storageManager, altar, currentTick, game);
             } else if (role == JOB_MINE_HAULER) {
                 updateMineHauler(i, storageManager, mineManager, altar, currentTick, game);
@@ -595,7 +662,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         if (game != null) {
             chosen = RESOURCE_NONE;
             for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
-                if (game.demand.remaining(k) > 0 && storageManager.getStoredAmount(0,k) > 0) {
+                if (game.demand.remaining(k) > 0 && storageManager.getTotalStoredAcrossAll(k) > 0) {
                     int left = unclaimed(game.demand,k);
                     if (left > 0) { chosen = k; limit = Math.min(limit,left); break; }
                 }

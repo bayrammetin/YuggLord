@@ -69,6 +69,37 @@ public final class Sites implements java.io.Serializable {
         return true;
     }
 
+    /**
+     * Belirtilen indeksteki yapıyı yıkar, kareyi boşaltır ve inşa maliyetinin %50'sini en yakın depoya iade eder.
+     */
+    public boolean demolish(Game g, int siteIdx) {
+        if (siteIdx < 0 || siteIdx >= size) return false;
+        int wx = x[siteIdx], wy = y[siteIdx], t = type[siteIdx];
+        Chunk c = g.world.getChunk(wx >> 6, wy >> 6);
+        if (c != null) c.setBuildingEntity(wx & 63, wy & 63, NO_ENTITY);
+        count[t]--;
+        int last = --size;
+        if (siteIdx < last) {
+            x[siteIdx] = x[last];
+            y[siteIdx] = y[last];
+            type[siteIdx] = type[last];
+            slag[siteIdx] = slag[last];
+            paused[siteIdx] = paused[last];
+            product[siteIdx] = product[last];
+            Chunk moved = g.world.getChunk(x[siteIdx] >> 6, y[siteIdx] >> 6);
+            if (moved != null) moved.setBuildingEntity(x[siteIdx] & 63, y[siteIdx] & 63, 3000 + siteIdx);
+        }
+        slag[last] = 0;
+        paused[last] = false;
+        product[last] = RESOURCE_NONE;
+
+        int refund = COST[t] / 2;
+        g.store.depositNearest(wx, wy, RESOURCE_MARBLE, refund);
+        g.store.depositNearest(wx, wy, RESOURCE_BASALT, refund);
+        g.people.onSiteDemolished(siteIdx, last);
+        return true;
+    }
+
     void drain() {
         int capacity = count[DUMP];
         for (int i = 0; i < size && capacity > 0; i++) {

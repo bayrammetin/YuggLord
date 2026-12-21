@@ -28,8 +28,9 @@ public final class Game implements Serializable {
             } else if (mines.getMineLevel(m) >= 2 && mines.getTotalInsideWorkersInMine(m) > 0
                     && time % 1200 == 0 && rng.nextInt(3) == 0) {
                 hazard[m] = (byte)(1 + rng.nextInt(3));
+                int mx = mines.getMineWorldX(m), my = mines.getMineWorldY(m);
                 downtime[m] = switch (hazard[m]) {
-                    case 1 -> store.withdraw(0, ITEM_SALVE, 1) > 0 ? 20 : 160;
+                    case 1 -> store.withdrawNearest(mx, my, ITEM_SALVE, 1) > 0 ? 20 : 160;
                     case 2 -> 240;
                     default -> 120;
                 };
@@ -38,10 +39,21 @@ public final class Game implements Serializable {
         }
     }
 
-    /** Leave space for incoming processed items and newly unlocked ores. */
+    void onMineSwapRemoved(int removed, int last) {
+        if (removed < last) {
+            hazard[removed] = hazard[last];
+            downtime[removed] = downtime[last];
+        }
+        hazard[last] = 0;
+        downtime[last] = 0;
+        routes.onMineSwapRemoved(removed, last);
+    }
+
+    /** Leave space for incoming processed items and newly unlocked ores across all active storages. */
     int stockLimit(byte item) {
-        int limit = item <= RESOURCE_WILD_MUSHROOM ? store.getCapacity(0)/5 : store.getCapacity(0)/12;
-        return Math.max(limit, Math.min(store.getCapacity(0)/2, demand.remaining(item)));
+        int totalCap = Math.max(STORAGE_CAPACITY_LVL1, store.getTotalCapacityAcrossAll());
+        int limit = item <= RESOURCE_WILD_MUSHROOM ? totalCap / 5 : totalCap / 12;
+        return Math.max(limit, Math.min(totalCap / 2, demand.remaining(item)));
     }
 
     byte nextOre(int mine) {
@@ -49,8 +61,9 @@ public final class Game implements Serializable {
         int amount = 0;
         for (byte k=1; k<MAX_ITEM_TYPES; k++) {
             int n = mines.getReserveAmount(mine,k);
-            if (n == 0 || store.getStoredAmount(0,k) >= stockLimit(k)) continue;
-            if (demand.remaining(k) > store.getStoredAmount(0,k)) return k;
+            int stored = store.getTotalStoredAcrossAll(k);
+            if (n == 0 || stored >= stockLimit(k)) continue;
+            if (demand.remaining(k) > stored) return k;
             if (n > amount) { best = k; amount = n; }
         }
         return best;
@@ -90,8 +103,8 @@ public final class Game implements Serializable {
                 if (people.getYuggCount() < 4 || time % 1200 != 0) {
                     people.spawnYugg(32, 37, JOB_IDLE);
                     migrants++;
-                } else if (obedience >= 55 && store.getStoredAmount(0, RESOURCE_WILD_MUSHROOM) >= 2) {
-                    store.withdraw(0, RESOURCE_WILD_MUSHROOM, 2);
+                } else if (obedience >= 55 && store.hasEnoughAcrossAll(RESOURCE_WILD_MUSHROOM, 2)) {
+                    store.withdrawNearest(32, 33, RESOURCE_WILD_MUSHROOM, 2);
                     people.spawnYugg(32, 33, JOB_IDLE);
                     births++;
                 }

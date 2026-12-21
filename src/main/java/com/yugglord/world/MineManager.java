@@ -214,6 +214,113 @@ public final class MineManager implements java.io.Serializable {
     }
 
     /**
+     * Belirtilen slottaki Maden binasını yıkar, mağarayı tekrar doğal mağara haline döndürür,
+     * içindeki işçileri boşta durumuna çıkarır ve harcanan kaynakların %50'sini en yakın depoya iade eder.
+     */
+    public boolean demolishMine(Game g, int mineSlot) {
+        if (mineSlot < 0 || mineSlot >= mineCount) {
+            return false;
+        }
+        int wx = worldX[mineSlot];
+        int wy = worldY[mineSlot];
+        byte lvl = levels[mineSlot];
+        int openTunnels = unlockedTunnelCounts[mineSlot];
+
+        // İçerideki veya yoldaki madencileri boşta durumuna çıkar ve diğer maden indekslerini kaydır
+        int last = mineCount - 1;
+        g.people.onMineDemolished(this, mineSlot, last);
+
+        // Maden iç rezervindeki cevherleri sığdığı kadar en yakın depolara aktar
+        int resBase = mineSlot * MAX_ITEM_TYPES;
+        for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
+            int amt = internalReserves[resBase + k];
+            if (amt > 0) {
+                g.store.depositNearest(wx, wy, k, amt);
+                internalReserves[resBase + k] = 0;
+            }
+        }
+
+        // Harcanan kaynakların (inşa + seviye yükseltmeleri + tüneller + varsa hat) %50'sini hesapla ve iade et
+        int marbleInvested = getBuildMineMarbleCost();
+        int basaltInvested = getBuildMineBasaltCost();
+        int copperInvested = 0;
+        for (byte l = 1; l < lvl; l++) {
+            basaltInvested += getUpgradeMineBasaltCost(l);
+            copperInvested += getUpgradeMineCopperCost(l);
+        }
+        for (int t = 1; t < openTunnels; t++) {
+            copperInvested += getUnlockTunnelCopperCost(t);
+            marbleInvested += getUnlockTunnelMarbleCost(t);
+        }
+        int routeMode = g.routes.mode[mineSlot];
+        if (routeMode >= Routes.CHANNEL) {
+            basaltInvested += 10;
+            copperInvested += 10;
+        }
+        if (routeMode == Routes.TRAIN) {
+            basaltInvested += 10;
+            copperInvested += 20;
+        }
+        if (g.routes.amount[mineSlot] > 0) {
+            g.store.depositNearest(wx, wy, g.routes.item[mineSlot], g.routes.amount[mineSlot]);
+        }
+
+        Chunk chunk = g.world.getChunk(WorldGrid.toChunkCoord(wx), WorldGrid.toChunkCoord(wy));
+        if (chunk != null) {
+            chunk.revertMineToCave(WorldGrid.toLocalCoord(wx), WorldGrid.toLocalCoord(wy));
+        }
+
+        mineCount = last;
+        if (mineSlot < last) {
+            worldX[mineSlot] = worldX[last];
+            worldY[mineSlot] = worldY[last];
+            levels[mineSlot] = levels[last];
+            unlockedTunnelCounts[mineSlot] = unlockedTunnelCounts[last];
+            totalReserveStored[mineSlot] = totalReserveStored[last];
+
+            int dstTunnelBase = mineSlot * MAX_TUNNELS_PER_MINE;
+            int srcTunnelBase = last * MAX_TUNNELS_PER_MINE;
+            for (int t = 0; t < MAX_TUNNELS_PER_MINE; t++) {
+                tunnelResourceTypes[dstTunnelBase + t] = tunnelResourceTypes[srcTunnelBase + t];
+                tunnelAssignedWorkers[dstTunnelBase + t] = tunnelAssignedWorkers[srcTunnelBase + t];
+                tunnelInsideWorkers[dstTunnelBase + t] = tunnelInsideWorkers[srcTunnelBase + t];
+                tunnelWorkProgress[dstTunnelBase + t] = tunnelWorkProgress[srcTunnelBase + t];
+                tunnelAssignedWorkers[srcTunnelBase + t] = 0;
+                tunnelInsideWorkers[srcTunnelBase + t] = 0;
+                tunnelWorkProgress[srcTunnelBase + t] = 0;
+            }
+
+            int lastResBase = last * MAX_ITEM_TYPES;
+            for (int k = 0; k < MAX_ITEM_TYPES; k++) {
+                internalReserves[resBase + k] = internalReserves[lastResBase + k];
+                internalReserves[lastResBase + k] = 0;
+            }
+
+            Chunk movedChunk = g.world.getChunk(WorldGrid.toChunkCoord(worldX[mineSlot]), WorldGrid.toChunkCoord(worldY[mineSlot]));
+            if (movedChunk != null) {
+                movedChunk.setBuildingEntity(WorldGrid.toLocalCoord(worldX[mineSlot]), WorldGrid.toLocalCoord(worldY[mineSlot]),
+                        MINE_ENTITY_ID_BASE + mineSlot);
+            }
+        } else {
+            totalReserveStored[last] = 0;
+            int srcTunnelBase = last * MAX_TUNNELS_PER_MINE;
+            for (int t = 0; t < MAX_TUNNELS_PER_MINE; t++) {
+                tunnelAssignedWorkers[srcTunnelBase + t] = 0;
+                tunnelInsideWorkers[srcTunnelBase + t] = 0;
+                tunnelWorkProgress[srcTunnelBase + t] = 0;
+            }
+        }
+
+        g.onMineSwapRemoved(mineSlot, last);
+        g.store.depositNearest(wx, wy, RESOURCE_MARBLE, marbleInvested / 2);
+        g.store.depositNearest(wx, wy, RESOURCE_BASALT, basaltInvested / 2);
+        if (copperInvested > 0) {
+            g.store.depositNearest(wx, wy, RESOURCE_COPPER, copperInvested / 2);
+        }
+        return true;
+    }
+
+    /**
      * Maden binasının seviyesini 1 artırır (Seviye 1 -> ... -> Maksimum Seviye 6).
      * Seviye arttığında yeni derin cevherler açılır, tünel başına Yugg kapasitesi (5 * Seviye) artar
      * ve maksimum açılabilecek tünel sınırı (Seviye + 2) yükselir.

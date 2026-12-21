@@ -29,13 +29,13 @@ public final class Fauna implements java.io.Serializable {
     public boolean interact(Game g, int i, boolean tame) {
         if (i < 0 || i >= size || respawn[i] != 0) return false;
         if (tame) {
-            if (g.store.getStoredAmount(0, RESOURCE_WILD_MUSHROOM) < 6) return false;
-            g.store.withdraw(0, RESOURCE_WILD_MUSHROOM, 6);
+            if (!g.store.hasEnoughAcrossAll(RESOURCE_WILD_MUSHROOM, 6)) return false;
+            g.store.withdrawNearest(x[i], y[i], RESOURCE_WILD_MUSHROOM, 6);
             mounts++;
             if(i%2==0) beetles++;
         } else {
-            if (g.store.getRemainingSpace(0) < 12) return false;
-            g.store.deposit(0, ITEM_MEAT, 12);
+            if (g.store.getTotalRemainingSpaceAcrossAll() < 12) return false;
+            g.store.depositNearest(x[i], y[i], ITEM_MEAT, 12);
         }
         respawn[i] = 1800;
         return true;

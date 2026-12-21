@@ -11,6 +11,7 @@ import static com.yugglord.preview.Art.*;
 class Playfield extends ApplicationAdapter {
     static final int INK=0x0d131e, NAVY=0x131e2c, RIM=0x3c4c60, GOLD=0xffcf78,
             MINT=0x71e2bc, TEXT=0xf4f1e6, MUTED=0xa9bed1, RED=0xff926c, BLUE=0x90ccff;
+    static final int PLACE_STORAGE = 100;
     static final String[] MODES={"Doğal","Isı","Lojistik","Tehlike","Verim"};
     static final int[] TINT={0,0xff7427,0x24def9,0xff3450,0x43e99c};
     static final String[] MOODS={"Sakin","Panik","Kavga","Kriz"};
@@ -214,9 +215,14 @@ class Playfield extends ApplicationAdapter {
             if(stuck || sites.paused[i])tag(stuck?"CÜRUF":"II",sx(x+.5f),sy(y)-20,RED);
             if(x==tx && y==ty)inspection=Sites.NAMES[kind];
         }
-        unit(art.stores[g.store.getStorageLevel(0)],35.5f,32.45f,1.5f);
-        if(tile>20)tag("DEPO",sx(35.5f),sy(31.6f)-19,BLUE);
-        if(tx==35 && ty==32)inspection="Depo  •  "+g.store.getTotalStoredInSlot(0)+" / "+g.store.getCapacity(0);
+        for(int i=0;i<g.store.getStorageCount();i++){
+            int sxPos=g.store.getStorageWorldX(i),syPos=g.store.getStorageWorldY(i);
+            byte sLvl=g.store.getStorageLevel(i);
+            unit(art.stores[sLvl],sxPos+.5f,syPos+.45f,1.5f);
+            if(tile>20)tag("DEPO S"+sLvl,sx(sxPos+.5f),sy(syPos-.4f)-19,BLUE);
+            if(tx==sxPos && ty==syPos)
+                inspection="Depo #"+(i+1)+" (S"+sLvl+")  •  "+g.store.getTotalStoredInSlot(i)+" / "+g.store.getCapacity(i);
+        }
         for(int i=0;i<g.fauna.size;i++)if(g.fauna.respawn[i]==0){
             int x=g.fauna.x[i],y=g.fauna.y[i];
             unit(art.animals[(i%2)*2+(int)(g.time/6%2)],x+.5f,y+.5f,.85f);
@@ -229,7 +235,10 @@ class Playfield extends ApplicationAdapter {
         unit(art.altar,32.5f,31.05f,4);
         if(tx==32 && ty==32)inspection="Altın sunak";
         drawPeople(false);
-        if(placing>=0) {
+        if(placing==PLACE_STORAGE){
+            unit(art.stores[1],tx+.5f,ty+.45f,1.5f);
+            frame(sx(tx),sy(ty),(int)tile,(int)tile,g.store.canBuildStorage(g,tx,ty)?MINT:RED);
+        } else if(placing>=0) {
             unit(art.sites[placing],tx+.5f,ty+.4f,1.35f);
             frame(sx(tx),sy(ty),(int)tile,(int)tile,g.sites.valid(g,placing,tx,ty)?MINT:RED);
         } else if(tile>18 && mx>0 && my>0 && g.mines.getMineSlotAt(tx,ty)<0)frame(sx(tx),sy(ty),(int)tile,(int)tile,TEXT);

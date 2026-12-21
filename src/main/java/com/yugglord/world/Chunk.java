@@ -194,6 +194,15 @@ public final class Chunk implements java.io.Serializable {
     }
 
     /**
+     * İmar edilmiş bir Maden binası yıkıldığında mağara karesini tekrar doğal mağara haline döndürür.
+     */
+    public void revertMineToCave(int localX, int localY) {
+        int tileIdx = toIndex(localX, localY);
+        buildingEntities[tileIdx] = NO_ENTITY;
+        occupancyFlags[tileIdx] &= ~FLAG_HAS_BUILDING;
+    }
+
+    /**
      * Belirtilen slottaki mağaranın imar edilip "Maden" binasına dönüşüp dönüşmediğini kontrol eder.
      *
      * @return İmar edilmişse true ("Maden" binası), henüz ham haldeyse false ("Mağara").

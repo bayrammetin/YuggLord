@@ -160,7 +160,7 @@ public final class MapPreviewApp extends Playfield {
         if(key(F5))save();
         if(key(TAB))open(panel==WORK?0:WORK);
         if(key(B))open(panel==BUILD?0:BUILD);
-        if(key(I))open(panel==STOCK?0:STOCK);
+        if(key(I)){if(selected<0||selected>=g.store.getStorageCount())selected=0;open(panel==STOCK?0:STOCK);}
         if(key(F1))open(panel==HELP?0:HELP);
         if(key(ESCAPE)){
             if(dropdown>=0)dropdown=-1;
@@ -274,7 +274,7 @@ public final class MapPreviewApp extends Playfield {
         bar(218,34,100,g.obedience,100,g.obedience>45?MINT:RED);
         int col=348;
         for(byte i=1;i<=4;i++){
-            int n=g.store.getStoredAmount(0,i);
+            int n=g.store.getTotalStoredAcrossAll(i);
             if(n<=0)continue;
             icon(art.goods[i],col,15,26);
             label(""+n,col+31,17,BODY,TEXT);
@@ -299,7 +299,8 @@ public final class MapPreviewApp extends Playfield {
         for(int k=0;k<tabs.length;k++){
             if(button(tabs[k],x+108*k,y,103,40,k==panel-1 || k==6 && mode>0?GOLD:TEXT)){
                 switch(k){
-                    case 0,1,2 -> open(panel==k+1?0:k+1);
+                    case 0,1 -> open(panel==k+1?0:k+1);
+                    case 2 -> {if(selected<0||selected>=g.store.getStorageCount())selected=0;open(panel==STOCK?0:STOCK);}
                     case 3 -> cave(0,0);
                     case 4 -> {focus(32,32);open(0);}
                     case 5 -> tile=tile<18?43:9;
@@ -312,9 +313,9 @@ public final class MapPreviewApp extends Playfield {
         overPanel=false;
         if(panel!=0)management();
         if(clicked)worldClick();
-        if(g.store.getRemainingSpace(0)==0)tag("Depo dolu    •    I ile yer aç",w/2,h-151,RED);
+        if(g.store.getTotalRemainingSpaceAcrossAll()==0)tag("Depolar dolu    •    I ile yükselt veya yeni depo kur",w/2,h-151,RED);
         else if(g.danger>0)tag("İtaat düşüyor    •    Yiyecek ve tapınak gerekli",w/2,h-151,RED);
-        if(placing>=0)tag(Sites.NAMES[placing]+"   •   Boş kare seç    /    Sağ tık iptal",w/2,75,MINT);
+        if(placing>=0)tag((placing==PLACE_STORAGE?"Depo":Sites.NAMES[placing])+"   •   Boş kare seç    /    Sağ tık iptal",w/2,75,MINT);
         else if(g.time<g.newsUntil)tag(g.news,w/2,75,GOLD);
         if(!overPanel && my>58 && my<h-72 && mx<w-294){
             tag(inspection+"   •   "+tx+", "+ty,w/2,h-99,TEXT);
@@ -364,6 +365,15 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void worldClick(){
+        if(placing==PLACE_STORAGE){
+            int slot=g.store.buildStorage(g,tx,ty);
+            if(slot>=0){
+                cue(1);
+                selected=slot;
+                open(STOCK);
+            }else flash("Boş araziyi ve inşa bedelini kontrol et");
+            return;
+        }
         if(placing>=0){
             if(g.sites.build(g,placing,tx,ty)){
                 cue(1);
@@ -372,20 +382,21 @@ public final class MapPreviewApp extends Playfield {
             }else flash("Boş araziyi ve inşa bedelini kontrol et");
             return;
         }
-        int animal=g.fauna.at(tx,ty),site=g.sites.at(tx,ty);
+        int animal=g.fauna.at(tx,ty),site=g.sites.at(tx,ty),storeSlot=g.store.getStorageSlotAt(tx,ty);
         if(animal>=0){selected=animal;open(ANIMAL);}
         else if(g.world.hasFlagAt(tx,ty,FLAG_CAVE_ENTRANCE)){
             caveX=tx;caveY=ty;inspectCave();
         }else if(site>=0){selected=site;open(SITE);}
-        else if(tx==35 && ty==32)open(STOCK);
+        else if(storeSlot>=0){selected=storeSlot;open(STOCK);}
         else if(tx==32 && ty==32)open(WORK);
         else if(panel!=0)open(0);
         else {
             byte res=g.world.getSurfaceResourceTypeAt(tx,ty);
-            if(res!=0 && g.store.getRemainingSpace(0)>0){
+            int space=g.store.getTotalRemainingSpaceAcrossAll();
+            if(res!=0 && space>0){
                 Chunk c=g.world.getChunk(tx>>6,ty>>6);
-                short amount=c.mineSurfaceResource(tx&63,ty&63,(short)Math.min(5,g.store.getRemainingSpace(0)));
-                g.store.deposit(0,res,amount);
+                short amount=c.mineSurfaceResource(tx&63,ty&63,(short)Math.min(5,space));
+                g.store.depositNearest(tx,ty,res,amount);
                 flash("+"+amount+" "+getResourceDisplayName(res));
             }
         }
@@ -395,11 +406,11 @@ public final class MapPreviewApp extends Playfield {
         String[] titles={"","İşçiler","İnşa","Depo","Rehber","Maden","Yapı","Fauna","Mağara"};
         int height=switch(panel){
             case MINE -> 525-33*(8-g.mines.getUnlockedTunnelCount(selected));
-            case STOCK -> 520;
-            case BUILD -> 509;
+            case STOCK -> 540;
+            case BUILD -> 540;
             case WORK -> 441;
             case HELP -> 492;
-            case SITE -> 278;
+            case SITE -> 312;
             default -> 181;
         };
         int width=384;
@@ -465,15 +476,25 @@ public final class MapPreviewApp extends Playfield {
 
     private void buildings(int x,int y){
         label("Bedel    •    Eşit miktarda mermer ve bazalt",x,y,SMALL,BLUE);
+        int depY=y+28;
+        int depCost=StorageManager.getBuildMarbleCost();
+        icon(art.stores[1],x,depY,42);
+        label("Depo",x+55,depY+1,BODY,TEXT);
+        label("500 kapasite • En yakın lojistik",x+55,depY+23,SMALL,MUTED);
+        if(button(depCost+" + "+depCost,x+276,depY+4,74,33,MINT)){
+            if(!g.store.hasEnoughAcrossAll(RESOURCE_BASALT,depCost) || !g.store.hasEnoughAcrossAll(RESOURCE_MARBLE,depCost))
+                flash("Yeterli mermer ve bazalt yok");
+            else {open(0);placing=PLACE_STORAGE;return;}
+        }
         for(int t=0;t<Sites.NAMES.length;t++){
-            int a=y+34+t*58;
+            int a=y+82+t*56;
             boolean locked=t>=2 && g.demand.level()<1;
-            icon(art.sites[t],x,a,45);
+            icon(art.sites[t],x,a,42);
             label(Sites.NAMES[t],x+55,a+1,BODY,TEXT);
-            label(Sites.INFO[t],x+55,a+25,SMALL,MUTED);
-            if(button(locked?"1. sunu":Sites.COST[t]+" + "+Sites.COST[t],x+276,a+5,74,34,locked?MUTED:MINT)){
+            label(Sites.INFO[t],x+55,a+23,SMALL,MUTED);
+            if(button(locked?"1. sunu":Sites.COST[t]+" + "+Sites.COST[t],x+276,a+4,74,33,locked?MUTED:MINT)){
                 if(locked)flash("Önce ilk sunuyu tamamla");
-                else if(g.store.getStoredAmount(0,RESOURCE_BASALT)<Sites.COST[t] || g.store.getStoredAmount(0,RESOURCE_MARBLE)<Sites.COST[t])
+                else if(!g.store.hasEnoughAcrossAll(RESOURCE_BASALT,Sites.COST[t]) || !g.store.hasEnoughAcrossAll(RESOURCE_MARBLE,Sites.COST[t]))
                     flash("Yeterli mermer ve bazalt yok");
                 else {open(0);placing=t;return;}
             }
@@ -482,26 +503,53 @@ public final class MapPreviewApp extends Playfield {
 
     private void storage(int x,int y){
         StorageManager s=g.store;
-        label("Seviye "+s.getStorageLevel(0)+"    •    "+s.getTotalStoredInSlot(0)+" / "+s.getCapacity(0),x,y,BODY,BLUE);
-        if(s.getStorageLevel(0)<3 && button("Yükselt",x+248,y-4,102,31,MINT))s.upgradeStorage(0);
-        bar(x,y+36,350,s.getTotalStoredInSlot(0),s.getCapacity(0),MINT);
+        if(s.getStorageCount()<=0)return;
+        selected=Math.clamp(selected,0,s.getStorageCount()-1);
+        int slot=selected;
+        byte lvl=s.getStorageLevel(slot);
+        label("Depo #"+(slot+1)+"/"+s.getStorageCount()+"  •  S"+lvl+"  •  "+s.getTotalStoredInSlot(slot)+"/"+s.getCapacity(slot),x,y,SMALL,BLUE);
+        if(s.getStorageCount()>1){
+            if(button("<",x+262,y-4,26,26,TEXT))selected=(slot+s.getStorageCount()-1)%s.getStorageCount();
+            if(button(">",x+291,y-4,26,26,TEXT))selected=(slot+1)%s.getStorageCount();
+            if(button("Git",x+320,y-4,30,26,GOLD))focus(s.getStorageWorldX(selected),s.getStorageWorldY(selected));
+        }
+        bar(x,y+25,350,s.getTotalStoredInSlot(slot),s.getCapacity(slot),MINT);
+        int rowY=y+38;
+        if(lvl<3){
+            int upCost=StorageManager.getUpgradeMarbleCost(lvl);
+            if(button("S"+(lvl+1)+" Yükselt  •  "+upCost+" + "+upCost,x,rowY,214,29,MINT)){
+                if(!s.upgradeStorage(slot))flash("Yükseltme için "+upCost+" mermer ve "+upCost+" bazalt gerekli");
+            }
+        }else{
+            label("Maksimum seviye (S3)",x,rowY+5,SMALL,GOLD);
+        }
+        if(s.getStorageCount()>1 && button("Yık (+%50)",x+224,rowY,126,29,RED)){
+            if(s.demolishStorage(g,slot)){
+                selected=Math.clamp(slot,0,s.getStorageCount()-1);
+                flash("Depo yıkıldı • Stoklar aktarıldı ve %50 iade edildi");
+                return;
+            }
+        }
+        label("Koloni toplamı: "+s.getTotalStoredAcrossAll()+" / "+s.getTotalCapacityAcrossAll(),x,y+74,SMALL,MUTED);
         int j=0;
         for(byte i=1;i<MAX_ITEM_TYPES;i++){
-            int n=s.getStoredAmount(0,i);
-            if(n<=0)continue;
-            int a=x+(j%2)*179,b=y+62+(j/2)*39;
-            icon(art.goods[i],a,b,25);
-            label(getResourceDisplayName(i),a+29,b+4,SMALL,TEXT);
-            String amount=""+n;
-            label(amount,a+169-width(amount,SMALL),b+4,SMALL,GOLD);
-            if(hit(a,b,170,29)){s.withdraw(0,i,10);flash("Stok azaltıldı");}
+            int n=s.getStoredAmount(slot,i);
+            int all=s.getTotalStoredAcrossAll(i);
+            if(all<=0)continue;
+            int a=x+(j%2)*179,b=y+98+(j/2)*36;
+            icon(art.goods[i],a,b,24);
+            label(getResourceDisplayName(i),a+28,b+3,SMALL,TEXT);
+            String amount=s.getStorageCount()>1?(n+"/"+all):(""+n);
+            label(amount,a+169-width(amount,SMALL),b+3,SMALL,n>0?GOLD:MUTED);
+            if(n>0 && hit(a,b,170,27)){s.withdraw(slot,i,10);flash("Stok azaltıldı");}
             j++;
         }
-        label("Yer açmak için ürüne tıkla    •    En fazla 10 atılır",x,y+424,SMALL,MUTED);
+        label("Ürüne tıklayarak seçili depodan 10 birim atabilirsin",x,y+444,SMALL,MUTED);
     }
 
     private void site(int x,int y){
         Sites s=g.sites;
+        if(selected<0 || selected>=s.size){open(0);return;}
         int t=s.type[selected];
         icon(art.sites[t],x,y,56);
         label(Sites.NAMES[t],x+69,y+2,BODY,TEXT);
@@ -522,6 +570,13 @@ public final class MapPreviewApp extends Playfield {
             }
         }else if(t==Sites.DUMP)label("Toplam cüruf   "+s.waste,x,y+85,BODY,GOLD);
         else label(t==Sites.HOME?"Yatak   "+g.beds():"İtaat   %"+g.obedience,x,y+85,BODY,MINT);
+        int refund=Sites.COST[t]/2;
+        if(button("Yapıyı yık   (+"+refund+" mermer / bazalt)",x,y+208,350,34,RED)){
+            if(s.demolish(g,selected)){
+                flash(Sites.NAMES[t]+" yıkıldı • +"+refund+" mermer ve bazalt iade edildi");
+                open(0);
+            }
+        }
     }
 
     private int dropdownTop(int y,byte level){
@@ -533,6 +588,13 @@ public final class MapPreviewApp extends Playfield {
         int i=selected,n=m.getUnlockedTunnelCount(i);
         byte level=m.getMineLevel(i);
         label("S"+level+"    •    "+m.getTotalInsideWorkersInMine(i)+" içeride",x+100,y-37,SMALL,BLUE);
+        if(button("Yık",x+262,y-43,54,26,RED)){
+            if(m.demolishMine(g,i)){
+                flash("Maden yıkıldı • %50 malzeme iade edildi");
+                inspectCave();
+                return;
+            }
+        }
         if(dropdown>=0 && clicked){
             int a=dropdownTop(y,level);
             int k=(my-a)/25;
@@ -571,7 +633,7 @@ public final class MapPreviewApp extends Playfield {
                     && !locked && !g.routes.build(g,i,next))flash("Yetersiz malzeme veya kapalı güzergâh");
         }
         if(current==Routes.TRAIN){
-            label("Lokomotifçi  "+g.people.getJobCount(JOB_DRIVER)+" / "+g.routes.crewNeeded(i)+"     Yakıt  "+g.store.getStoredAmount(0,ITEM_FUEL),x,y+375,BODY,GOLD);
+            label("Lokomotifçi  "+g.people.getJobCount(JOB_DRIVER)+" / "+g.routes.crewNeeded(i)+"     Yakıt  "+g.store.getTotalStoredAcrossAll(ITEM_FUEL),x,y+375,BODY,GOLD);
         }
         if(g.hazard[i]!=0) label(Game.HAZARDS[g.hazard[i]]+"    "+(g.downtime[i]+19)/20+" sn",x,y+419,SMALL,RED);
         else label(current==0?"Depoya taşımak için maden taşıyıcısı ata.":"Depoya ulaşan yük    "+g.routes.delivered[i],x,y+419,SMALL,BLUE);
