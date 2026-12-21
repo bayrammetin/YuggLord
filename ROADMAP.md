@@ -1,62 +1,101 @@
-# Yugg Lord geliştirme yol haritası
+# Yugg Lord — Geliştirme Yol Haritası (ROADMAP.md)
 
-Faz 1–3.3 temel simülasyonu kurdu. Faz 3.4–8, üç Lordun da altı sunuyu tamamlayabildiği ilk oynanabilir sürümü oluşturuyor. Aşağıdaki durumlar bu sürümün kapsamını gösterir. Kotalar, maliyetler ve üretim süreleri denge testleriyle değişebilir.
+Bu yol haritası, **Yugg Lord** projesini mevcut çalışan prototip/demo (v0.1) aşamasından **gerçek bir koloni simülasyonu ve karanlık fantezi oyununa** dönüştürmek üzere yeniden kurgulanmıştır.
+
+Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen süreçte ihtiyaç veya geri bildirim doğrultusunda ara fazlar eklenebilir; her alt-adım birim testleriyle doğrulanıp commit edilerek ilerlenir.
 
 [Oynama ve derleme rehberi](README.md) · [Teknik mimari](ARCHITECTURE.md) · [Görsel ve ses kaynakları](assets/ART.md)
 
-## Uygulanan fazlar
+---
 
-| Faz | Oyunda karşılığı | İlgili sınıflar |
-|---|---|---|
-| 1 · Dünya | 64 × 64 karelik bölgeler, 3'er varyasyonlu dikişsiz toprak/kayalık zemin, 3/4 kaya-toprak yamaç geçişleri, yosun/kuru ot detayları, yüzey kaynakları ve doğal mağaralar | `Chunk`, `WorldGrid`, `Playfield` |
-| 2 · Zaman | Saniyede 20 simülasyon adımı, duraklatma, 1× / 2× / 5× hız ve bağımsız çizim döngüsü | `SimulationClock`, `SimulationEngine` |
-| 3.1 · Sunak | Tek açık bölge, bir mağara ve merkezde altın sunak. Her sunu bir komşu bölge açar. | `CentralAltar`, `WorldGrid` |
-| 3.2 · Depo ve işçiler | 500, 1.500 ve 5.000 birimlik 3 seviyeli izometrik depo. İşçiler ve depo ayrı panellerde yönetilir. | `StorageManager`, `YuggColonyManager` |
-| 3.3 · Madenler | Altı seviye (kademeli büyüyen Seviye 1–6 maden tasarımları), sekiz cevher, en fazla sekiz tünel, işçi atamaları ve maden rezervi | `MineManager` |
-| 3.4 · İşleme | Karanlık fantezi temalı 7 koloni/üretim yapısı, saf bakır ve bazalt blok üretimi, cüruf birikmesi ve atık sahası | `Sites`, `YuggColonyManager` |
-| 4 · İlahi istekler | Korhan, Taşata ve Morya için ayrı kotalar, otomatik sunu taşıma, kurban, lütuflar ve yükseliş | `DivineDemand`, `Game` |
-| 5 · Koloni | Açlık, enerji, korku, tatmin ve itaat. Yatak kapasitesi, göç, doğum, panik, kavga, kriz ve ayrılma | `YuggColonyManager`, `Game` |
-| 6 · Lojistik | Elle taşıma, otomatik güzergâhlı cevher kanalları ve biyoyakıt tüketen izometrik raylı vagonlar | `Routes` |
-| 7 · Tarım ve fauna | Mantar bağı, imbik iksirleri (merhem, likör, biyoyakıt), 2'şer kare animasyonlu taş böceği ve kaya kertenkelesi. Avcılık ve evcilleştirme | `Sites`, `Fauna` |
-| 8 · Masaüstü arayüzü | LibGDX 2048×2048 tekil doku atlası, yakın görünümde yük denetimi, makro harita katmanları, sürüklenebilir paneller ve Türkçe rehber | `MapPreviewApp`, `Art`, `Playfield` |
+## Mevcut Temel: v0.1 Çalışan Demo İskeleti [TAMAMLANDI]
 
-Sürüm ayrıca tek yuvalı yerel kayıt, ses efektleri, Windows paketleme betiği ve derin madenlerde geçici üretim kesintileri içerir.
+İlk sürümde oyunun teknik omurgası kuruldu ve `run_tests.bat ci` ile **289 kontrol** doğrulandı:
+- [x] **Dünya & Zaman:** `64×64` SoA `Chunk` grid yapısı, 20 TPS sabit simülasyon döngüsü (`SimulationClock` / `SimulationEngine`), 1×/2×/5× hız ve duraklatma.
+- [x] **LibGDX Masaüstü İstemcisi:** Tekil doku atlası (`Art`), 3/4 kaya-toprak geçişleri, makro katmanlar, sürüklenebilir paneller, ses altyapısı ve yerel kayıt (`GameSave`).
+- [x] **Temel Koloni & Sunu Döngüsü:** Merkezi Altın Sunak, 6 seviyeli tünelli Maden (`MineManager`), 3 Lord seçimi (Korhan, Taşata, Morya) ve 6 sunuluk temel döngü.
 
-## Sunu sırası
+> **Neden Yeniden Planlandı?** v0.1 sürümünde Faz 3.4–8 mekanikleri hızlıca soyutlanarak eklendiği için birçok sistem fiziksel simülasyon yerine uzaktan "sihirli sayaçlarla" çalışıyor, tek depoya kilitli kalıyor, üretim zinciri derin cevherleri işlemiyor ve oyunda kaybetme riski ile görsel/işitsel oyun hissiyatı (game feel) eksik kalıyor. Aşağıdaki aşamalar bu eksikleri kökten gidermek üzere tasarlanmıştır.
 
-Tablodaki kotalar [DivineDemand.java](src/main/java/com/yugglord/world/DivineDemand.java) üzerinden hesaplanır. Her Lordun ikinci sunuda verdiği ürün, sonraki sunularda da istenir.
+---
 
-| Sunu | Ana malzeme | Ek ürün ve yapı malzemesi | Morya için ek kurban | Ödül |
-|---|---|---|---|---|
-| 1 | 20 bakır, mermer veya mantar | — | — | İşleme ve tarım |
-| 2 | 6 saf bakır, bazalt blok veya mantar likörü | — | 1 | Döküm kanalları |
-| 3 | 8 kömür | 8 ürün | 1 | Raylı vagonlar |
-| 4 | 10 kalay | 12 ürün ve 30 yapı malzemesi | 2 | Çift hasat |
-| 5 | Korhan için 12 demir, diğerleri için 12 Bramit | 16 ürün ve 40 yapı malzemesi | 2 | Güçlü taşıyıcılar |
-| 6 | 14 Ramtin | 20 ürün ve 50 yapı malzemesi | 2 | Yükseliş ve serbest oyun |
+## Aşama 1: Temel Hataların Giderilmesi ve Gerçek Fiziksel Simülasyon
+*Amaç: Kodda tespit edilen kestirmeleri ve "sihirli" arka plan hesaplarını kaldırıp her aksiyonu haritada gözle görünür, fiziksel bir Yugg eylemine dönüştürmek.*
 
-Taşata yapı malzemesi olarak mermer, Korhan ve Morya bazalt ister. Altıncı sunu tamamlandığında yedi bölge açıktır. Serbest oyunda artan kotalar ve bölge açılımları devam eder.
+- [ ] **1.1 — Çoklu Depo, Depo Yükseltme Bedeli ve Bina Yıkma:**
+  - `StorageManager` ve tüm sistemlerdeki sabit tek depo (`slot 0`, `(35, 32)`) kilidinin kaldırılması; oyuncunun yeni **Depo** binaları inşa edebilmesi ve işçilerin/hatların en yakın uygun depoyu kullanması.
+  - Bedelsiz çalışan Depo yükseltmesine (Seviye 1 → 2 → 3) gerçek kaynak maliyetleri eklenmesi.
+  - Yanlış veya eski binaları kaldırabilmek için **Bina Yıkma (`demolish`)** ve kısmi kaynak iadesi mekaniğinin eklenmesi.
+- [ ] **1.2 — Fiziksel İnşa ve "Sihirli" Mekaniklerin Kaldırılması:**
+  - **İnşa Süreci:** Yeni kurulan binaların anında belirmek yerine önce şantiye/iskele olarak yerleşmesi; Yugg'ların Depodan malzeme taşıyıp binayı fiziksel olarak inşa etmesi.
+  - **Fiziksel Cüruf Lojistiği:** `Sites.drain()` içindeki uzaktan sihirli cüruf silme kodunun kaldırılması; Dökümhanede biriken cürufun Yugg'lar tarafından sırtlanıp **Atık Sahasına** fiziksel olarak taşınması (taşınmazsa dökümhanenin gerçekten tıkanması).
+  - **Gerçek İhtiyaç Döngüsü:** Acıkan Yugg'un yemek (mantar/et) için Depoya/Aşevine yürümesi; yorulan Yugg'un olduğu yerde donmak yerine **Konut** binasına gidip dinlenmesi; korkan Yugg'un **Tapınak** ziyaret ederek veya merhem alarak sakinleşmesi.
+  - **Fiziksel Avcılık & Evcilleştirme:** Hayvana tıklayınca uzaktan anında et ışınlanması yerine, atanan **Avcı/Bakıcı Yugg**'ların haritada hayvanın yanına yürüyüp avlaması (eti Depoya taşıması) veya besleyip evcilleştirmesi.
+- [ ] **1.3 — Engel Sakınmalı Yol Bulma (Pathfinding) ve Fiziksel Binekler:**
+  - Kuş uçuşu düz çizgi yürüyüşünün (`moveTowardsTarget`) yerine binaların, kayaların, sunağın ve engellerin etrafından dolaşan ızgara tabanlı (A* / akış alanı) yol bulma sistemi.
+  - Evcilleştirilen taş böceği ve kaya kertenkelelerinin görünmez bir sayaç (`mounts++`) yerine gerçek binek/yük hayvanı olarak atanıp yönetilebilmesi.
 
-## Doğrulama
+---
 
-`run_tests.bat ci` ile altı test grubunda **289 kontrol** geçti. Sayı, döngü içinde tekrarlanan kontrolleri de içerir.
+## Aşama 2: Derin Üretim Zinciri ve Oyuncu Kontrollü Lojistik
+*Amaç: Derin madenlerden çıkan tüm cevherlere anlamlı bir işleme amacı kazandırmak ve lojistik ağ tasarımını oyuncunun eline vermek.*
 
-| Test grubu | Kontrol | Kapsam |
-|---|---:|---|
-| `Phase1GridTest` | 42 | Dünya ve kare işlemleri |
-| `Phase2TickTest` | 8 | Simülasyon saati |
-| `Phase3AltarStep1Test` | 26 | Sunak ve bölge açılışı |
-| `Phase3StorageAndWorkerTest` | 24 | Depo ve işçi görevleri |
-| `Phase3MineAndTunnelTest` | 50 | Maden seviyesi, tüneller ve taşıma |
-| [CampaignTest](src/test/java/com/yugglord/world/CampaignTest.java) | 139 | Üç Lordla altı sunu, üretim, taşıma, kayıt, maden kesintisi ve nüfus |
+- [ ] **2.1 — Yakıtlı Dökümhane ve Derin Cevher İşleme Zinciri:**
+  - Dökümhanenin eritme işlemleri için **Kömür** (veya Biyoyakıt) tüketmesi; yakıt yoksa üretimin durması.
+  - Derin cevherlerin ham bırakılmayıp işlenmesi: **Bronz** (`Bakır + Kalay`), **Çelik** (`Demir + Kömür`), **Kadim Alaşım** (`Bramit / Ramtin`) gibi çok girdili üretim reçeteleri ve ilgili atölye/fırın seviyeleri.
+  - Mevcut yapıların kendi giriş/çıkış tampon stoklarına (input/output buffer) sahip olması.
+- [ ] **2.2 — Oyuncu Çizimli Döküm Kanalları ve Gerçek Raylı Vagon Sistemi:**
+  - `Routes.java`'daki tek tıkla otomatik BFS çiziminin yerine oyuncunun haritada kare kare **Döküm Kanalı** ve **Ray Hattı** döşeyebilmesi (Maden → Depo → Dökümhane → Depo arası esnek bağlantılar).
+  - Vagonların hedefe varınca başa ışınlanması (`position = 0`) hatasının giderilmesi; vagonların ray üzerinde yük boşaltıp **fiziksel olarak geri dönmesi**, lokomotifçi Yugg ve yakıt tüketiminin hat üzerinde canlı takip edilmesi.
 
-Üç ana ilerleme senaryosu normal başlangıç kaynaklarıyla oynanır. Ayrı mekanik testleri belirli durumları doğrudan kurar. Nüfus testi 1.200 Yugg ile başlar ve açlık sonrası görev sayaçlarını denetler. Grafik performansı ayrı ölçülmelidir.
+---
 
-`run_preview.bat --check` Lord seçimi, işçiler, inşa, maden, lojistik ve rehber ekranlarını sırasıyla kaydeder. Görüntüler elle incelenir.
+## Aşama 3: Kadim Lord Kimliği, Gerilim ve Stratejik İlerleme
+*Amaç: "Kaybedilemeyen 4 dakikalık demo" yapısından çıkıp risk-ödül dengesi, gerilim ve tekrar oynanabilirlik sunan bir ana oyun döngüsü kurmak.*
 
-## Sonraki doğrulama işleri
+- [ ] **3.1 — Sunu Süresi, Lord Öfkesi ve Kaybetme Riski (Fail State):**
+  - Her İlahi Sunu için **süre / sabır göstergesi** eklenmesi. Kota zamanında dolmazsa Lord'un öfkesinin artması (korku dalgası, maden sarsıntıları, üretim cezaları veya zorunlu kurban talebi).
+  - İtaat tamamen çöktüğünde veya Lord sabrı tükendiğinde koloni dağılması ve gerçek bir **Yenilgi (Game Over)** ekranı (mevcut `yuggCount > 3` ölümsüzlük korumasının kaldırılması).
+- [ ] **3.2 — Korhan, Taşata ve Morya'nın Özgül Mekanikleri:**
+  - 3 Lord'un yalnızca istedikleri malzeme listesiyle değil, oynanış tarzıyla ayrışması:
+    - **Korhan (Savaş Lordu):** Ağır metal/alaşım odaklı; dökümhane hızı ve maden verimi yüksek ama cüruf ve kaza riski ağır.
+    - **Taşata (Anıt Lordu):** Mimari, mermer/bazalt blok ve büyük anıt yapıları odaklı; yüksek itaat/barınma kapasitesi ama devasa yapı kotası.
+    - **Morya (Ritüel Lordu):** Mantar ekosistemi, iksirler ve kanlı kurban odaklı; kurbanla geçici mucizeler/hızlandırmalar açabilen ama korku yönetimi kritik bir oynanış.
+  - Sunu geçişlerinde ve kritik anlarda Lord'un kısa atmosferik mesaj/olay kartları.
+- [ ] **3.3 — Seçimli Lütuf / Teknoloji Sistemi ve Oyun Temposu:**
+  - Her sunu tamamlandığında tek bir sabit ödül yerine **2–3 Lütuf/Teknoloji kartından birini seçme** imkânı (farklı stratejik oyun stilleri).
+  - 6 sunuluk ana oyunun 3–4 dakika yerine tatmin edici bir **20–40 dakikalık** yükselen gerilim eğrisine dengelenmesi.
 
-- [ ] Uzun serbest oyunlarda depo doluluğunu, biyoyakıt tüketimini ve artan kurban kotalarını ölçmek.
-- [ ] Düşük çözünürlüklerde ve farklı ekran ölçeklerinde panel ve açılır menü yerleşimini denemek.
-- [ ] Kalabalık kolonilerde simülasyon süresi ve çizim hızını ayrı ölçmek.
-- [ ] Kayıt biçimi değiştiğinde eski kayıtlar için uyumluluk senaryoları eklemek.
+---
+
+## Aşama 4: Atmosfer, Görsel Cila ve Ses Tasarımı (Game Feel / Juice)
+*Amaç: Statik harita hissini kırıp karanlık fantezi atmosferini her tıklamada ve her üretimde hissettirmek.*
+
+- [ ] **4.1 — Parçacık Efektleri ve Yüzen Bildirimler:**
+  - Dökümhane bacalarından duman ve kıvılcım, taş/maden kazarken toz parçacıkları, sunak sunularında altın parıltısı, kurban ve maden kazalarında kırmızı/duman uyarı efektleri.
+  - Kaynak teslimatlarında, harcamalarda ve üretim tamamlandığında kare üzerinde kısa süreli yüzen `+10 Bakır`, `-15 Bazalt` bildirimleri ve kritik anlarda hafif kamera tepkisi.
+- [ ] **4.2 — Yaşayan Dünya Görselliği:**
+  - Açılmamış Chunk'ların üzerindeki Kara Bulutların statik boşluk yerine **hareketli karanlık sis/bulut katmanı** olarak çizilmesi ve Chunk açılırken dağılma animasyonu.
+  - Ocak, dökümhane, tapınak ve altın sunak çevresinde sıcak/mistik ışık auraları ve çalışan binalarda canlı animasyon durumları.
+- [ ] **4.3 — Ortam Sesi ve Zenginleştirilmiş Ses Efektleri:**
+  - Kısılabilir karanlık fantezi ortam sesi (dağ rüzgârı / derin uğultu).
+  - Kazma, inşa, dökümhane, raylı vagon, maden tehlikesi, isyan/panik ve sunu tamamlanma ses efektleri.
+
+---
+
+## Aşama 5: Keşif, Yaşayan Harita ve Arayüz Ergonomisi
+*Amaç: Yeni bölge açmayı gerçek bir keşif ödülüne dönüştürmek ve büyük kolonilerin yönetimini rahatlatmak.*
+
+- [ ] **5.1 — Yeni Bölgelerde Keşif Unsurları:**
+  - Açılan yeni Chunk'larda yalnızca standart zemin ve mağara yerine: **Kadim Harabeler** (incelendiğinde tek seferlik nadir cevher/bilgi veren), **Zengin ama Tehlikeli Damarlar** ve bölgeyi koruyan/etkileyen **Mağara Faunası yuvaları**.
+- [ ] **5.2 — Arayüz Cilası, Ekonomi Görünürlüğü ve Teknik Sağlamlaştırma:**
+  - Ekran köşesinde tıklanabilir **Küçük Harita (Minimap)** ve son önemli gelişmeleri gösteren daraltılabilir **Olay Günlüğü (Event Log)**.
+  - Depo/Ekonomi panelinde kaynakların dakikalık üretim-tüketim akışı (`+18/dk`, `-12/dk`) ile darboğazların net görünmesi.
+  - Düşük çözünürlük / farklı ekran ölçeklerinde panel yerleşim doğrulaması, kalabalık kolonide FPS/TPS performans ölçümü ve kayıt dosyası (`GameSave`) sürüm uyumluluğu.
+
+---
+
+## Çalışma ve Doğrulama Kuralı
+
+1. Her alt-adım (`1.1`, `1.2`, vb.) başlamadan önce kapsamı netleştirilir; gerekirse ara fazlar (`1.1b`, `2.1b` gibi) eklenir.
+2. Her alt-adım sonunda mevcut ve yeni birim testleri (`run_tests.bat ci`) çalıştırılır, görsel/oynanış değişikliği varsa `run_preview.bat` ile doğrulanır ve temiz bir commit ile kaydedilir.
