@@ -8,7 +8,7 @@ Oyun Java 21 ile yazılmıştır. [MapPreviewApp](src/main/java/com/yugglord/pre
 
 [SimulationEngine](src/main/java/com/yugglord/core/SimulationEngine.java) her adımda kayıtlı sistemi çağırır. `Game.tick()` işlemleri şu sırayla yürütür.
 
-1. Oyun zamanını artırır. Her 20 adımda ihtiyaçları, 120 adımda cüruf tahliyesini, 600 adımda nüfus artışını değerlendirir.
+1. Oyun zamanını artırır. Her 20 adımda ihtiyaç göstergelerini, 600 adımda nüfus artışını değerlendirir.
 2. Maden kesintilerini günceller. Koloninin ortalama itaatine göre maden üretimi her adımda, iki adımda bir veya dört adımda bir ilerler.
 3. Kanal ve vagon yüklerini, işçileri ve mağara hayvanlarını günceller.
 4. Kota dolmuşsa sunağın dönem sayaçlarını sıfırlar. Bir komşu bölge açar, hayvanları yerleştirir ve yeni kotayı hesaplar.
@@ -32,13 +32,13 @@ Oyun Java 21 ile yazılmıştır. [MapPreviewApp](src/main/java/com/yugglord/pre
 
 [YuggColonyManager](src/main/java/com/yugglord/world/YuggColonyManager.java) en fazla 2.048 Yugg için konum, rol, hedef, yük, maden ataması ve ihtiyaçları saklar. Bir Yugg ayrıldığında görev ve tünel sayaçları güncellenir, son etkin satır boşalan konuma taşınır. Bu yüzden dizi indeksi kalıcı kimlik olarak kullanılamaz.
 
-- **Beslenme ve dinlenme.** Açlık 60’a ulaşınca önce et, sonra mantar aranır. Enerji 10’un altına düşünce uyku başlar. Yataklar enerji kazanımını hızlandırır. Konut başına 12 yatak eklenir.
-- **İtaat.** Açlık, enerji ve barınma tatmini etkiler. Tatmin, korku ve tapınak etkisi itaati belirler. İtaat 40’ın altında panik, 25’in altında kavga, 10’un altında kriz başlar.
-- **Fauna.** [Fauna](src/main/java/com/yugglord/world/Fauna.java) mağara yakınındaki canlıları izler. Av 12 et verir. Evcilleştirme 6 mantar tüketir. Binekler yüzey toplayıcılarının ve maden taşıyıcılarının yük kapasitesini üçe katlar.
+- **Beslenme ve dinlenme.** Açlık 60’a ulaşınca Yugg fiziksel olarak yemek bulunan en yakın depoya yürür (önce et, yoksa mantar tüketir). Enerji 12’nin altına düşünce Yugg olduğu yerde donmak yerine en yakın tamamlanmış Konut binasına (yoksa sunak kampına) yürüyüp uyur. Konut başına 12 yatak eklenir ve konutta uyku enerjiyi hızla yeniler.
+- **İtaat ve sakinleşme.** Açlık, enerji ve barınma tatmini etkiler. Korku 45’e ulaştığında Yugg en yakın depodan merhem almaya veya tamamlanmış bir Tapınağa gidip dua etmeye yürür. İtaat 40’ın altında panik, 25’in altında kavga, 10’un altında kriz başlar.
+- **Fauna ve avcılık.** [Fauna](src/main/java/com/yugglord/world/Fauna.java) mağara yakınındaki canlıları izler. Hayvana av veya evcilleştirme emri verildiğinde (veya Avcı/Bakıcı Yugg atandığında) Yugg fiziksel olarak hayvanın yanına yürür; avlanan 12 eti sırtında depoya taşır, evcilleştirme içinse depodan 6 mantar alıp hayvanı besler.
 
 [StorageManager](src/main/java/com/yugglord/world/StorageManager.java) en fazla 64 depo binasının ürün miktarını düz bir dizide saklar. Oyuncu başlangıçtaki `(35, 32)` deposuna ek olarak haritada yeni depolar inşa edebilir (`15` mermer ve `15` bazalt). Seviyelere göre depo başına kapasite 500, 1.500 ve 5.000 birimdir; yükseltmeler sırasıyla `20` ve `40` mermer/bazalt harcar. İşçiler, üretim binaları ve maden hatları en yakın uygun depoyu kullanır. `Game.stockLimit` toplam koloni kapasitesine göre ürün başına hedef stok belirler. Yapılar, madenler ve (son kalan depo hariç) depolar yıkıldığında harcanan kaynağın %50'si iade edilir; yıkılan deponun stoku kalan depolara aktarılır.
 
-[Sites](src/main/java/com/yugglord/world/Sites.java) konum, tarif, duraklatma durumu ve cüruf miktarını tutar. Üretim işçileri uygun yapılar arasında sırayla dolaşır. Depodan girdiyi alır, yapıda 40 adım çalışır ve çıktıyı depoya taşırlar.
+[Sites](src/main/java/com/yugglord/world/Sites.java) konum, tarif, şantiye ilerlemesi, duraklatma durumu ve cüruf miktarını tutar. Yeni kurulan yapılar, madenler ve ek depolar önce şantiye olarak yerleşir; Yugg'lar depolardan mermer ve bazalt taşıyıp inşa çalışmasını bitirene kadar yapı etkinleşmez. Üretim işçileri tamamlanmış uygun yapılar arasında sırayla dolaşır; depodan girdiyi alır, yapıda 40 adım çalışır ve çıktıyı depoya taşırlar.
 
 | Yapı | Girdi | Çıktı |
 |---|---|---|
@@ -47,7 +47,7 @@ Oyun Java 21 ile yazılmıştır. [MapPreviewApp](src/main/java/com/yugglord/pre
 | İmbik | 4 mantar | Seçime göre 2 likör, merhem veya biyoyakıt |
 | Mantar bağı | Kayalık veya mağara yakınında boş kare | 6 mantar, çift hasatla 12 |
 
-Dört birim cüruf birikince dökümhane durur. Atık sahaları altı oyun saniyesinde bir tahliye kapasitesi sağlar. Her saha toplam kapasiteye bir birim ekler. Bir tahliye turunda her dökümhaneden en fazla bir birim alınır.
+Dört birim cüruf birikince dökümhane tıkanır ve durur. Biriken cüruf uzaktan silinmez; Yugg'lar tarafından dökümhaneden sırtlanıp tamamlanmış bir Atık Sahasına fiziksel olarak taşınır.
 
 ## Maden ve taşıma
 

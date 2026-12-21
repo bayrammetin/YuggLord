@@ -170,15 +170,19 @@ public class CampaignTest {
         initial(g);
         int farm=build(g,Sites.FARM);
         check(Sites.fertile(g.world,g.sites.x[farm],g.sites.y[farm]),"Farm terrain");
-        build(g,Sites.HOME);
+        int home=build(g,Sites.HOME);
         build(g,Sites.SHRINE);
+        check(!g.sites.built[home] && g.beds()==14,"House starts as unbuilt scaffolding");
         assign(g,JOB_CRAFTER);
-        check(g.fauna.interact(g,0,true) && !g.fauna.interact(g,0,true),"Tame once");
-        check(g.fauna.interact(g,1,false) && g.store.getStoredAmount(0,ITEM_MEAT)==12,"Hunt");
+        check(g.fauna.interact(g,0,true) && !g.fauna.interact(g,0,true),"Tame order queued once");
+        check(g.fauna.mounts==0,"Taming is not instant teleportation");
+        check(g.fauna.interact(g,1,false) && g.store.getTotalStoredAcrossAll(ITEM_MEAT)==0,"Hunting is not instant teleportation");
+        assign(g,JOB_HUNTER);
         assign(g,JOB_GATHER_BASALT);
         run(g,1100);
+        check(g.sites.built[home] && g.fauna.mounts>=1,"Physical house construction and physical taming completed");
         check(g.births>0 && g.migrants>0 && g.beds()==26,"Housing and growth");
-        check(g.store.getStoredAmount(0,RESOURCE_WILD_MUSHROOM)>50,"Farm harvest");
+        check(g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM)>50,"Farm harvest");
         Game stress=new Game(2);
         for(int i=12;i<1200;i++)stress.people.spawnYugg(31,33,JOB_IDLE);
         run(stress,2000);
@@ -208,12 +212,20 @@ public class CampaignTest {
         check(depX >= 0, "Found valid tile near cave for second storage");
         int marbleBefore = g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE);
         int secondSlot = g.store.buildStorage(g, depX, depY);
-        check(secondSlot == 1 && g.store.getStorageCount() == 2, "Second storage built");
+        check(secondSlot == 1 && g.store.getStorageCount() == 2 && !g.store.isStorageBuilt(secondSlot),
+                "Second storage placed as scaffolding");
+        check(g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE) == marbleBefore,
+                "Materials stay in depot until physically carried");
+        run(g, 260);
+        check(g.store.isStorageBuilt(secondSlot), "Yuggs physically carried materials and built second storage");
         check(g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE) == marbleBefore - StorageManager.BUILD_STORAGE_COST,
-                "Storage build cost deducted");
+                "Storage build cost physically withdrawn and delivered");
 
         // Maden ve kanal kurulduğunda en yakın olan 2. Depoya bağlanmalı!
         int m = mine(g);
+        check(!g.mines.isMineBuilt(m), "Mine starts as scaffolding");
+        run(g, 260);
+        check(g.mines.isMineBuilt(m), "Yuggs physically built the mine");
         for (int n = 0; n < 2; n++) g.world.getCentralAltar().completeCurrentCycle();
         g.demand.refresh();
         check(g.routes.build(g, m, Routes.CHANNEL), "Channel built to nearest storage");
@@ -231,7 +243,9 @@ public class CampaignTest {
 
         // Yapı (Konut) kurma ve yıkma (%50 iade + yatak sayısının geri düşmesi)
         int hIdx = build(g, Sites.HOME);
-        check(g.beds() == 26, "House added 12 beds");
+        check(!g.sites.built[hIdx] && g.beds() == 14, "Unbuilt house adds 0 beds");
+        run(g, 200);
+        check(g.sites.built[hIdx] && g.beds() == 26, "Built house added 12 beds");
         int mBeforeHouseDemolish = g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE);
         check(g.sites.demolish(g, hIdx), "House demolished");
         check(g.beds() == 14 && g.sites.size == 0, "Beds reverted and site removed");
@@ -248,6 +262,42 @@ public class CampaignTest {
                 "Cave tile reverted to natural cave");
     }
 
+    private static void physicalNeedsAndSlag() {
+        Game g = new Game(0);
+        initial(g);
+        int home = build(g, Sites.HOME);
+        int shrine = build(g, Sites.SHRINE);
+        run(g, 220);
+        check(g.sites.built[home] && g.sites.built[shrine], "Home and Shrine physically built");
+
+        // 1) Yorulan Yugg uzakta donmak yerine Konuta yürüyüp orada uyumalı
+        g.people.energy[0] = 5;
+        double distBeforeSleep = Math.hypot(g.people.getTilePosX(0) - (g.sites.x[home] + 0.5f),
+                g.people.getTilePosY(0) - (g.sites.y[home] + 0.5f));
+        run(g, 5);
+        check(g.people.getState(0) == YuggColonyManager.STATE_NEED_SLEEP && (distBeforeSleep < 0.5 || !g.people.sleeping[0]),
+                "Exhausted Yugg walks toward House instead of freezing on spot");
+        run(g, 80);
+        double distAtHome = Math.hypot(g.people.getTilePosX(0) - (g.sites.x[home] + 0.5f),
+                g.people.getTilePosY(0) - (g.sites.y[home] + 0.5f));
+        check(distAtHome < 0.6, "Yugg physically arrived at House to rest");
+
+        // 2) Acıkan Yugg yemek için Depoya yürüyüp depodan mantar/et tüketmeli
+        g.people.energy[1] = 90;
+        g.people.hunger[1] = 65;
+        int foodBefore = g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM);
+        run(g, 80);
+        check(g.people.hunger[1] < 20 && g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM) < foodBefore,
+                "Hungry Yugg physically walked to Storage and ate food");
+
+        // 3) Korkan Yugg Tapınağa yürüyüp korkusunu düşürmeli
+        g.people.energy[2] = 90;
+        g.people.hunger[2] = 0;
+        g.people.fear[2] = 60;
+        run(g, 90);
+        check(g.people.fear[2] < 45, "Fearful Yugg visited Shrine and calmed down");
+    }
+
     public static void main(String[] args) throws Exception {
         for(int i=0;i<3;i++)campaign(i);
         productionAndSave();
@@ -255,6 +305,7 @@ public class CampaignTest {
         workshopAndHazard();
         life();
         multiStorageUpgradeAndDemolish();
+        physicalNeedsAndSlag();
         System.out.println("CampaignTest: "+tests+" checks passed");
     }
 }

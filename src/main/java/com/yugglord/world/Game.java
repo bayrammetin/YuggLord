@@ -87,6 +87,37 @@ public final class Game implements Serializable {
     public void announce(String s) { news = s; newsUntil = time + 180; }
     public int beds() { return 14 + sites.count[Sites.HOME] * 12; }
 
+    /**
+     * Aktif şantiyelerin henüz depodan çekilmemiş (ve işçilerin sırtında yolda olmayan) kalan malzeme ihtiyacını hesaplar,
+     * yeni bir şantiye kurmak için depolarda yeterli serbest mermer ve bazalt olup olmadığını doğrular.
+     */
+    public boolean canAffordBlueprint(int marbleCost, int basaltCost) {
+        int pendingMarble = 0;
+        int pendingBasalt = 0;
+        for (int i = 0; i < sites.size; i++) {
+            if (!sites.built[i]) {
+                pendingMarble += sites.marbleNeed[i];
+                pendingBasalt += sites.basaltNeed[i];
+            }
+        }
+        for (int i = 0; i < store.getStorageCount(); i++) {
+            if (!store.isStorageBuilt(i)) {
+                pendingMarble += store.marbleNeed[i];
+                pendingBasalt += store.basaltNeed[i];
+            }
+        }
+        for (int i = 0; i < mines.getMineCount(); i++) {
+            if (!mines.isMineBuilt(i)) {
+                pendingMarble += mines.marbleNeed[i];
+                pendingBasalt += mines.basaltNeed[i];
+            }
+        }
+        pendingMarble = Math.max(0, pendingMarble - people.carriedForBlueprints(RESOURCE_MARBLE));
+        pendingBasalt = Math.max(0, pendingBasalt - people.carriedForBlueprints(RESOURCE_BASALT));
+        return store.getTotalStoredAcrossAll(RESOURCE_MARBLE) >= pendingMarble + marbleCost
+                && store.getTotalStoredAcrossAll(RESOURCE_BASALT) >= pendingBasalt + basaltCost;
+    }
+
     public boolean sacrifice() {
         if (demand.sacrificesLeft() == 0 || people.getYuggCount() <= 3 || !people.sacrifice(this)) return false;
         world.getCentralAltar().sacrificeYuggs(1);
@@ -98,7 +129,6 @@ public final class Game implements Serializable {
         time++;
         if (time % 20 == 0) {
             people.needs(this);
-            if (time % 120 == 0) sites.drain();
             if (time % 600 == 0 && people.getYuggCount() < Math.min(beds(), YuggColonyManager.MAX_YUGGS)) {
                 if (people.getYuggCount() < 4 || time % 1200 != 0) {
                     people.spawnYugg(32, 37, JOB_IDLE);

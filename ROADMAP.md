@@ -26,7 +26,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
   - `StorageManager` ve tüm sistemlerdeki sabit tek depo (`slot 0`, `(35, 32)`) kilidinin kaldırılması; oyuncunun yeni **Depo** binaları inşa edebilmesi ve işçilerin/hatların en yakın uygun depoyu kullanması.
   - Bedelsiz çalışan Depo yükseltmesine (Seviye 1 → 2 → 3) gerçek kaynak maliyetleri eklenmesi.
   - Yanlış veya eski binaları kaldırabilmek için **Bina Yıkma (`demolish`)** ve kısmi kaynak iadesi mekaniğinin eklenmesi.
-- [ ] **1.2 — Fiziksel İnşa ve "Sihirli" Mekaniklerin Kaldırılması:**
+- [x] **1.2 — Fiziksel İnşa ve "Sihirli" Mekaniklerin Kaldırılması:**
   - **İnşa Süreci:** Yeni kurulan binaların anında belirmek yerine önce şantiye/iskele olarak yerleşmesi; Yugg'ların Depodan malzeme taşıyıp binayı fiziksel olarak inşa etmesi.
   - **Fiziksel Cüruf Lojistiği:** `Sites.drain()` içindeki uzaktan sihirli cüruf silme kodunun kaldırılması; Dökümhanede biriken cürufun Yugg'lar tarafından sırtlanıp **Atık Sahasına** fiziksel olarak taşınması (taşınmazsa dökümhanenin gerçekten tıkanması).
   - **Gerçek İhtiyaç Döngüsü:** Acıkan Yugg'un yemek (mantar/et) için Depoya/Aşevine yürümesi; yorulan Yugg'un olduğu yerde donmak yerine **Konut** binasına gidip dinlenmesi; korkan Yugg'un **Tapınak** ziyaret ederek veya merhem alarak sakinleşmesi.

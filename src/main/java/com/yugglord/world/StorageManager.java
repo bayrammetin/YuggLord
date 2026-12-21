@@ -20,12 +20,17 @@ public final class StorageManager implements java.io.Serializable {
 
     public static final int MAX_STORAGE_BUILDINGS = 64;
     public static final int BUILD_STORAGE_COST = 15; // 15 Mermer + 15 Bazalt
+    public static final int BUILD_STORAGE_WORK_TICKS = 18;
 
     private int storageCount = 0;
     private final int[] worldX = new int[MAX_STORAGE_BUILDINGS];
     private final int[] worldY = new int[MAX_STORAGE_BUILDINGS];
     private final byte[] levels = new byte[MAX_STORAGE_BUILDINGS];
     private final int[] totalStored = new int[MAX_STORAGE_BUILDINGS];
+    private final boolean[] built = new boolean[MAX_STORAGE_BUILDINGS];
+    final short[] marbleNeed = new short[MAX_STORAGE_BUILDINGS];
+    final short[] basaltNeed = new short[MAX_STORAGE_BUILDINGS];
+    final short[] workNeed = new short[MAX_STORAGE_BUILDINGS];
 
     // Düzleştirilmiş 1D stok dizisi: [slot * MAX_ITEM_TYPES + itemType]
     private final int[] inventory = new int[MAX_STORAGE_BUILDINGS * MAX_ITEM_TYPES];
@@ -62,10 +67,44 @@ public final class StorageManager implements java.io.Serializable {
         if (!canBuildStorage(g, wx, wy)) {
             return -1;
         }
-        if (!consumeResourcesAcrossAll(RESOURCE_MARBLE, getBuildMarbleCost(), RESOURCE_BASALT, getBuildBasaltCost())) {
+        if (!g.canAffordBlueprint(getBuildMarbleCost(), getBuildBasaltCost())) {
             return -1;
         }
-        return addStorageBuilding(g.world, wx, wy);
+        int slot = addStorageBuilding(g.world, wx, wy);
+        built[slot] = false;
+        marbleNeed[slot] = (short) getBuildMarbleCost();
+        basaltNeed[slot] = (short) getBuildBasaltCost();
+        workNeed[slot] = BUILD_STORAGE_WORK_TICKS;
+        return slot;
+    }
+
+    void completeBuild(int slot) {
+        checkSlot(slot);
+        built[slot] = true;
+        marbleNeed[slot] = 0;
+        basaltNeed[slot] = 0;
+        workNeed[slot] = 0;
+    }
+
+    public boolean isStorageBuilt(int slot) {
+        checkSlot(slot);
+        return built[slot];
+    }
+
+    public int getBuiltStorageCount() {
+        int n = 0;
+        for (int s = 0; s < storageCount; s++) {
+            if (built[s]) n++;
+        }
+        return n;
+    }
+
+    public int buildProgressPercent(int slot) {
+        checkSlot(slot);
+        if (built[slot]) return 100;
+        int total = BUILD_STORAGE_COST * 2 + BUILD_STORAGE_WORK_TICKS;
+        int left = marbleNeed[slot] + basaltNeed[slot] + workNeed[slot];
+        return Math.max(0, Math.min(99, 100 * (total - left) / Math.max(1, total)));
     }
 
     /**
@@ -96,6 +135,10 @@ public final class StorageManager implements java.io.Serializable {
         worldY[slot] = wy;
         levels[slot] = STORAGE_MIN_LEVEL;
         totalStored[slot] = 0;
+        built[slot] = true;
+        marbleNeed[slot] = 0;
+        basaltNeed[slot] = 0;
+        workNeed[slot] = 0;
 
         chunk.setSurfaceResource(lx, ly, RESOURCE_NONE, (short) 0);
         chunk.setBuildingEntity(lx, ly, STORAGE_ENTITY_ID_BASE + slot);
@@ -111,6 +154,9 @@ public final class StorageManager implements java.io.Serializable {
      */
     public boolean upgradeStorage(int slot) {
         checkSlot(slot);
+        if (!built[slot]) {
+            return false;
+        }
         byte currentLvl = levels[slot];
         if (currentLvl >= STORAGE_MAX_LEVEL) {
             return false;
@@ -125,16 +171,33 @@ public final class StorageManager implements java.io.Serializable {
     }
 
     /**
-     * Belirtilen slottaki Depo binasını yıkar (Kolonideki son depo yıkılamaz).
-     * İçindeki ürünleri kalan en yakın depolara aktarır ve toplam inşa/yükseltme bedelinin %50'sini iade eder.
+     * Belirtilen slottaki Depo binasını veya depo şantiyesini yıkar (Kolonideki son tamamlanmış depo yıkılamaz).
+     * İçindeki ürünleri kalan en yakın depolara aktarır; tamamlanmışsa bedelin %50'sini, şantiyeyse teslim edilenin %100'ünü iade eder.
      */
     public boolean demolishStorage(Game g, int slot) {
-        if (slot < 0 || slot >= storageCount || storageCount <= 1) {
+        if (slot < 0 || slot >= storageCount) {
+            return false;
+        }
+        boolean wasBuilt = built[slot];
+        if (wasBuilt && getBuiltStorageCount() <= 1) {
             return false;
         }
         int wx = worldX[slot];
         int wy = worldY[slot];
         byte lvl = levels[slot];
+        int refundMarble;
+        int refundBasalt;
+        if (wasBuilt) {
+            int invested = BUILD_STORAGE_COST;
+            for (byte l = 1; l < lvl; l++) {
+                invested += getUpgradeMarbleCost(l);
+            }
+            refundMarble = invested / 2;
+            refundBasalt = invested / 2;
+        } else {
+            refundMarble = BUILD_STORAGE_COST - marbleNeed[slot];
+            refundBasalt = BUILD_STORAGE_COST - basaltNeed[slot];
+        }
 
         int baseIdx = slot * MAX_ITEM_TYPES;
         for (int k = 0; k < MAX_ITEM_TYPES; k++) {
@@ -156,6 +219,10 @@ public final class StorageManager implements java.io.Serializable {
             worldY[slot] = worldY[last];
             levels[slot] = levels[last];
             totalStored[slot] = totalStored[last];
+            built[slot] = built[last];
+            marbleNeed[slot] = marbleNeed[last];
+            basaltNeed[slot] = basaltNeed[last];
+            workNeed[slot] = workNeed[last];
             int lastBase = last * MAX_ITEM_TYPES;
             for (int k = 0; k < MAX_ITEM_TYPES; k++) {
                 inventory[baseIdx + k] = inventory[lastBase + k];
@@ -166,9 +233,12 @@ public final class StorageManager implements java.io.Serializable {
                 movedChunk.setBuildingEntity(WorldGrid.toLocalCoord(worldX[slot]), WorldGrid.toLocalCoord(worldY[slot]),
                         STORAGE_ENTITY_ID_BASE + slot);
             }
-        } else {
-            totalStored[last] = 0;
         }
+        totalStored[last] = 0;
+        built[last] = false;
+        marbleNeed[last] = 0;
+        basaltNeed[last] = 0;
+        workNeed[last] = 0;
 
         // Yıkılan deponun içindeki stokları kalan en yakın depolara aktar
         for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
@@ -178,14 +248,8 @@ public final class StorageManager implements java.io.Serializable {
             }
         }
 
-        // Toplam harcanan inşaat + yükseltme maliyetinin %50'sini iade et
-        int invested = BUILD_STORAGE_COST;
-        for (byte l = 1; l < lvl; l++) {
-            invested += getUpgradeMarbleCost(l);
-        }
-        int refund = invested / 2;
-        depositNearest(wx, wy, RESOURCE_MARBLE, refund);
-        depositNearest(wx, wy, RESOURCE_BASALT, refund);
+        if (refundMarble > 0) depositNearest(wx, wy, RESOURCE_MARBLE, refundMarble);
+        if (refundBasalt > 0) depositNearest(wx, wy, RESOURCE_BASALT, refundBasalt);
 
         g.people.onStorageDemolished(slot, last);
         g.routes.onStorageDemolished(g, wx, wy);
@@ -203,6 +267,9 @@ public final class StorageManager implements java.io.Serializable {
 
     public int getCapacity(int slot) {
         checkSlot(slot);
+        if (!built[slot]) {
+            return 0;
+        }
         return getCapacityForLevel(levels[slot]);
     }
 
@@ -379,13 +446,35 @@ public final class StorageManager implements java.io.Serializable {
     }
 
     /**
+     * Verilen dünya koordinatına en yakın ve içinde yemek (önce Et, yoksa Mantar) bulunan tamamlanmış Depo slotunu döner (Yoksa -1).
+     */
+    public int findNearestStorageWithFood(int fromWx, int fromWy) {
+        int bestSlot = -1;
+        int bestDistSq = Integer.MAX_VALUE;
+        for (int s = 0; s < storageCount; s++) {
+            if (!built[s]) continue;
+            if (getStoredAmount(s, ITEM_MEAT) <= 0 && getStoredAmount(s, RESOURCE_WILD_MUSHROOM) <= 0) {
+                continue;
+            }
+            int dx = worldX[s] - fromWx;
+            int dy = worldY[s] - fromWy;
+            int distSq = dx * dx + dy * dy;
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq;
+                bestSlot = s;
+            }
+        }
+        return bestSlot;
+    }
+
+    /**
      * Verilen dünya koordinatına en yakın ve içinde istenen kaynak bulunan Depo slotunu döner (Yoksa -1).
      */
     public int findNearestStorageWithItem(int fromWx, int fromWy, byte itemType) {
         int bestSlot = -1;
         int bestDistSq = Integer.MAX_VALUE;
         for (int s = 0; s < storageCount; s++) {
-            if (getStoredAmount(s, itemType) <= 0) {
+            if (!built[s] || getStoredAmount(s, itemType) <= 0) {
                 continue;
             }
             int dx = worldX[s] - fromWx;

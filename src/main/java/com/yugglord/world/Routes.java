@@ -19,7 +19,8 @@ public final class Routes implements java.io.Serializable {
     public int targetStorageSlot(Game g, int i) {
         if (mode[i] == 0 || pathX[i] == null || pathX[i].length == 0) return -1;
         int end = pathX[i].length - 1;
-        return g.store.getStorageSlotAt(pathX[i][end], pathY[i][end]);
+        int slot = g.store.getStorageSlotAt(pathX[i][end], pathY[i][end]);
+        return (slot >= 0 && g.store.isStorageBuilt(slot)) ? slot : -1;
     }
 
     private static float interpolate(int[] axis, float d) {
@@ -36,9 +37,9 @@ public final class Routes implements java.io.Serializable {
         return false;
     }
 
-    // Only runs on a construction command (or storage relocation). BFS reaches the nearest reachable Storage building.
+    // Only runs on a construction command (or storage relocation). BFS reaches the nearest reachable built Storage building.
     private boolean plan(Game g, int i) {
-        if (g.store.getStorageCount() <= 0) return false;
+        if (g.store.getBuiltStorageCount() <= 0) return false;
         int cells = g.world.getLoadedChunkCount() * TILES_PER_CHUNK;
         int[] xs = new int[cells], ys = new int[cells], parent = new int[cells];
         var visited = new java.util.IdentityHashMap<Chunk,java.util.BitSet>();
@@ -50,7 +51,8 @@ public final class Routes implements java.io.Serializable {
         for (int head = 0; head < tail; head++) {
             for (int dir = 0; dir < 4; dir++) {
                 int x = xs[head]+DX[dir], y = ys[head]+DY[dir];
-                if (g.store.getStorageSlotAt(x, y) >= 0) {
+                int storeSlot = g.store.getStorageSlotAt(x, y);
+                if (storeSlot >= 0 && g.store.isStorageBuilt(storeSlot)) {
                     int n = 1;
                     for (int p = head; p >= 0; p = parent[p]) n++;
                     pathX[i] = new int[n];
@@ -135,7 +137,7 @@ public final class Routes implements java.io.Serializable {
 
     void tick(Game g) {
         for (int i = 0; i < g.mines.getMineCount(); i++) {
-            if (mode[i] == 0) continue;
+            if (mode[i] == 0 || !g.mines.isMineBuilt(i)) continue;
             int dstSlot = targetStorageSlot(g, i);
             if (dstSlot < 0) {
                 if (!plan(g, i)) continue;

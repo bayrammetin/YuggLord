@@ -96,7 +96,8 @@ public final class TileConstants {
     public static final byte JOB_MINE_HAULER = 7;     // Maden iç rezervinde biriken cevherleri Depoya taşıyan taşımacı
     public static final byte JOB_CRAFTER = 8;
     public static final byte JOB_DRIVER = 9;
-    public static final int TOTAL_JOB_TYPES = 10;
+    public static final byte JOB_HUNTER = 10;         // Avcı / Bakıcı Yugg (Fiziksel avlama ve evcilleştirme)
+    public static final int TOTAL_JOB_TYPES = 11;
 
     public static String getResourceDisplayName(byte resType) {
         return switch (resType) {

@@ -21,7 +21,7 @@ public final class MapPreviewApp extends Playfield {
             .toAbsolutePath().getParent().resolve("saves/colony.dat");
     private static final int WORK=1, BUILD=2, STOCK=3, HELP=4, MINE=5, SITE=6, ANIMAL=7, CAVE=8;
     private static final String[] JOBS={"Boşta","Bakır","Mermer","Bazalt","Mantar","Sunak taşıyıcısı",
-            "Madenci","Maden taşıyıcısı","Üretim işçisi","Lokomotifçi"};
+            "Madenci","Maden taşıyıcısı","Üretim işçisi","Lokomotifçi","Avcı / Bakıcı"};
     private final SimulationEngine engine=new SimulationEngine();
     private int panel,placing=-1,selected,dropdown=-1,caveX,caveY;
     private int px=18,py=82,dragX,dragY;
@@ -408,9 +408,10 @@ public final class MapPreviewApp extends Playfield {
             case MINE -> 525-33*(8-g.mines.getUnlockedTunnelCount(selected));
             case STOCK -> 540;
             case BUILD -> 540;
-            case WORK -> 441;
+            case WORK -> 479;
             case HELP -> 492;
             case SITE -> 312;
+            case ANIMAL -> 225;
             default -> 181;
         };
         int width=384;
@@ -432,20 +433,33 @@ public final class MapPreviewApp extends Playfield {
             case MINE -> mine(x,y);
             case SITE -> site(x,y);
             case ANIMAL -> {
+                if(selected<0 || selected>=g.fauna.size || g.fauna.respawn[selected]!=0){open(0);break;}
                 label(Fauna.name(selected)+"    •    Binekler  "+g.fauna.mounts,x,y,BODY,TEXT);
-                if(button("Avla    +12 et",x,y+47,165,40,RED)){
-                    if(g.fauna.interact(g,selected,false))open(0);else flash("Depoda yer yok");
-                }
-                if(button("Evcilleştir    6 mantar",x+174,y+47,176,40,MINT)){
-                    if(g.fauna.interact(g,selected,true))open(0);else flash("6 mantar gerekli");
+                label("Avcı / Bakıcı Yugg: "+g.people.getJobCount(JOB_HUNTER),x,y+28,SMALL,BLUE);
+                if(button("+ Avcı ata",x+230,y+23,120,28,MINT) && !g.people.assignIdleWorkerToJob(JOB_HUNTER))
+                    flash("Boşta Yugg yok");
+                if(g.fauna.order[selected]==Fauna.ORDER_NONE){
+                    if(button("Avla    +12 et",x,y+66,165,40,RED)){
+                        if(g.fauna.interact(g,selected,false))flash("Av emri verildi • Yugg yola çıkıyor");
+                        else flash("Depolarda yer yok");
+                    }
+                    if(button("Evcilleştir    6 mantar",x+174,y+66,176,40,MINT)){
+                        if(g.fauna.interact(g,selected,true))flash("Evcilleştirme emri verildi • 6 mantar taşınacak");
+                        else flash("6 mantar gerekli");
+                    }
+                }else{
+                    String ord=g.fauna.order[selected]==Fauna.ORDER_TAME?"Evcilleştirme sürüyor (6 mantar)":"Av emri sürüyor (+12 et taşınacak)";
+                    label(ord,x,y+68,SMALL,GOLD);
+                    if(button("Emri iptal et",x,y+96,350,34,RED))g.fauna.cancelOrder(g,selected);
                 }
             }
             case CAVE -> {
-                label("15 mermer  •  15 bazalt",x,y,BODY,TEXT);
-                if(button("Maden kur",x,y+46,350,40,MINT)){
-                    if(g.mines.getMineCount()<MAX_MINES && g.mines.constructMineOnCave(g.world,caveX,caveY,g.store)>=0)
+                label("15 mermer  •  15 bazalt  (Fiziksel şantiye)",x,y,BODY,TEXT);
+                if(button("Maden şantiyesi kur",x,y+46,350,40,MINT)){
+                    if(g.mines.getMineCount()<MAX_MINES && g.canAffordBlueprint(15,15)
+                            && g.mines.constructMineOnCave(g.world,caveX,caveY,g.store)>=0)
                         inspectCave();
-                    else flash("Maden sınırını ve stokları kontrol et");
+                    else flash("Maden sınırını ve serbest stokları kontrol et");
                 }
             }
         }
@@ -464,6 +478,7 @@ public final class MapPreviewApp extends Playfield {
                 case JOB_HAUL_TO_ALTAR -> art.altar;
                 case JOB_MINE_HAULER -> art.mines[1];
                 case JOB_CRAFTER -> art.sites[2];
+                case JOB_HUNTER -> art.animals[0];
                 default -> art.wagon;
             },x,a,28);
             label(JOBS[role],x+37,a+4,BODY,role==JOB_HAUL_TO_ALTAR?GOLD:TEXT);
@@ -471,7 +486,7 @@ public final class MapPreviewApp extends Playfield {
             center(""+p.getJobCount(role),x+287,a+4,BODY,TEXT);
             if(button("+",x+314,a,36,30,MINT) && !p.assignIdleWorkerToJob(role))flash("Boşta Yugg yok");
         }
-        label("Sunak taşıyıcıları kotayı otomatik izler.",x,y+350,SMALL,MUTED);
+        label("Sunak taşıyıcıları kotayı otomatik izler.",x,y+388,SMALL,MUTED);
     }
 
     private void buildings(int x,int y){
@@ -482,8 +497,8 @@ public final class MapPreviewApp extends Playfield {
         label("Depo",x+55,depY+1,BODY,TEXT);
         label("500 kapasite • En yakın lojistik",x+55,depY+23,SMALL,MUTED);
         if(button(depCost+" + "+depCost,x+276,depY+4,74,33,MINT)){
-            if(!g.store.hasEnoughAcrossAll(RESOURCE_BASALT,depCost) || !g.store.hasEnoughAcrossAll(RESOURCE_MARBLE,depCost))
-                flash("Yeterli mermer ve bazalt yok");
+            if(!g.canAffordBlueprint(depCost,depCost))
+                flash("Serbest mermer ve bazalt stoku yetersiz");
             else {open(0);placing=PLACE_STORAGE;return;}
         }
         for(int t=0;t<Sites.NAMES.length;t++){
@@ -494,8 +509,8 @@ public final class MapPreviewApp extends Playfield {
             label(Sites.INFO[t],x+55,a+23,SMALL,MUTED);
             if(button(locked?"1. sunu":Sites.COST[t]+" + "+Sites.COST[t],x+276,a+4,74,33,locked?MUTED:MINT)){
                 if(locked)flash("Önce ilk sunuyu tamamla");
-                else if(!g.store.hasEnoughAcrossAll(RESOURCE_BASALT,Sites.COST[t]) || !g.store.hasEnoughAcrossAll(RESOURCE_MARBLE,Sites.COST[t]))
-                    flash("Yeterli mermer ve bazalt yok");
+                else if(!g.canAffordBlueprint(Sites.COST[t],Sites.COST[t]))
+                    flash("Serbest mermer ve bazalt stoku yetersiz");
                 else {open(0);placing=t;return;}
             }
         }
@@ -507,15 +522,18 @@ public final class MapPreviewApp extends Playfield {
         selected=Math.clamp(selected,0,s.getStorageCount()-1);
         int slot=selected;
         byte lvl=s.getStorageLevel(slot);
-        label("Depo #"+(slot+1)+"/"+s.getStorageCount()+"  •  S"+lvl+"  •  "+s.getTotalStoredInSlot(slot)+"/"+s.getCapacity(slot),x,y,SMALL,BLUE);
+        boolean isBuilt=s.isStorageBuilt(slot);
+        label("Depo #"+(slot+1)+"/"+s.getStorageCount()+"  •  "+(isBuilt?("S"+lvl+"  •  "+s.getTotalStoredInSlot(slot)+"/"+s.getCapacity(slot)):("Şantiye %"+s.buildProgressPercent(slot))),x,y,SMALL,BLUE);
         if(s.getStorageCount()>1){
             if(button("<",x+262,y-4,26,26,TEXT))selected=(slot+s.getStorageCount()-1)%s.getStorageCount();
             if(button(">",x+291,y-4,26,26,TEXT))selected=(slot+1)%s.getStorageCount();
             if(button("Git",x+320,y-4,30,26,GOLD))focus(s.getStorageWorldX(selected),s.getStorageWorldY(selected));
         }
-        bar(x,y+25,350,s.getTotalStoredInSlot(slot),s.getCapacity(slot),MINT);
+        bar(x,y+25,350,isBuilt?s.getTotalStoredInSlot(slot):s.buildProgressPercent(slot),isBuilt?s.getCapacity(slot):100,isBuilt?MINT:GOLD);
         int rowY=y+38;
-        if(lvl<3){
+        if(!isBuilt){
+            label("Yugg'lar malzeme taşıyor...",x,rowY+5,SMALL,GOLD);
+        }else if(lvl<3){
             int upCost=StorageManager.getUpgradeMarbleCost(lvl);
             if(button("S"+(lvl+1)+" Yükselt  •  "+upCost+" + "+upCost,x,rowY,214,29,MINT)){
                 if(!s.upgradeStorage(slot))flash("Yükseltme için "+upCost+" mermer ve "+upCost+" bazalt gerekli");
@@ -523,10 +541,10 @@ public final class MapPreviewApp extends Playfield {
         }else{
             label("Maksimum seviye (S3)",x,rowY+5,SMALL,GOLD);
         }
-        if(s.getStorageCount()>1 && button("Yık (+%50)",x+224,rowY,126,29,RED)){
+        if((!isBuilt || s.getBuiltStorageCount()>1) && button(isBuilt?"Yık (+%50)":"İptal et",x+224,rowY,126,29,RED)){
             if(s.demolishStorage(g,slot)){
                 selected=Math.clamp(slot,0,s.getStorageCount()-1);
-                flash("Depo yıkıldı • Stoklar aktarıldı ve %50 iade edildi");
+                flash(isBuilt?"Depo yıkıldı • Stoklar aktarıldı ve %50 iade edildi":"Depo şantiyesi iptal edildi");
                 return;
             }
         }
@@ -554,6 +572,18 @@ public final class MapPreviewApp extends Playfield {
         icon(art.sites[t],x,y,56);
         label(Sites.NAMES[t],x+69,y+2,BODY,TEXT);
         label(Sites.INFO[t],x+69,y+29,SMALL,MUTED);
+        if(!s.built[selected]){
+            label("Şantiye inşa ediliyor  •  %"+s.buildProgressPercent(selected),x,y+78,BODY,GOLD);
+            bar(x,y+110,350,s.buildProgressPercent(selected),100,GOLD);
+            label("Kalan malzeme: "+s.marbleNeed[selected]+" mermer, "+s.basaltNeed[selected]+" bazalt",x,y+132,SMALL,MUTED);
+            if(button("Şantiyeyi iptal et",x,y+208,350,34,RED)){
+                if(s.demolish(g,selected)){
+                    flash(Sites.NAMES[t]+" şantiyesi iptal edildi");
+                    open(0);
+                }
+            }
+            return;
+        }
         if(Sites.works(t)){
             if(button(s.paused[selected]?"Başlat":"Durdur",x+241,y+74,109,34,GOLD))s.paused[selected]=!s.paused[selected];
             label("Üretim işçisi    "+g.people.getJobCount(JOB_CRAFTER),x,y+78,BODY,BLUE);
@@ -587,7 +617,8 @@ public final class MapPreviewApp extends Playfield {
         MineManager m=g.mines;
         int i=selected,n=m.getUnlockedTunnelCount(i);
         byte level=m.getMineLevel(i);
-        label("S"+level+"    •    "+m.getTotalInsideWorkersInMine(i)+" içeride",x+100,y-37,SMALL,BLUE);
+        boolean mineBuilt=m.isMineBuilt(i);
+        label(mineBuilt?("S"+level+"    •    "+m.getTotalInsideWorkersInMine(i)+" içeride"):("Şantiye %"+m.buildProgressPercent(i)),x+100,y-37,SMALL,mineBuilt?BLUE:GOLD);
         if(button("Yık",x+262,y-43,54,26,RED)){
             if(m.demolishMine(g,i)){
                 flash("Maden yıkıldı • %50 malzeme iade edildi");

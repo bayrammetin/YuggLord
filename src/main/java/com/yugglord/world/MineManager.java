@@ -34,6 +34,7 @@ public final class MineManager implements java.io.Serializable {
     private static final long serialVersionUID = 1L;
 
     public static final int MAX_MINES = 64;
+    public static final int BUILD_MINE_WORK_TICKS = 20;
 
     // Bir tüneldeki 1 Yugg'un 1 birim cevher üretmesi için gereken iş-tick eşiği
     // (20 TPS'de: 1 Yugg 40 tick = 2 saniyede 1 cevher; 5 Yugg 8 tick = 0.4 saniyede 1 cevher üretir)
@@ -59,6 +60,10 @@ public final class MineManager implements java.io.Serializable {
     private final byte[] levels = new byte[MAX_MINES];
     private final byte[] unlockedTunnelCounts = new byte[MAX_MINES];
     private final int[] totalReserveStored = new int[MAX_MINES];
+    private final boolean[] built = new boolean[MAX_MINES];
+    final short[] marbleNeed = new short[MAX_MINES];
+    final short[] basaltNeed = new short[MAX_MINES];
+    final short[] workNeed = new short[MAX_MINES];
 
     // --- TÜNEL SoA DİZİLERİ (Düzleştirilmiş 1D: [mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx]) ---
     private final byte[] tunnelResourceTypes = new byte[MAX_MINES * MAX_TUNNELS_PER_MINE];
@@ -187,9 +192,8 @@ public final class MineManager implements java.io.Serializable {
         }
 
         if (storageManager != null) {
-            if (!storageManager.consumeResourcesAcrossAll(
-                    RESOURCE_MARBLE, getBuildMineMarbleCost(),
-                    RESOURCE_BASALT, getBuildMineBasaltCost())) {
+            if (!storageManager.hasEnoughAcrossAll(RESOURCE_MARBLE, getBuildMineMarbleCost())
+                    || !storageManager.hasEnoughAcrossAll(RESOURCE_BASALT, getBuildMineBasaltCost())) {
                 return -1;
             }
         }
@@ -200,6 +204,17 @@ public final class MineManager implements java.io.Serializable {
         levels[mineSlot] = MINE_MIN_LEVEL;
         unlockedTunnelCounts[mineSlot] = 1; // Seviye 1'de 1 tünel açık başlar
         totalReserveStored[mineSlot] = 0;
+        if (storageManager == null) {
+            built[mineSlot] = true;
+            marbleNeed[mineSlot] = 0;
+            basaltNeed[mineSlot] = 0;
+            workNeed[mineSlot] = 0;
+        } else {
+            built[mineSlot] = false;
+            marbleNeed[mineSlot] = (short) getBuildMineMarbleCost();
+            basaltNeed[mineSlot] = (short) getBuildMineBasaltCost();
+            workNeed[mineSlot] = BUILD_MINE_WORK_TICKS;
+        }
 
         int baseTunnelIdx = mineSlot * MAX_TUNNELS_PER_MINE;
         for (int t = 0; t < MAX_TUNNELS_PER_MINE; t++) {
@@ -240,26 +255,45 @@ public final class MineManager implements java.io.Serializable {
             }
         }
 
-        // Harcanan kaynakların (inşa + seviye yükseltmeleri + tüneller + varsa hat) %50'sini hesapla ve iade et
-        int marbleInvested = getBuildMineMarbleCost();
-        int basaltInvested = getBuildMineBasaltCost();
+        // Harcanan kaynakların (inşa + seviye yükseltmeleri + tüneller + varsa hat) iadesini hesapla
+        boolean wasBuilt = built[mineSlot];
+        int refundMarble;
+        int refundBasalt;
         int copperInvested = 0;
-        for (byte l = 1; l < lvl; l++) {
-            basaltInvested += getUpgradeMineBasaltCost(l);
-            copperInvested += getUpgradeMineCopperCost(l);
-        }
-        for (int t = 1; t < openTunnels; t++) {
-            copperInvested += getUnlockTunnelCopperCost(t);
-            marbleInvested += getUnlockTunnelMarbleCost(t);
-        }
-        int routeMode = g.routes.mode[mineSlot];
-        if (routeMode >= Routes.CHANNEL) {
-            basaltInvested += 10;
-            copperInvested += 10;
-        }
-        if (routeMode == Routes.TRAIN) {
-            basaltInvested += 10;
-            copperInvested += 20;
+        if (wasBuilt) {
+            int marbleInvested = getBuildMineMarbleCost();
+            int basaltInvested = getBuildMineBasaltCost();
+            for (byte l = 1; l < lvl; l++) {
+                basaltInvested += getUpgradeMineBasaltCost(l);
+                copperInvested += getUpgradeMineCopperCost(l);
+            }
+            for (int t = 1; t < openTunnels; t++) {
+                copperInvested += getUnlockTunnelCopperCost(t);
+                marbleInvested += getUnlockTunnelMarbleCost(t);
+            }
+            int routeMode = g.routes.mode[mineSlot];
+            if (routeMode >= Routes.CHANNEL) {
+                basaltInvested += 10;
+                copperInvested += 10;
+            }
+            if (routeMode == Routes.TRAIN) {
+                basaltInvested += 10;
+                copperInvested += 20;
+            }
+            refundMarble = marbleInvested / 2;
+            refundBasalt = basaltInvested / 2;
+        } else {
+            refundMarble = getBuildMineMarbleCost() - marbleNeed[mineSlot];
+            refundBasalt = getBuildMineBasaltCost() - basaltNeed[mineSlot];
+            int routeMode = g.routes.mode[mineSlot];
+            if (routeMode >= Routes.CHANNEL) {
+                refundBasalt += 5;
+                copperInvested += 10;
+            }
+            if (routeMode == Routes.TRAIN) {
+                refundBasalt += 5;
+                copperInvested += 20;
+            }
         }
         if (g.routes.amount[mineSlot] > 0) {
             g.store.depositNearest(wx, wy, g.routes.item[mineSlot], g.routes.amount[mineSlot]);
@@ -277,6 +311,10 @@ public final class MineManager implements java.io.Serializable {
             levels[mineSlot] = levels[last];
             unlockedTunnelCounts[mineSlot] = unlockedTunnelCounts[last];
             totalReserveStored[mineSlot] = totalReserveStored[last];
+            built[mineSlot] = built[last];
+            marbleNeed[mineSlot] = marbleNeed[last];
+            basaltNeed[mineSlot] = basaltNeed[last];
+            workNeed[mineSlot] = workNeed[last];
 
             int dstTunnelBase = mineSlot * MAX_TUNNELS_PER_MINE;
             int srcTunnelBase = last * MAX_TUNNELS_PER_MINE;
@@ -311,13 +349,39 @@ public final class MineManager implements java.io.Serializable {
             }
         }
 
+        built[last] = false;
+        marbleNeed[last] = 0;
+        basaltNeed[last] = 0;
+        workNeed[last] = 0;
+
         g.onMineSwapRemoved(mineSlot, last);
-        g.store.depositNearest(wx, wy, RESOURCE_MARBLE, marbleInvested / 2);
-        g.store.depositNearest(wx, wy, RESOURCE_BASALT, basaltInvested / 2);
+        if (refundMarble > 0) g.store.depositNearest(wx, wy, RESOURCE_MARBLE, refundMarble);
+        if (refundBasalt > 0) g.store.depositNearest(wx, wy, RESOURCE_BASALT, refundBasalt);
         if (copperInvested > 0) {
             g.store.depositNearest(wx, wy, RESOURCE_COPPER, copperInvested / 2);
         }
         return true;
+    }
+
+    void completeBuild(int mineSlot) {
+        checkMineSlot(mineSlot);
+        built[mineSlot] = true;
+        marbleNeed[mineSlot] = 0;
+        basaltNeed[mineSlot] = 0;
+        workNeed[mineSlot] = 0;
+    }
+
+    public boolean isMineBuilt(int mineSlot) {
+        checkMineSlot(mineSlot);
+        return built[mineSlot];
+    }
+
+    public int buildProgressPercent(int mineSlot) {
+        checkMineSlot(mineSlot);
+        if (built[mineSlot]) return 100;
+        int total = getBuildMineMarbleCost() + getBuildMineBasaltCost() + BUILD_MINE_WORK_TICKS;
+        int left = marbleNeed[mineSlot] + basaltNeed[mineSlot] + workNeed[mineSlot];
+        return Math.max(0, Math.min(99, 100 * (total - left) / Math.max(1, total)));
     }
 
     /**
@@ -330,6 +394,9 @@ public final class MineManager implements java.io.Serializable {
      */
     public boolean upgradeMineLevel(int mineSlot, StorageManager storageManager) {
         checkMineSlot(mineSlot);
+        if (!built[mineSlot]) {
+            return false;
+        }
         byte currentLvl = levels[mineSlot];
         if (currentLvl >= MINE_MAX_LEVEL) {
             return false;
@@ -353,6 +420,9 @@ public final class MineManager implements java.io.Serializable {
      */
     public boolean unlockNewTunnel(int mineSlot, StorageManager storageManager) {
         checkMineSlot(mineSlot);
+        if (!built[mineSlot]) {
+            return false;
+        }
         byte lvl = levels[mineSlot];
         int currentTunnels = unlockedTunnelCounts[mineSlot];
         int maxTunnels = getMaxTunnelsForLevel(lvl);
@@ -421,7 +491,7 @@ public final class MineManager implements java.io.Serializable {
 
     void updateTick(int[] downtime) {
         for (int m = 0; m < mineCount; m++) {
-            if (downtime != null && downtime[m] > 0) continue;
+            if (!built[m] || (downtime != null && downtime[m] > 0)) continue;
             int openTunnels = unlockedTunnelCounts[m];
             int baseIdx = m * MAX_TUNNELS_PER_MINE;
 
@@ -541,6 +611,14 @@ public final class MineManager implements java.io.Serializable {
     void onWorkerEnteredTunnel(int mineSlot, int tunnelIdx) {
         checkMineAndTunnel(mineSlot, tunnelIdx);
         tunnelInsideWorkers[mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx]++;
+    }
+
+    void onWorkerLeftTunnelTemporarily(int mineSlot, int tunnelIdx) {
+        checkMineAndTunnel(mineSlot, tunnelIdx);
+        int flatIdx = mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx;
+        if (tunnelInsideWorkers[flatIdx] > 0) {
+            tunnelInsideWorkers[flatIdx]--;
+        }
     }
 
     void onWorkerUnassignedFromTunnel(int mineSlot, int tunnelIdx, boolean wasInside) {

@@ -88,6 +88,21 @@ class Playfield extends ApplicationAdapter {
     }
     void focus(int x,int y){cx=x+.5f;cy=y+.5f;tile=43;}
 
+    void drawScaffold(TextureRegion r, float cxTile, float cyTile, float scale, int tileX, int tileY, int progressPct) {
+        int size = Math.max(4, Math.round(tile * scale));
+        sprite(r, sx(cxTile) - size / 2f, sy(cyTile) - size / 2f, size, size, 0xd8a868, .44f);
+        int px = sx(tileX), py = sy(tileY), tw = Math.max(4, (int) tile);
+        frame(px, py, tw, tw, GOLD);
+        if (tile >= 16) {
+            int bw = Math.max(12, tw - 4);
+            box(px + 2, py + tw - 6, bw, 4, INK);
+            box(px + 2, py + tw - 6, bw * progressPct / 100, 4, MINT);
+        }
+        if (tile > 18) {
+            tag("ŞANTİYE %" + progressPct, sx(tileX + .5f), sy(tileY - .35f) - 18, GOLD);
+        }
+    }
+
     static int terrainHash(int x,int y){
         int h=x*374761393+y*668265263;
         h=(h^(h>>>13))*1274126177;
@@ -194,18 +209,32 @@ class Playfield extends ApplicationAdapter {
             if(!world.hasFlagAt(x,y,FLAG_CAVE_ENTRANCE))continue;
             int i=g.mines.getMineSlotAt(x,y);
             boolean mine=i>=0;
-            if(mode==3 && mine && g.hazard[i]!=0)spot(x+.5f,y+.5f,8,TINT[3],1);
-            if(mode==4 && mine)spot(x+.5f,y+.5f,5,TINT[4],Math.min(1,g.mines.getTotalInsideWorkersInMine(i)/5f));
-            if(mine)unit(art.mines[g.mines.getMineLevel(i)],x+.5f,y+.35f,1.5f+(g.mines.getMineLevel(i)-1)/2*.25f);
-            else unit(art.cave,x+.5f,y+.5f,1.6f);
-            if(tile>18)tag(mine?"MADEN":"MAĞARA",sx(x+.5f),sy(y-.6f)-18,mine?GOLD:TEXT);
-            else box(sx(x+.5f)-3,sy(y+.5f)-3,7,7,GOLD);
-            if(mine && g.hazard[i]!=0) tag(Game.HAZARDS[g.hazard[i]],sx(x+.5f),sy(y+1.4f),RED);
-            if(x==tx && y==ty)inspection=mine?"Maden  •  Seviye "+g.mines.getMineLevel(i):"Mağara  •  Maden kur";
+            boolean mineBuilt=mine && g.mines.isMineBuilt(i);
+            if(mode==3 && mineBuilt && g.hazard[i]!=0)spot(x+.5f,y+.5f,8,TINT[3],1);
+            if(mode==4 && mineBuilt)spot(x+.5f,y+.5f,5,TINT[4],Math.min(1,g.mines.getTotalInsideWorkersInMine(i)/5f));
+            if(mine && !mineBuilt){
+                unit(art.cave,x+.5f,y+.5f,1.6f);
+                drawScaffold(art.mines[1],x+.5f,y+.35f,1.5f,x,y,g.mines.buildProgressPercent(i));
+            } else if(mine){
+                unit(art.mines[g.mines.getMineLevel(i)],x+.5f,y+.35f,1.5f+(g.mines.getMineLevel(i)-1)/2*.25f);
+                if(tile>18)tag("MADEN",sx(x+.5f),sy(y-.6f)-18,GOLD);
+                else box(sx(x+.5f)-3,sy(y+.5f)-3,7,7,GOLD);
+            } else {
+                unit(art.cave,x+.5f,y+.5f,1.6f);
+                if(tile>18)tag("MAĞARA",sx(x+.5f),sy(y-.6f)-18,TEXT);
+                else box(sx(x+.5f)-3,sy(y+.5f)-3,7,7,GOLD);
+            }
+            if(mineBuilt && g.hazard[i]!=0) tag(Game.HAZARDS[g.hazard[i]],sx(x+.5f),sy(y+1.4f),RED);
+            if(x==tx && y==ty)inspection=mine?(mineBuilt?"Maden  •  Seviye "+g.mines.getMineLevel(i):"Maden şantiyesi  •  %"+g.mines.buildProgressPercent(i)):"Mağara  •  Maden kur";
         }
         Sites sites=g.sites;
         for(int i=0;i<sites.size;i++){
             int x=sites.x[i],y=sites.y[i],kind=sites.type[i];
+            if(!sites.built[i]){
+                drawScaffold(art.sites[kind],x+.5f,y+.4f,1.35f,x,y,sites.buildProgressPercent(i));
+                if(x==tx && y==ty)inspection=Sites.NAMES[kind]+" şantiyesi  •  %"+sites.buildProgressPercent(i);
+                continue;
+            }
             boolean stuck=sites.slag[i]>=Sites.SLAG_LIMIT;
             if(kind==Sites.FOUNDRY && (mode==1 || mode==0))spot(x+.5f,y+.5f,mode==1?6:2,TINT[1],.85f);
             if(mode==3 && stuck)spot(x+.5f,y+.5f,5,TINT[3],1);
@@ -218,6 +247,12 @@ class Playfield extends ApplicationAdapter {
         for(int i=0;i<g.store.getStorageCount();i++){
             int sxPos=g.store.getStorageWorldX(i),syPos=g.store.getStorageWorldY(i);
             byte sLvl=g.store.getStorageLevel(i);
+            if(!g.store.isStorageBuilt(i)){
+                drawScaffold(art.stores[1],sxPos+.5f,syPos+.45f,1.5f,sxPos,syPos,g.store.buildProgressPercent(i));
+                if(tx==sxPos && ty==syPos)
+                    inspection="Depo şantiyesi  •  %"+g.store.buildProgressPercent(i);
+                continue;
+            }
             unit(art.stores[sLvl],sxPos+.5f,syPos+.45f,1.5f);
             if(tile>20)tag("DEPO S"+sLvl,sx(sxPos+.5f),sy(syPos-.4f)-19,BLUE);
             if(tx==sxPos && ty==syPos)
@@ -226,8 +261,10 @@ class Playfield extends ApplicationAdapter {
         for(int i=0;i<g.fauna.size;i++)if(g.fauna.respawn[i]==0){
             int x=g.fauna.x[i],y=g.fauna.y[i];
             unit(art.animals[(i%2)*2+(int)(g.time/6%2)],x+.5f,y+.5f,.85f);
+            if(g.fauna.order[i]!=0 && tile>16)
+                tag(g.fauna.order[i]==Fauna.ORDER_TAME?"EVCİL":"AV",sx(x+.5f),sy(y-.25f)-18,g.fauna.order[i]==Fauna.ORDER_TAME?MINT:RED);
             if(mode==3)spot(x+.5f,y+.5f,2.5f,TINT[3],.7f);
-            if(tx==x && ty==y)inspection=Fauna.name(i)+"  •  Avla veya evcilleştir";
+            if(tx==x && ty==y)inspection=Fauna.name(i)+(g.fauna.order[i]==0?"  •  Avla veya evcilleştir":(g.fauna.order[i]==Fauna.ORDER_TAME?"  •  Evcilleştiriliyor":"  •  Avlanıyor"));
         }
         drawRoutes();
         drawPeople(true);
@@ -256,10 +293,20 @@ class Playfield extends ApplicationAdapter {
             else {
                 unit(art.workers[p.sleeping[i]?0:(int)((g.time/4+i)%4)],x,y,.59f);
                 if(item!=0)unit(art.goods[item],x-.22f,y-.2f,.34f);
-                if(p.mood[i]!=0 || p.sleeping[i])center(p.sleeping[i]?"z":"!",sx(x),sy(y-.7f),SMALL,RED);
+                if(p.mood[i]!=0 || p.sleeping[i])center(p.sleeping[i]?"z":"!",sx(x),sy(y-.7f),SMALL,p.sleeping[i]?BLUE:RED);
             }
             if(Math.abs(sx(x)-mx)<tile*.33 && Math.abs(sy(y)-my)<tile*.33){
-                inspection="Yugg "+(i+1)+"  •  "+MOODS[p.mood[i]]+(item==0?"":"  •  "+getResourceDisplayName(item)+" × "+p.getCarriedItemAmount(i));
+                String act=switch(p.getState(i)){
+                    case YuggColonyManager.STATE_BUILD_PICKUP, YuggColonyManager.STATE_BUILD_DELIVER, YuggColonyManager.STATE_BUILD_WORK -> "  •  İnşa ediyor";
+                    case YuggColonyManager.STATE_SLAG_PICKUP, YuggColonyManager.STATE_SLAG_DROP -> "  •  Cüruf taşıyor";
+                    case YuggColonyManager.STATE_NEED_FOOD -> "  •  Yemeğe gidiyor";
+                    case YuggColonyManager.STATE_NEED_SLEEP -> p.sleeping[i]?"  •  Uyuyor":"  •  Konuta gidiyor";
+                    case YuggColonyManager.STATE_NEED_CALM -> "  •  Sakinleşmeye gidiyor";
+                    case YuggColonyManager.STATE_HUNT_WALK -> "  •  Avlanıyor";
+                    case YuggColonyManager.STATE_TAME_FEED_PICKUP, YuggColonyManager.STATE_TAME_WALK -> "  •  Evcilleştiriyor";
+                    default -> "";
+                };
+                inspection="Yugg "+(i+1)+"  •  "+MOODS[p.mood[i]]+act+(item==0?"":"  •  "+getResourceDisplayName(item)+" × "+p.getCarriedItemAmount(i));
                 details="İtaat "+p.obedience[i]+"   Korku "+p.fear[i]+"   Tatmin "+p.satisfaction[i]+"   Açlık "+p.hunger[i]+"   Enerji "+p.energy[i];
             }
         }
