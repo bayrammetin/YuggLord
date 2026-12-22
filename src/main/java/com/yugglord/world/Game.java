@@ -69,10 +69,112 @@ public final class Game implements Serializable {
         return best;
     }
 
+    public static final byte DEFEAT_NONE = 0;
+    public static final byte DEFEAT_COLONY_EXTINCT = 1;
+    public static final byte DEFEAT_OBEDIENCE_COLLAPSE = 2;
+    public static final byte DEFEAT_LORD_WRATH = 3;
+    public static final int OBEDIENCE_COLLAPSE_THRESHOLD = 10;
+    public static final int OBEDIENCE_COLLAPSE_TICKS = 600; // 20 TPS'de 30 saniye
+
     public int births, migrants, deaths, fled, obedience = 90, danger, raids;
+    public boolean gameOver;
+    public byte defeatReason;
+    public int collapseTicks;
     public String news = "";
     public long newsUntil;
     public int newestX, newestY;
+
+    public String defeatSummary() {
+        return switch (defeatReason) {
+            case DEFEAT_COLONY_EXTINCT -> "Kolonide hiç Yugg kalmadı.";
+            case DEFEAT_OBEDIENCE_COLLAPSE -> "İtaat tamamen çöktü ve koloni dağıldı.";
+            case DEFEAT_LORD_WRATH -> DivineDemand.NAMES[demand.lord] + "'un sabrı tükendi.";
+            default -> "";
+        };
+    }
+
+    private void triggerDefeat(byte reason) {
+        if (gameOver) return;
+        gameOver = true;
+        defeatReason = reason;
+        announce("KOLONİ DAĞILDI • " + defeatSummary());
+    }
+
+    private void applyWrathStrike() {
+        demand.wrathStrikes++;
+        demand.wrath = Math.min(DivineDemand.MAX_WRATH, demand.wrath + DivineDemand.WRATH_PER_STRIKE);
+        people.applyWrathFearWave(14 + demand.wrath / 5);
+        int mineCount = mines.getMineCount();
+        if (mineCount > 0) {
+            int chosen = -1;
+            for (int m = 0; m < mineCount; m++) {
+                if (mines.isMineBuilt(m) && downtime[m] == 0) {
+                    chosen = m;
+                    break;
+                }
+            }
+            if (chosen < 0) {
+                for (int m = 0; m < mineCount; m++) {
+                    if (mines.isMineBuilt(m)) {
+                        chosen = m;
+                        break;
+                    }
+                }
+            }
+            if (chosen >= 0) {
+                hazard[chosen] = (byte) (1 + rng.nextInt(3));
+                downtime[chosen] = Math.max(downtime[chosen], 120);
+            }
+        }
+        boolean demandedSacrifice = false;
+        if (demand.wrath >= 40 && demand.forcedSacrifices == 0) {
+            demand.sacrifices++;
+            demand.forcedSacrifices++;
+            demandedSacrifice = true;
+        }
+        String suffix = demandedSacrifice ? " • Zorunlu kurban istendi!" : " • Korku dalgası ve sarsıntı!";
+        announce(DivineDemand.NAMES[demand.lord] + " öfkeleniyor! (%" + demand.wrath + ")" + suffix);
+        if (demand.wrath >= DivineDemand.MAX_WRATH) {
+            triggerDefeat(DEFEAT_LORD_WRATH);
+        }
+    }
+
+    private void updatePatienceAndWrath() {
+        if (gameOver || demand.level() >= DivineDemand.ASCENSION) return;
+        if (demand.patienceTicks > 0) {
+            demand.patienceTicks--;
+            if (demand.patienceTicks == 600) {
+                announce(DivineDemand.NAMES[demand.lord] + " sabırsızlanıyor • Sunu için 30 sn kaldı!");
+            } else if (demand.patienceTicks == 0) {
+                applyWrathStrike();
+                demand.wrathCooldownTicks = DivineDemand.WRATH_INTERVAL_TICKS;
+            }
+        } else {
+            if (--demand.wrathCooldownTicks <= 0) {
+                demand.wrathCooldownTicks = DivineDemand.WRATH_INTERVAL_TICKS;
+                applyWrathStrike();
+            }
+        }
+    }
+
+    private void checkFailStates() {
+        if (gameOver) return;
+        if (people.getYuggCount() == 0) {
+            triggerDefeat(DEFEAT_COLONY_EXTINCT);
+            return;
+        }
+        if (obedience < OBEDIENCE_COLLAPSE_THRESHOLD) {
+            collapseTicks++;
+            if (collapseTicks == 200) {
+                announce("İtaat çöküyor! Koloni dağılmak üzere!");
+            }
+            if (collapseTicks >= OBEDIENCE_COLLAPSE_TICKS) {
+                triggerDefeat(DEFEAT_OBEDIENCE_COLLAPSE);
+            }
+        } else {
+            collapseTicks = Math.max(0, collapseTicks - 2);
+        }
+    }
 
     public Game(int lord) {
         Chunk start = world.initializeStartingWorld(rng);
@@ -120,18 +222,22 @@ public final class Game implements Serializable {
     }
 
     public boolean sacrifice() {
-        if (demand.sacrificesLeft() == 0 || people.getYuggCount() <= 3 || !people.sacrifice(this)) return false;
+        if (gameOver || demand.sacrificesLeft() == 0 || people.getYuggCount() == 0 || !people.sacrifice(this)) return false;
         world.getCentralAltar().sacrificeYuggs(1);
         deaths++;
+        if (demand.wrath > 0) demand.wrath = Math.max(0, demand.wrath - 10);
+        if (people.getYuggCount() == 0) triggerDefeat(DEFEAT_COLONY_EXTINCT);
         return true;
     }
 
     public void tick() {
+        if (gameOver) return;
         time++;
         if (time % 20 == 0) {
             people.needs(this);
             sites.refreshFuelFlags(this);
-            if (time % 600 == 0 && people.getYuggCount() < Math.min(beds(), YuggColonyManager.MAX_YUGGS)) {
+            if (!gameOver && people.getYuggCount() > 0 && obedience >= OBEDIENCE_COLLAPSE_THRESHOLD
+                    && time % 600 == 0 && people.getYuggCount() < Math.min(beds(), YuggColonyManager.MAX_YUGGS)) {
                 if (people.getYuggCount() < 4 || time % 1200 != 0) {
                     people.spawnYugg(32, 37, JOB_IDLE);
                     migrants++;
@@ -143,17 +249,22 @@ public final class Game implements Serializable {
             }
         }
         geology();
-        if (time % 4 == 0 || obedience >= 60 || (obedience >= 30 && time % 2 == 0)) mines.updateTick(downtime);
+        boolean wrathMineSlow = demand.wrath >= 40 && time % 2 != 0;
+        if (!wrathMineSlow && (time % 4 == 0 || obedience >= 60 || (obedience >= 30 && time % 2 == 0))) {
+            mines.updateTick(downtime);
+        }
         routes.tick(this);
         fauna.tick(this);
         people.updateGame(this);
-        if (demand.percent() == 100) {
+        updatePatienceAndWrath();
+        checkFailStates();
+        if (!gameOver && demand.percent() == 100) {
             world.getCentralAltar().completeCurrentCycle();
             Chunk c = world.unlockRandomAdjacentChunk(rng);
             newestX = c.chunkX;
             newestY = c.chunkY;
             fauna.populate(c);
-            demand.refresh();
+            demand.onCycleCompleted();
             int n = demand.level();
             announce("Bölge açıldı  " + newestX + ", " + newestY + "    •    "
                     + (n < DivineDemand.GIFTS.length ? DivineDemand.GIFTS[n] : "İlahi lütuf"));

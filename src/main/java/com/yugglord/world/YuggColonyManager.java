@@ -193,7 +193,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 energy[victim] = clamp(energy[victim]-12);
                 g.raids++;
             }
-            if (mood[i] == MAD && g.time % 200 == 0 && yuggCount > 3 && g.rng.nextInt(5) == 0) {
+            if (mood[i] == MAD && g.time % 200 == 0 && g.rng.nextInt(5) == 0) {
                 remove(g, i);
                 g.fled++;
                 continue;
@@ -201,7 +201,16 @@ public final class YuggColonyManager implements java.io.Serializable {
             if (mood[i] != CALM) g.danger++;
             loyalty += obedience[i];
         }
-        g.obedience = loyalty / Math.max(1, yuggCount);
+        g.obedience = yuggCount == 0 ? 0 : loyalty / yuggCount;
+    }
+
+    void applyWrathFearWave(int delta) {
+        if (delta <= 0) return;
+        for (int i = 0; i < yuggCount; i++) {
+            fear[i] = clamp(fear[i] + delta);
+            obedience[i] = clamp(obedience[i] - delta / 2);
+            mood[i] = obedience[i] >= 40 ? CALM : obedience[i] >= 25 ? PANIC : obedience[i] >= 10 ? FIGHT : MAD;
+        }
     }
 
     void updateGame(Game g) {
@@ -473,23 +482,26 @@ public final class YuggColonyManager implements java.io.Serializable {
         // Tüm tamponlar hazır: istasyona yürüyüp üretimi gerçekleştir
         targetTileX[i] = s.x[b];
         targetTileY[i] = s.y[b];
-        if (moveTowardsTarget(i) && --timerTicks[i] <= 0) {
-            if (s.inA[b] < needA || s.inB[b] < needB || s.fuelBuf[b] < needFuel) {
-                timerTicks[i] = 40;
-                return true;
+        if (moveTowardsTarget(i)) {
+            if (g.demand.wrath >= 40 && g.time % 2 == 0) return true;
+            if (--timerTicks[i] <= 0) {
+                if (s.inA[b] < needA || s.inB[b] < needB || s.fuelBuf[b] < needFuel) {
+                    timerTicks[i] = 40;
+                    return true;
+                }
+                if (needA > 0) s.inA[b] -= (short) needA;
+                if (needB > 0) s.inB[b] -= (short) needB;
+                if (needFuel > 0) s.fuelBuf[b] -= (short) needFuel;
+                s.noFuel[b] = false;
+                s.outBuf[b] += (short) Sites.outputCount(t, prod, g.demand.level());
+                if (t == Sites.FOUNDRY) s.slag[b]++;
+                int take = Math.min(s.outBuf[b], capacity(i, g));
+                carriedItemType[i] = prod;
+                carriedItemAmount[i] = (short) take;
+                s.outBuf[b] -= (short) take;
+                station[i] = -1;
+                states[i] = STATE_WALK_TO_STORAGE_DROP;
             }
-            if (needA > 0) s.inA[b] -= (short) needA;
-            if (needB > 0) s.inB[b] -= (short) needB;
-            if (needFuel > 0) s.fuelBuf[b] -= (short) needFuel;
-            s.noFuel[b] = false;
-            s.outBuf[b] += (short) Sites.outputCount(t, prod, g.demand.level());
-            if (t == Sites.FOUNDRY) s.slag[b]++;
-            int take = Math.min(s.outBuf[b], capacity(i, g));
-            carriedItemType[i] = prod;
-            carriedItemAmount[i] = (short) take;
-            s.outBuf[b] -= (short) take;
-            station[i] = -1;
-            states[i] = STATE_WALK_TO_STORAGE_DROP;
         }
         return true;
     }

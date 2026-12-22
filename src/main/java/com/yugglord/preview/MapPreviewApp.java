@@ -66,9 +66,15 @@ public final class MapPreviewApp extends Playfield {
         for(int i=0;i<names.length;i++) sounds[i]=Gdx.audio.newSound(Gdx.files.internal("assets/sound/"+names[i]+".wav"));
         muted=capture>=0 || checkIntro;
         engine.registerSystem(t->{
-            if(win)return;
+            if(win || g.gameOver)return;
             int n=g.demand.level();
             g.tick();
+            if(g.gameOver){
+                resume=false;
+                open(0);
+                cue(1);
+                return;
+            }
             if(n!=g.demand.level()){
                 win=g.demand.level()==DivineDemand.ASCENSION;
                 cue(win?3:2);
@@ -76,7 +82,7 @@ public final class MapPreviewApp extends Playfield {
         });
         Gdx.input.setInputProcessor(new InputAdapter(){
             @Override public boolean scrolled(float x,float y){
-                if(!introActive && !menu && !win)zoom(tile*(float)Math.pow(1.18,-y));
+                if(!introActive && !menu && !win && !g.gameOver)zoom(tile*(float)Math.pow(1.18,-y));
                 return true;
             }
         });
@@ -95,14 +101,21 @@ public final class MapPreviewApp extends Playfield {
 
     private void start(Game next){
         g=next;
+        win=false;
+        selected=0;
+        notice="";
         lifetime=0;
         focus(32,32);
         menu=false;
-        resume=true;
+        resume=!next.gameOver;
         mode=0;
         open(0);
         engine.getClock().setPaused(false);
         engine.getClock().setSpeedMultiplier(1);
+    }
+
+    private static String formatTime(int seconds){
+        return String.format("%d:%02d",seconds/60,seconds%60);
     }
     private void flash(String text){notice=text;lifetime=3;}
     private void save(){
@@ -333,7 +346,7 @@ public final class MapPreviewApp extends Playfield {
         }
         lifetime-=dt;
         clicked=Gdx.input.isButtonJustPressed(Input.Buttons.LEFT);
-        if(!menu && !win){
+        if(!menu && !win && !g.gameOver){
             keys(dt);
             if(!menu && capture<0)engine.update(dt);
         }
@@ -342,6 +355,7 @@ public final class MapPreviewApp extends Playfield {
         batch.begin();
         renderWorld(menu?-1:placing);
         if(menu)selection();
+        else if(g.gameOver)defeat();
         else if(win)victory();
         else hud();
         if(lifetime>0)tag(notice,w/2,h-126,GOLD);
@@ -416,6 +430,24 @@ public final class MapPreviewApp extends Playfield {
         if(button("Koloniyi yönetmeye devam et",x-130,y+125,260,42,MINT))win=false;
     }
 
+    private void defeat(){
+        fill(0,0,w,h,0x100408,.86f);
+        int x=w/2,y=h/2;
+        card(x-275,y-220,550,440);
+        icon(art.lords[g.demand.lord],x-75,y-194,150);
+        center("KOLONİ DAĞILDI",x,y-24,HEADER,RED);
+        center(g.defeatSummary(),x,y+18,BODY,GOLD);
+        center("Tamamlanan sunu: "+g.demand.level()+"  •  Süre: "+formatTime((int)(g.time/20))+"  •  Ölüm/Terk: "+(g.deaths+g.fled),x,y+58,SMALL,TEXT);
+        boolean saved=Files.isRegularFile(SAVE);
+        if(button("Yeni Oyun ("+DivineDemand.NAMES[g.demand.lord]+")",x-150,y+100,300,38,GOLD))
+            start(new Game(g.demand.lord));
+        if(button("Lord Seç",x-(saved?150:88),y+150,saved?144:176,36,MINT)){
+            resume=false;
+            menu=true;
+        }
+        if(saved && button("Son Kaydı Yükle",x+6,y+150,144,36,BLUE))load();
+    }
+
     private void hud(){
         YuggColonyManager p=g.people;
         fill(0,0,w,57,INK,.98f);
@@ -472,7 +504,9 @@ public final class MapPreviewApp extends Playfield {
             if(stepDraftToward(tx,ty) && g.routes.canCommitDraw(g))commitRouteDraw();
         }
         if(clicked)worldClick();
-        if(g.store.getTotalRemainingSpaceAcrossAll()==0)tag("Depolar dolu    •    I ile yükselt veya yeni depo kur",w/2,h-151,RED);
+        if(g.collapseTicks>0)tag("İtaat çöküyor! Koloni dağılmak üzere",w/2,h-151,RED);
+        else if(g.demand.wrath>0)tag("Lord öfkeli (%"+g.demand.wrath+")    •    Sunuyu acilen tamamla",w/2,h-151,RED);
+        else if(g.store.getTotalRemainingSpaceAcrossAll()==0)tag("Depolar dolu    •    I ile yükselt veya yeni depo kur",w/2,h-151,RED);
         else if(g.danger>0)tag("İtaat düşüyor    •    Yiyecek ve tapınak gerekli",w/2,h-151,RED);
         if(placing==PLACE_CHANNEL || placing==PLACE_TRAIN){
             int kind=placing==PLACE_CHANNEL?Routes.CHANNEL:Routes.TRAIN;
@@ -500,12 +534,24 @@ public final class MapPreviewApp extends Playfield {
         CentralAltar altar=g.world.getCentralAltar();
         int rows=0;
         for(int q:d.quota)if(q>0)rows++;
-        int height=223+rows*46+(d.sacrifices>0?44:0);
+        int height=223+rows*46+(d.sacrifices>0?44:0)+(d.wrath>0?82:46);
         card(x,y,268,height);
         icon(art.lords[d.lord],x+14,y+16,60);
         label(DivineDemand.NAMES[d.lord],x+89,y+17,HEADER,GOLD);
         label("Sunu "+(n+1)+"     •     %"+d.percent(),x+89,y+52,SMALL,MUTED);
         int a=y+94;
+        boolean overdue=d.isOverdue();
+        int pPct=d.patiencePercent();
+        String pLabel=overdue?"SÜRE DOLDU":("Sabır   "+formatTime(d.patienceSecondsLeft()));
+        int pCol=overdue?RED:(pPct>30?MINT:GOLD);
+        label(pLabel,x+16,a,SMALL,pCol);
+        bar(x+16,a+23,236,overdue?100:pPct,100,pCol);
+        a+=42;
+        if(d.wrath>0){
+            label("Lord Öfkesi   %"+d.wrath,x+16,a,SMALL,RED);
+            bar(x+16,a+21,236,d.wrath,DivineDemand.MAX_WRATH,RED);
+            a+=36;
+        }
         for(byte k=1;k<MAX_ITEM_TYPES;k++)if(d.quota[k]>0){
             icon(art.goods[k],x+15,a,26);
             label(getResourceDisplayName(k),x+48,a,SMALL,TEXT);

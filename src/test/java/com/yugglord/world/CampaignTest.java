@@ -669,6 +669,154 @@ public class CampaignTest {
         check(g.store.getTotalStoredAcrossAll(ITEM_ANCIENT_ALLOY) >= 2, "Ancient alloy produced");
     }
 
+    private static void patienceWrathAndFailState() throws Exception {
+        // 1) Sabır geri sayımı, süre dolunca öfke darbeleri (korku dalgası, maden sarsıntısı, zorunlu kurban)
+        Game g = new Game(0);
+        int m = mine(g);
+        g.mines.completeBuild(m);
+        int startPatience = g.demand.maxPatienceTicks;
+        check(startPatience == DivineDemand.patienceDurationForLevel(0) && g.demand.patienceTicks == startPatience,
+                "Initial patience initialized for level 0");
+        run(g, 100);
+        check(g.demand.patienceTicks == startPatience - 100 && g.demand.wrath == 0,
+                "Patience ticks down without wrath before deadline");
+
+        // Süre sonuna sar
+        g.demand.patienceTicks = 1;
+        int fearBefore = g.people.fear[0];
+        g.tick();
+        check(g.demand.isOverdue() && g.demand.wrath == DivineDemand.WRATH_PER_STRIKE && g.demand.wrathStrikes == 1,
+                "Overdue cycle triggers first wrath strike");
+        check(g.people.fear[0] > fearBefore, "Wrath strike sends fear wave to Yuggs");
+        check(g.hazard[m] != 0 && g.downtime[m] >= 120, "Wrath strike triggers mine tremor");
+
+        // 2. darbe -> wrath >= 40 ve zorunlu kurban talebi
+        int sacBefore = g.demand.sacrifices;
+        run(g, DivineDemand.WRATH_INTERVAL_TICKS);
+        check(g.demand.wrath == DivineDemand.WRATH_PER_STRIKE * 2 && g.demand.wrathStrikes == 2,
+                "Second wrath strike escalates wrath");
+        check(g.demand.forcedSacrifices == 1 && g.demand.sacrifices == sacBefore + 1,
+                "High wrath demands mandatory sacrifice");
+
+        // Zorunlu kurban verilince öfke bir miktar düşmeli
+        int wrathBeforeSac = g.demand.wrath;
+        check(g.sacrifice(), "Mandatory sacrifice accepted");
+        check(g.demand.wrath == wrathBeforeSac - 10, "Sacrifice soothes wrath slightly");
+
+        // GameSave gidiş-dönüş (yeni alanların korunması)
+        Path file = Files.createTempFile(Path.of("build"), "wrath-", ".dat");
+        try {
+            GameSave.write(g, file);
+            Game restored = GameSave.read(file);
+            check(restored.demand.patienceTicks == g.demand.patienceTicks
+                    && restored.demand.maxPatienceTicks == g.demand.maxPatienceTicks
+                    && restored.demand.wrath == g.demand.wrath
+                    && restored.demand.wrathStrikes == g.demand.wrathStrikes
+                    && restored.demand.forcedSacrifices == g.demand.forcedSacrifices
+                    && restored.gameOver == g.gameOver
+                    && restored.defeatReason == g.defeatReason
+                    && restored.collapseTicks == g.collapseTicks,
+                    "Wrath and patience fields preserved in GameSave");
+        } finally {
+            Files.deleteIfExists(file);
+        }
+
+        // Eski GameSave uyumluluğu (maxPatienceTicks == 0)
+        Path legacyFile = Files.createTempFile(Path.of("build"), "legacy-patience-", ".dat");
+        try {
+            Game old = new Game(1);
+            old.demand.maxPatienceTicks = 0;
+            old.demand.patienceTicks = 0;
+            old.demand.wrath = 0;
+            GameSave.write(old, legacyFile);
+            Game migrated = GameSave.read(legacyFile);
+            check(migrated.demand.maxPatienceTicks == DivineDemand.patienceDurationForLevel(0)
+                    && migrated.demand.patienceTicks == migrated.demand.maxPatienceTicks
+                    && !migrated.gameOver,
+                    "Legacy save initializes valid patience without immediate overdue");
+        } finally {
+            Files.deleteIfExists(legacyFile);
+        }
+
+        // Sunu tamamlanınca sabır sıfırlanmalı ve öfke kısmen azalmalı
+        int wrathBeforeCycle = g.demand.wrath;
+        g.world.getCentralAltar().offerMaterial(RESOURCE_COPPER, 20);
+        g.tick();
+        check(g.demand.level() == 1
+                && g.demand.patienceTicks == DivineDemand.patienceDurationForLevel(1)
+                && g.demand.wrath == Math.max(0, wrathBeforeCycle - 35)
+                && g.demand.forcedSacrifices == 0,
+                "Completing cycle resets patience and cools wrath");
+
+        // 2) Öfke tükenişi -> DEFEAT_LORD_WRATH
+        Game wrathLose = new Game(0);
+        wrathLose.demand.patienceTicks = 0;
+        wrathLose.demand.wrathCooldownTicks = 1;
+        wrathLose.demand.wrath = DivineDemand.MAX_WRATH - DivineDemand.WRATH_PER_STRIKE;
+        wrathLose.tick();
+        check(wrathLose.gameOver && wrathLose.defeatReason == Game.DEFEAT_LORD_WRATH,
+                "Max wrath triggers defeat");
+        long frozenTime = wrathLose.time;
+        run(wrathLose, 50);
+        check(wrathLose.time == frozenTime, "Simulation stops after defeat");
+
+        // 3) İtaat çöküşü -> DEFEAT_OBEDIENCE_COLLAPSE
+        Game obedLose = new Game(0);
+        obedLose.obedience = 0;
+        for (int i = 0; i < obedLose.people.getYuggCount(); i++) {
+            obedLose.people.hunger[i] = 100;
+            obedLose.people.fear[i] = 100;
+            obedLose.people.energy[i] = 0;
+        }
+        obedLose.store.withdrawAcrossAll(RESOURCE_WILD_MUSHROOM, obedLose.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM));
+        run(obedLose, Game.OBEDIENCE_COLLAPSE_TICKS + 10);
+        check(obedLose.gameOver && obedLose.defeatReason == Game.DEFEAT_OBEDIENCE_COLLAPSE,
+                "Sustained obedience collapse triggers defeat");
+
+        // 4) yuggCount > 3 ölümsüzlük korumasının kalkması: <= 3 Yugg kaçarak 0'a inebilmeli -> DEFEAT_COLONY_EXTINCT
+        Game extinct = new Game(2);
+        extinct.demand.sacrifices = 100;
+        while (extinct.people.getYuggCount() > 3) {
+            check(extinct.sacrifice(), "Sacrifice down to 3 Yuggs");
+        }
+        check(extinct.people.getYuggCount() == 3, "Three Yuggs left before test");
+        extinct.store.withdrawAcrossAll(RESOURCE_WILD_MUSHROOM, extinct.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM));
+        extinct.obedience = 50;
+        for (int i = 0; i < 3; i++) {
+            extinct.people.hunger[i] = 100;
+            extinct.people.fear[i] = 100;
+            extinct.people.energy[i] = 0;
+            extinct.people.mood[i] = YuggColonyManager.MAD;
+            extinct.people.obedience[i] = 0;
+        }
+        // Yalnızca kaçış mekaniği ile 3 -> 0 düşüşünü doğrula (itaat çöküşü süresini uzatarak)
+        boolean fledBelowThree = false;
+        for (int t = 0; t < 4000 && !extinct.gameOver; t++) {
+            extinct.collapseTicks = 0;
+            extinct.tick();
+            if (extinct.people.getYuggCount() < 3) fledBelowThree = true;
+        }
+        check(fledBelowThree && extinct.people.getYuggCount() == 0
+                && extinct.gameOver && extinct.defeatReason == Game.DEFEAT_COLONY_EXTINCT,
+                "Last 3 MAD Yuggs can flee removing immortality guard and causing extinction defeat");
+
+        // 5) Son Yugg'un kurban edilmesi -> DEFEAT_COLONY_EXTINCT (<= 3 sınırı kalktı)
+        Game sacExtinct = new Game(2);
+        sacExtinct.demand.sacrifices = 20;
+        while (sacExtinct.people.getYuggCount() > 0) {
+            check(sacExtinct.sacrifice(), "Sacrifice permitted down to last Yugg");
+        }
+        check(sacExtinct.gameOver && sacExtinct.defeatReason == Game.DEFEAT_COLONY_EXTINCT,
+                "Sacrificing last Yugg causes extinction defeat");
+
+        // 6) Temiz yeni oyun
+        Game fresh = new Game(0);
+        check(!fresh.gameOver && fresh.defeatReason == Game.DEFEAT_NONE && fresh.collapseTicks == 0
+                && fresh.demand.wrath == 0 && fresh.demand.patienceTicks == fresh.demand.maxPatienceTicks
+                && fresh.people.getYuggCount() == 12,
+                "Fresh game starts cleanly without leftover defeat state");
+    }
+
     public static void main(String[] args) throws Exception {
         for(int i=0;i<3;i++)campaign(i);
         productionAndSave();
@@ -679,6 +827,7 @@ public class CampaignTest {
         physicalNeedsAndSlag();
         pathfindingAndPhysicalMounts();
         foundryFuelAndAlloys();
+        patienceWrathAndFailState();
         System.out.println("CampaignTest: "+tests+" checks passed");
     }
 }

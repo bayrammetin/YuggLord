@@ -53,7 +53,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 ## Aşama 3: Kadim Lord Kimliği, Gerilim ve Stratejik İlerleme
 *Amaç: "Kaybedilemeyen 4 dakikalık demo" yapısından çıkıp risk-ödül dengesi, gerilim ve tekrar oynanabilirlik sunan bir ana oyun döngüsü kurmak.*
 
-- [ ] **3.1 — Sunu Süresi, Lord Öfkesi ve Kaybetme Riski (Fail State):**
+- [x] **3.1 — Sunu Süresi, Lord Öfkesi ve Kaybetme Riski (Fail State):**
   - Her İlahi Sunu için **süre / sabır göstergesi** eklenmesi. Kota zamanında dolmazsa Lord'un öfkesinin artması (korku dalgası, maden sarsıntıları, üretim cezaları veya zorunlu kurban talebi).
   - İtaat tamamen çöktüğünde veya Lord sabrı tükendiğinde koloni dağılması ve gerçek bir **Yenilgi (Game Over)** ekranı (mevcut `yuggCount > 3` ölümsüzlük korumasının kaldırılması).
 - [ ] **3.2 — Korhan, Taşata ve Morya'nın Özgül Mekanikleri:**
