@@ -74,6 +74,54 @@ class Playfield extends ApplicationAdapter {
     }
     void center(String s,int x,int y,int font,int color){label(s,x-width(s,font)/2,y,font,color);}
     void centerAlpha(String s,int x,int y,int font,int color,float alpha){labelAlpha(s,x-width(s,font)/2,y,font,color,alpha);}
+    int centerWrapped(String s,int cx,int y,int maxWidth,int lineHeight,int font,int color){
+        if(s==null || s.isEmpty()) return y;
+        int curY=y;
+        String[] words=s.split(" ");
+        StringBuilder line=new StringBuilder();
+        for(String word:words){
+            if(word.isEmpty()) continue;
+            if(line.isEmpty()){
+                line.append(word);
+            }else if(width(line+" "+word,font)<=maxWidth){
+                line.append(' ').append(word);
+            }else{
+                center(line.toString(),cx,curY,font,color);
+                curY+=lineHeight;
+                line.setLength(0);
+                line.append(word);
+            }
+        }
+        if(!line.isEmpty()){
+            center(line.toString(),cx,curY,font,color);
+            curY+=lineHeight;
+        }
+        return curY;
+    }
+    int labelWrapped(String s,int x,int y,int maxWidth,int lineHeight,int font,int color){
+        if(s==null || s.isEmpty()) return y;
+        int curY=y;
+        String[] words=s.split(" ");
+        StringBuilder line=new StringBuilder();
+        for(String word:words){
+            if(word.isEmpty()) continue;
+            if(line.isEmpty()){
+                line.append(word);
+            }else if(width(line+" "+word,font)<=maxWidth){
+                line.append(' ').append(word);
+            }else{
+                label(line.toString(),x,curY,font,color);
+                curY+=lineHeight;
+                line.setLength(0);
+                line.append(word);
+            }
+        }
+        if(!line.isEmpty()){
+            label(line.toString(),x,curY,font,color);
+            curY+=lineHeight;
+        }
+        return curY;
+    }
     void tag(String s,int x,int y,int color){
         int half=width(s,SMALL)/2+7;
         if(skin!=null) skin.drawTag(batch,h,x-half,y,half*2,21,0x6b5336);

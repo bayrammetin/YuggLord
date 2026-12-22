@@ -29,8 +29,8 @@ public final class MapPreviewApp extends Playfield {
     private String notice="";
     private float lifetime;
     private int capture=-1;
-    private boolean checkIntro,introActive;
-    private int introCapture;
+    private boolean checkIntro,checkBlessing,introActive;
+    private int introCapture,blessingCapture;
     private IntroScreen intro;
     private boolean resume,muted;
     private final com.badlogic.gdx.audio.Sound[] sounds=new com.badlogic.gdx.audio.Sound[4];
@@ -53,6 +53,7 @@ public final class MapPreviewApp extends Playfield {
             switch(args[0]){
                 case "--check" -> {app.capture=0;cfg.setInitialVisible(false);}
                 case "--intro-check" -> {app.checkIntro=true;cfg.setInitialVisible(false);}
+                case "--blessing-check" -> {app.checkBlessing=true;cfg.setInitialVisible(false);}
             }
         }
         new Lwjgl3Application(app,cfg);
@@ -65,7 +66,7 @@ public final class MapPreviewApp extends Playfield {
         g=new Game(0);
         String[] names={"tap","stone","offering","ascent"};
         for(int i=0;i<names.length;i++) sounds[i]=Gdx.audio.newSound(Gdx.files.internal("assets/sound/"+names[i]+".wav"));
-        muted=capture>=0 || checkIntro;
+        muted=capture>=0 || checkIntro || checkBlessing;
         engine.registerSystem(t->{
             if(win || g.gameOver)return;
             int n=g.demand.level();
@@ -88,7 +89,7 @@ public final class MapPreviewApp extends Playfield {
                 return true;
             }
         });
-        if(capture<0){
+        if(capture<0 && !checkBlessing){
             intro=new IntroScreen(art,skin,batch,!checkIntro,new IntroScreen.Listener(){
                 @Override public void onTap(){cue(0);}
                 @Override public boolean isMuted(){return muted;}
@@ -98,6 +99,16 @@ public final class MapPreviewApp extends Playfield {
             });
             introActive=true;
             intro.show();
+        }
+        if(checkBlessing){
+            start(new Game(1));
+            g.world.getCentralAltar().completeCurrentCycle();
+            g.demand.refresh();
+            g.newestX=0;g.newestY=1;
+            g.demand.pendingChoices[0]=Blessings.CLEAN_SMELTING;
+            g.demand.pendingChoices[1]=Blessings.PREFAB_MASONRY;
+            g.demand.pendingChoices[2]=Blessings.SANCTUARY_HYMN;
+            g.demand.pendingChoiceCount=3;
         }
     }
 
@@ -388,7 +399,18 @@ public final class MapPreviewApp extends Playfield {
         else hud();
         if(lifetime>0)tag(notice,w/2,h-126,GOLD);
         batch.end();
-        if(capture>=0)captureFrame();
+        if(checkBlessing){
+            if(blessingCapture==0){
+                captureImage("blessing0.png");
+                g.demand.pendingChoices[0]=Blessings.EXPRESS_ROUTES;
+                g.demand.pendingChoices[1]=Blessings.LORD_FAVOR;
+                g.demand.pendingChoices[2]=Blessings.BLOOD_FRENZY;
+                blessingCapture=1;
+            }else{
+                captureImage("blessing1.png");
+                Gdx.app.exit();
+            }
+        }else if(capture>=0)captureFrame();
     }
 
     private void captureImage(String filename){
@@ -478,9 +500,9 @@ public final class MapPreviewApp extends Playfield {
         fill(0,0,w,h,0x06080d,.88f);
         int count=g.demand.getPendingChoiceCount();
         if(count<=0)return;
-        int cw=266,ch=312,gap=16;
+        int cw=312,ch=356,gap=20;
         int totalW=count*cw+(count-1)*gap;
-        int mid=w/2,top=Math.max(22,h/2-222);
+        int mid=w/2,top=Math.max(20,h/2-242);
         int n=g.demand.level();
         String baseUnlock=n<DivineDemand.BASE_UNLOCKS.length?DivineDemand.BASE_UNLOCKS[n]:"";
         skin.drawBolgeCrest(batch,h,mid-UiSkin.BOLGE_CREST_W/2,top-4);
@@ -488,9 +510,10 @@ public final class MapPreviewApp extends Playfield {
         center("BİR LÜTUF / TEKNOLOJİ SEÇ   •   [1] [2] [3]",mid,top+44,BODY,TEXT);
         String sub="Yeni bölge ("+g.newestX+", "+g.newestY+") açıldı"+(baseUnlock.isEmpty()?"":("  •  "+baseUnlock));
         center(sub,mid,top+72,SMALL,MINT);
-        int startX=mid-totalW/2,cardY=top+102;
+        int startX=mid-totalW/2,cardY=top+100;
         int[] pathColors={0xe67e45,GOLD,MINT};
         int[] keyCodes={NUM_1,NUM_2,NUM_3};
+        int textMaxW=cw-36;
         for(int i=0;i<count;i++){
             byte id=g.demand.getPendingChoice(i);
             int path=Blessings.PATH[id];
@@ -500,14 +523,14 @@ public final class MapPreviewApp extends Playfield {
             card(x,cardY,cw,ch);
             box(x+8,cardY+8,cw-16,3,accent);
             center(Blessings.PATH_NAMES[path],x+cw/2,cardY+18,SMALL,accent);
-            skin.drawPortraitFrame(batch,h,x+cw/2-32,cardY+46,64,blessingIcon(id));
-            center(Blessings.NAME[id],x+cw/2,cardY+124,BODY,GOLD);
-            center(Blessings.SHORT_EFFECT[id],x+cw/2,cardY+152,SMALL,accent);
-            skin.drawDivider(batch,h,x+22,cardY+178,cw-44);
-            center(Blessings.DESC1[id],x+cw/2,cardY+192,SMALL,TEXT);
-            center(Blessings.DESC2[id],x+cw/2,cardY+216,SMALL,MUTED);
+            skin.drawPortraitFrame(batch,h,x+cw/2-32,cardY+44,64,blessingIcon(id));
+            center(Blessings.NAME[id],x+cw/2,cardY+120,BODY,GOLD);
+            centerWrapped(Blessings.SHORT_EFFECT[id],x+cw/2,cardY+146,textMaxW,17,SMALL,accent);
+            skin.drawDivider(batch,h,x+22,cardY+176,cw-44);
+            int nextY=centerWrapped(Blessings.DESC1[id],x+cw/2,cardY+188,textMaxW,18,SMALL,TEXT);
+            centerWrapped(Blessings.DESC2[id],x+cw/2,nextY+8,textMaxW,18,SMALL,MUTED);
             if(hot)skin.drawPanelGlowFrame(batch,h,x,cardY,cw,ch,accent);
-            boolean pressed=button("SEÇ  ["+(i+1)+"]",x+28,cardY+256,cw-56,36,accent,hot);
+            boolean pressed=button("SEÇ  ["+(i+1)+"]",x+28,cardY+ch-52,cw-56,36,accent,hot);
             if(pressed || hit(x,cardY,cw,ch) || (i<keyCodes.length && key(keyCodes[i]))){
                 if(g.chooseBlessing(id)){
                     cue(2);
