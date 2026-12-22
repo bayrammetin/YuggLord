@@ -66,13 +66,23 @@ public final class Phase3AltarStep1Test {
         Random rng = new Random(9999L);
         world.initializeStartingWorld(rng);
 
-        // 4 kez arka arkaya İlahi Sunu tamamlandığını ve her seferinde 1 komşu Chunk açıldığını simüle et
+        // 4 kez arka arkaya İlahi Sunu tamamlandığını ve her seferinde başlangıç çevresinde dengeli açıldığını simüle et
         for (int step = 1; step <= 4; step++) {
             Chunk newlyUnlocked = world.unlockRandomAdjacentChunk(rng);
             assertEquals(1 + step, world.getLoadedChunkCount(), step + ". sunu sonrasi acik Chunk sayisi " + (1 + step) + " olmali");
             int caves = newlyUnlocked.getCaveCount();
             assertTrue(caves >= MIN_CAVES_PER_CHUNK && caves <= MAX_CAVES_PER_CHUNK,
                 "Yeni acilan Chunk(" + newlyUnlocked.chunkX + "," + newlyUnlocked.chunkY + ") icinde 1 ila 3 magara olmali (Bulunan: " + caves + ")");
+        }
+        assertTrue(world.isChunkUnlocked(0, -1) && world.isChunkUnlocked(1, 0)
+                && world.isChunkUnlocked(0, 1) && world.isChunkUnlocked(-1, 0),
+                "Ilk 4 sunu sonrasi (0,0) etrafindaki 4 ana yon komsusu tamamen acilmis olmali");
+
+        // 5. ve 6. sunular capraz komsularda (en fazla 1 halka uzaklikta) acilmali
+        for (int step = 5; step <= 6; step++) {
+            Chunk newlyUnlocked = world.unlockRandomAdjacentChunk(rng);
+            assertTrue(Math.abs(newlyUnlocked.chunkX) <= 1 && Math.abs(newlyUnlocked.chunkY) <= 1,
+                step + ". sunuda acilan Chunk(" + newlyUnlocked.chunkX + "," + newlyUnlocked.chunkY + ") merkez etrafindaki 3x3 halkada olmali");
         }
     }
 

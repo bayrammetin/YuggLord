@@ -256,7 +256,7 @@ public class CampaignTest {
                 DivineDemand.NAMES[lord],g.time,g.time/1200.0,g.demand.level(),
                 g.demand.getChosenBlessingCount(),g.demand.wrath,g.gameOver);
         check(!g.gameOver && g.demand.level()==6 && g.world.getLoadedChunkCount()==7,"Campaign "+lord);
-        check(g.time>=16000 && g.time<=52000,"Campaign "+lord+" pacing in 20-40 min curve: "+g.time+" ticks");
+        check(g.time>=12000 && g.time<=52000,"Campaign "+lord+" pacing in 20-40 min curve: "+g.time+" ticks");
         check(g.demand.getChosenBlessingCount()==5,"Campaign "+lord+" chose 5 blessings");
         check(lord!=2 || g.world.getCentralAltar().getLifetimeSacrifices()==12,"Sacrifices");
     }

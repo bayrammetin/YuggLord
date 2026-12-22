@@ -79,7 +79,9 @@ public final class WorldGrid implements java.io.Serializable {
     /**
      * Her İlahi Sunu (Divine Demand) tamamlandığında çağrılır:
      * Halihazırda açık olan Chunk'ların 4 ana yöndeki (Kuzey, Doğu, Güney, Batı) kapalı (kara bulutlu)
-     * komşularını tarar, rastgele birini seçer ve o anda prosedürel olarak (1 ila 3 mağara ile) oluşturup açar.
+     * komşularını tarar, başlangıç bölgesine (0, 0) en yakın halkadaki (minimum Öklid mesafeli) adaylar
+     * arasından rastgele birini seçer ve o anda prosedürel olarak (1 ila 3 mağara ile) oluşturup açar.
+     * Böylece harita tek bir yöne doğru uzamak yerine başlangıç çevresinde dengeli genişler.
      *
      * @return Yeni açılan ve üretilen komşu Chunk.
      */
@@ -88,9 +90,10 @@ public final class WorldGrid implements java.io.Serializable {
             return initializeStartingWorld(rng);
         }
 
-        // Açık Chunk'ların kapalı komşu adaylarını (maksimum size * 4) düz long dizisinde topla (Zero-Boxing)
+        // Açık Chunk'ların başlangıç merkezine en yakın kapalı komşu adaylarını düz long dizisinde topla (Zero-Boxing)
         long[] candidateKeys = new long[size * 4];
         int candidateCount = 0;
+        int minDistSq = Integer.MAX_VALUE;
 
         for (int i = 0; i < capacity; i++) {
             long k = keys[i];
@@ -102,7 +105,19 @@ public final class WorldGrid implements java.io.Serializable {
                 int nx = unlocked.chunkX + DIR_X[d];
                 int ny = unlocked.chunkY + DIR_Y[d];
                 if (!isChunkUnlocked(nx, ny)) {
+                    int dx = nx - STARTING_CHUNK_X;
+                    int dy = ny - STARTING_CHUNK_Y;
+                    int distSq = dx * dx + dy * dy;
+                    if (distSq > minDistSq) {
+                        continue;
+                    }
                     long neighborKey = getChunkKey(nx, ny);
+                    if (distSq < minDistSq) {
+                        minDistSq = distSq;
+                        candidateCount = 0;
+                        candidateKeys[candidateCount++] = neighborKey;
+                        continue;
+                    }
                     boolean alreadyAdded = false;
                     for (int c = 0; c < candidateCount; c++) {
                         if (candidateKeys[c] == neighborKey) {
