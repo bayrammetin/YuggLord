@@ -9,13 +9,15 @@ import static com.yugglord.world.TileConstants.*;
 import static com.yugglord.preview.Art.*;
 
 class Playfield extends ApplicationAdapter {
-    static final int INK=0x0d131e, NAVY=0x131e2c, RIM=0x3c4c60, GOLD=0xffcf78,
-            MINT=0x71e2bc, TEXT=0xf4f1e6, MUTED=0xa9bed1, RED=0xff926c, BLUE=0x90ccff;
+    static final int INK=0x161b23, NAVY=0x222832, RIM=0x7c5f3d, GOLD=0xe8c482,
+            MINT=0x6fd4a8, TEXT=0xf0e8d8, MUTED=0xa3a9b3, RED=0xe67260, BLUE=0x92c0e6,
+            BAR_GOLD=0xd29e62, RITUAL=0xd29ef5;
     static final int PLACE_STORAGE = 100, PLACE_CHANNEL = 101, PLACE_TRAIN = 102;
     static final String[] MODES={"Doğal","Isı","Lojistik","Tehlike","Verim"};
     static final int[] TINT={0,0xff7427,0x24def9,0xff3450,0x43e99c};
     static final String[] MOODS={"Sakin","Panik","Kavga","Kriz"};
     Art art;
+    UiSkin skin;
     SpriteBatch batch;
     int w,h,mx,my,tx,ty,mode;
     float ui=1, cx=32.5f, cy=32, tile=43;
@@ -57,7 +59,10 @@ class Playfield extends ApplicationAdapter {
         for(int i=0;i<s.length();i++)line+=art.advances[font][s.charAt(i)];
         return line;
     }
-    void label(String s,int x,int y,int font,int color){labelAlpha(s,x,y,font,color,1f);}
+    void label(String s,int x,int y,int font,int color){
+        labelAlpha(s,x+1,y+1,font,0x080a0e,0.78f);
+        labelAlpha(s,x,y,font,color,1f);
+    }
     void labelAlpha(String s,int x,int y,int font,int color,float alpha){
         for(int i=0;i<s.length();i++){
             char c=s.charAt(i);
@@ -70,9 +75,10 @@ class Playfield extends ApplicationAdapter {
     void center(String s,int x,int y,int font,int color){label(s,x-width(s,font)/2,y,font,color);}
     void centerAlpha(String s,int x,int y,int font,int color,float alpha){labelAlpha(s,x-width(s,font)/2,y,font,color,alpha);}
     void tag(String s,int x,int y,int color){
-        int half=width(s,SMALL)/2+6;
-        fill(x-half,y,half*2,20,INK,.93f);
-        center(s,x,y+1,SMALL,color);
+        int half=width(s,SMALL)/2+7;
+        if(skin!=null) skin.drawTag(batch,h,x-half,y,half*2,21,0x6b5336);
+        else fill(x-half,y,half*2,21,INK,.94f);
+        center(s,x,y+2,SMALL,color);
     }
 
     int sx(float x){return Math.round(w*.5f+(x-cx)*tile+shakePxX);}

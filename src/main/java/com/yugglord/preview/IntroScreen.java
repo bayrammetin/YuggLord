@@ -81,6 +81,7 @@ public final class IntroScreen extends ScreenAdapter {
     }
 
     private final Art art;
+    private final UiSkin skin;
     private final SpriteBatch batch;
     private final Listener listener;
     private final FitViewport viewport = new FitViewport(W, H);
@@ -104,8 +105,9 @@ public final class IntroScreen extends ScreenAdapter {
     private int hoverBtn = -1;
     private int pendingAction = ACTION_NONE;
 
-    IntroScreen(Art art, SpriteBatch batch, boolean audioEnabled, Listener listener) {
+    IntroScreen(Art art, UiSkin skin, SpriteBatch batch, boolean audioEnabled, Listener listener) {
         this.art = art;
+        this.skin = skin;
         this.batch = batch;
         this.listener = listener;
         for (int i = 0; i < colonistDraws.length; i++) colonistDraws[i] = new ColonistDraw();
@@ -320,35 +322,36 @@ public final class IntroScreen extends ScreenAdapter {
     }
 
     private void handleSettingsClick(float mx, float my) {
-        int px = (W - 340) / 2, py = (H - 274) / 2;
-        if (mx < px || mx > px + 340 || my < py || my > py + 274) {
+        int pw = 360, ph = 304;
+        int px = (W - pw) / 2, py = (H - ph) / 2;
+        if (mx < px || mx > px + pw || my < py || my > py + ph) {
             settingsOpen = false;
             listener.onTap();
             return;
         }
-        int bx = px + 24, bw = 292, bh = 32;
-        if (inBox(mx, my, bx, py + 52, bw, bh)) {
+        int bx = px + 24, bw = pw - 48, bh = 32;
+        if (inBox(mx, my, bx, py + 68, bw, bh)) {
             listener.setMuted(!listener.isMuted());
             listener.onTap();
-        } else if (inBox(mx, my, bx, py + 92, bw, bh)) {
+        } else if (inBox(mx, my, bx, py + 108, bw, bh)) {
             musicLevel = musicLevel >= 0.99f ? 0.25f : Math.min(1f, musicLevel + 0.25f);
             if (listener.isMuted()) listener.setMuted(false);
             listener.onTap();
-        } else if (inBox(mx, my, bx, py + 132, bw, bh)) {
+        } else if (inBox(mx, my, bx, py + 148, bw, bh)) {
             if (Gdx.graphics.isFullscreen()) {
                 Gdx.graphics.setWindowedMode(1280, 760);
             } else {
                 Gdx.graphics.setFullscreenMode(Gdx.graphics.getDisplayMode());
             }
             listener.onTap();
-        } else if (inBox(mx, my, bx, py + 172, bw, bh)) {
+        } else if (inBox(mx, my, bx, py + 188, bw, bh)) {
             listener.setGridEnabled(!listener.isGridEnabled());
             listener.onTap();
-        } else if (inBox(mx, my, bx, py + 218, 172, bh)) {
+        } else if (inBox(mx, my, bx, py + 240, 184, bh)) {
             settingsOpen = false;
             elapsed = 0f;
             listener.onTap();
-        } else if (inBox(mx, my, bx + 182, py + 218, 110, bh)) {
+        } else if (inBox(mx, my, bx + 194, py + 240, bw - 194, bh)) {
             settingsOpen = false;
             listener.onTap();
         }
@@ -701,29 +704,26 @@ public final class IntroScreen extends ScreenAdapter {
     }
 
     private void drawSettingsModal() {
-        rect(0, 0, W, H, 0x04060c, 0.72f);
-        int px = (W - 340) / 2, py = (H - 274) / 2, pw = 340, ph = 274;
-        rect(px + 4, py + 5, pw, ph, 0x020307, 0.75f);
-        rect(px, py, pw, ph, 0x151922, 0.98f);
-        frame2px(px, py, pw, ph, 0x9b7442);
-        frame2px(px + 4, py + 4, pw - 8, ph - 8, 0x2c3442);
+        rect(0, 0, W, H, 0x04060c, 0.76f);
+        int pw = 360, ph = 304;
+        int px = (W - pw) / 2, py = (H - ph) / 2;
+        skin.drawPanel(batch, H, px, py, pw, ph);
+        skin.drawPanelHeader(batch, H, px, py, pw, "Ayarlar", art);
 
-        drawCenteredText("Ayarlar", px + pw / 2, py + 15, Art.HEADER, 0xe7c17a);
-
-        int bx = px + 24, bw = 292, bh = 32;
-        drawModalButton("Ses:   " + (listener.isMuted() ? "Kapalı" : "Açık"), bx, py + 52, bw, bh, !listener.isMuted());
-        drawModalButton("Müzik Seviyesi:   %" + Math.round(musicLevel * 100), bx, py + 92, bw, bh, true);
-        drawModalButton("Görünüm:   " + (Gdx.graphics.isFullscreen() ? "Tam Ekran" : "Pencere (1280×760)"), bx, py + 132, bw, bh, false);
-        drawModalButton("Harita Izgarası:   " + (listener.isGridEnabled() ? "Açık" : "Kapalı"), bx, py + 172, bw, bh, listener.isGridEnabled());
-        drawModalButton("Açılışı İzle", bx, py + 218, 172, bh, false);
-        drawModalButton("Kapat", bx + 182, py + 218, 110, bh, true);
+        int bx = px + 24, bw = pw - 48, bh = 32;
+        drawModalButton("Ses:   " + (listener.isMuted() ? "Kapalı" : "Açık"), bx, py + 68, bw, bh, !listener.isMuted());
+        drawModalButton("Müzik Seviyesi:   %" + Math.round(musicLevel * 100), bx, py + 108, bw, bh, true);
+        drawModalButton("Görünüm:   " + (Gdx.graphics.isFullscreen() ? "Tam Ekran" : "Pencere (1280×760)"), bx, py + 148, bw, bh, false);
+        drawModalButton("Harita Izgarası:   " + (listener.isGridEnabled() ? "Açık" : "Kapalı"), bx, py + 188, bw, bh, listener.isGridEnabled());
+        skin.drawDivider(batch, H, bx, py + 229, bw);
+        drawModalButton("Açılışı İzle", bx, py + 240, 184, bh, false);
+        drawModalButton("Kapat", bx + 194, py + 240, bw - 194, bh, true);
     }
 
     private void drawModalButton(String text, int x, int y, int w, int h, boolean accent) {
         boolean hot = inBox(pointer.x, H - pointer.y, x, y, w, h);
-        rect(x, y, w, h, hot ? 0x293241 : 0x1c222d, 1f);
-        frame2px(x, y, w, h, hot ? 0xe7c17a : (accent ? 0x8b693c : 0x3a4352));
-        drawCenteredText(text, x + w / 2, y + 7, Art.SMALL, hot ? 0xfff3d6 : 0xe4dfd3);
+        skin.drawButton(batch, H, x, y, w, h, hot, false, accent ? Playfield.GOLD : Playfield.TEXT);
+        drawCenteredText(text, x + w / 2, y + 7, Art.SMALL, hot ? 0xfff5dc : (accent ? Playfield.GOLD : Playfield.TEXT));
     }
 
     private void drawCenteredText(String s, int cx, int y, int style, int rgb) {
