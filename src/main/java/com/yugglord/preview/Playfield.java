@@ -12,7 +12,7 @@ class Playfield extends ApplicationAdapter {
     static final int INK=0x161b23, NAVY=0x222832, RIM=0x7c5f3d, GOLD=0xe8c482,
             MINT=0x6fd4a8, TEXT=0xf0e8d8, MUTED=0xa3a9b3, RED=0xe67260, BLUE=0x92c0e6,
             BAR_GOLD=0xd29e62, RITUAL=0xd29ef5;
-    static final int PLACE_STORAGE = 100, PLACE_CHANNEL = 101, PLACE_TRAIN = 102;
+    static final int PLACE_STORAGE = 100;
     static final String[] MODES={"Doğal","Isı","Lojistik","Tehlike","Verim"};
     static final int[] TINT={0,0xff7427,0x24def9,0xff3450,0x43e99c};
     static final String[] MOODS={"Sakin","Panik","Kavga","Kriz"};
@@ -177,7 +177,7 @@ class Playfield extends ApplicationAdapter {
 
     private void drawFoliage(WorldGrid world,int x,int y,boolean rock){
         if(world.hasFlagAt(x,y,FLAG_HAS_BUILDING) || world.hasFlagAt(x,y,FLAG_CAVE_ENTRANCE)
-                || (Math.abs(x-32)<=1 && y>=30 && y<=33) || g.routes.occupied(x,y))return;
+                || (Math.abs(x-32)<=1 && y>=30 && y<=33))return;
         int h=terrainHash(x*3+17,y*5-11);
         int roll=h&255;
         int kind=-1;
@@ -339,7 +339,6 @@ class Playfield extends ApplicationAdapter {
                 details=Fauna.speciesTrait(g.fauna.mountSpecies[m])+"   •   Yönetmek için tıkla (veya P)";
             }
         }
-        drawRoutes();
         drawPeople(true);
         spot(32.5f,31.4f,3.5f,0xffb62a,.4f);
         unit(art.altar,32.5f,31.05f,4);
@@ -350,14 +349,6 @@ class Playfield extends ApplicationAdapter {
         if(placing==PLACE_STORAGE){
             unit(art.stores[1],tx+.5f,ty+.45f,1.5f);
             frame(sx(tx),sy(ty),(int)tile,(int)tile,g.store.canBuildStorage(g,tx,ty)?MINT:RED);
-        } else if(placing==PLACE_CHANNEL || placing==PLACE_TRAIN){
-            int kind=placing==PLACE_CHANNEL?Routes.CHANNEL:Routes.TRAIN;
-            boolean ok=g.routes.isDrawing()
-                    ?(g.routes.canExtendDraw(g,tx,ty)
-                        || (tx==g.routes.draftTileX(g.routes.draftLength()-1)
-                            && ty==g.routes.draftTileY(g.routes.draftLength()-1)))
-                    :g.routes.canStartDraw(g,kind,tx,ty);
-            frame(sx(tx),sy(ty),Math.max(4,(int)tile),Math.max(4,(int)tile),ok?MINT:RED);
         } else if(placing>=0) {
             unit(art.sites[placing],tx+.5f,ty+.4f,1.35f);
             frame(sx(tx),sy(ty),(int)tile,(int)tile,g.sites.valid(g,placing,tx,ty)?MINT:RED);
@@ -393,109 +384,6 @@ class Playfield extends ApplicationAdapter {
                 inspection="Yugg "+(i+1)+"  •  "+MOODS[p.mood[i]]+mountNote+act+(item==0?"":"  •  "+getResourceDisplayName(item)+" × "+p.getCarriedItemAmount(i));
                 details="İtaat "+p.obedience[i]+"   Korku "+p.fear[i]+"   Tatmin "+p.satisfaction[i]+"   Açlık "+p.hunger[i]+"   Enerji "+p.energy[i];
             }
-        }
-    }
-
-    private static int neighborMask(int ax, int ay, int bx, int by) {
-        if (by == ay - 1) return 1;
-        if (bx == ax + 1) return 2;
-        if (by == ay + 1) return 4;
-        if (bx == ax - 1) return 8;
-        return 0;
-    }
-
-    private void drawRoutes(){
-        Routes r=g.routes;
-        for(int i=0;i<Routes.LIMIT;i++)if(r.mode[i]!=0 && r.length(i)>0){
-            boolean rail=r.mode[i]==Routes.TRAIN;
-            boolean builtLine=r.isBuilt(i);
-            int lenTiles=r.length(i);
-            TextureRegion[] sheet=rail?art.railTiles:art.channelTiles;
-            boolean onTrack=false;
-            for(int k=0;k<=lenTiles;k++){
-                int ax=r.tileX(i,k),ay=r.tileY(i,k);
-                if(tx==ax && ty==ay)onTrack=true;
-                int m=0;
-                if(k>0)m|=neighborMask(ax,ay,r.tileX(i,k-1),r.tileY(i,k-1));
-                if(k<lenTiles)m|=neighborMask(ax,ay,r.tileX(i,k+1),r.tileY(i,k+1));
-                int px=sx(ax),py=sy(ay),tw=sx(ax+1)-px,th=sy(ay+1)-py;
-                boolean tileDone=r.isTileBuilt(i,k);
-                if(tile>=10 && m>0){
-                    if(tileDone) sprite(sheet[m],px,py,tw,th,0xffffff,1f);
-                    else {
-                        sprite(sheet[m],px,py,tw,th,0xe8b870,.42f);
-                        if(tile>=20){
-                            int st=Math.max(2,tw/12);
-                            fill(px+2,py+2,st,st,GOLD,.75f);
-                            fill(px+tw-st-2,py+2,st,st,GOLD,.75f);
-                            fill(px+2,py+th-st-2,st,st,GOLD,.75f);
-                            fill(px+tw-st-2,py+th-st-2,st,st,GOLD,.75f);
-                        }
-                    }
-                }else{
-                    fill(px,py,Math.max(2,tw),Math.max(2,th),tileDone?(rail?0x8e9db3:0xc98a4b):0xd8a868,tileDone?.95f:.45f);
-                }
-                if(mode==2 && k<lenTiles)spot(ax+.5f,ay+.5f,1.8f,TINT[2],r.amount[i]>0?.75f:.22f);
-            }
-            if(!builtLine){
-                int fx=r.buildFrontierX(i),fy=r.buildFrontierY(i);
-                int pct=r.buildProgressPercent(i);
-                int bw=Math.max(18,Math.round(tile*.85f)),bx=sx(fx+.5f)-bw/2,by=sy(fy+.88f);
-                if(tile>=16){
-                    box(bx,by,bw,5,INK);
-                    box(bx,by,bw*pct/100,5,GOLD);
-                }
-                if(tile>=18)tag("İNŞA %"+pct,sx(fx+.5f),sy(fy-.45f)-18,GOLD);
-                if(onTrack && g.mines.getMineSlotAt(tx,ty)<0 && g.store.getStorageSlotAt(tx,ty)<0 && g.sites.at(tx,ty)<0){
-                    inspection=(rail?"Ray hattı şantiyesi":"Döküm kanalı şantiyesi")+" #"+(i+1)+"  •  %"+pct;
-                    details="Yugg'lar kare kare inşa ediyor   •   Tıkla: Detay / İptal";
-                }
-                continue;
-            }
-            float x=r.wx(i,r.position[i])+.5f,y=r.wy(i,r.position[i])+.5f;
-            if(rail){
-                unit(art.wagon,x,y,.88f);
-                if(r.crewAssigned[i]>0)unit(art.workers[(int)((g.time/5+i)%4)],x+.18f,y-.26f,.36f);
-                if(tile>=18){
-                    int fp=r.fuelPercent(i);
-                    int bw=Math.max(16,Math.round(tile*.7f)),bx=sx(x)-bw/2,by=sy(y+.46f);
-                    box(bx,by,bw,4,INK);
-                    box(bx,by,bw*fp/100,4,fp>35?MINT:(fp>10?GOLD:RED));
-                }
-                if(r.state[i]==Routes.STATE_WAIT_CREW && tile>=16)
-                    tag("EKİP "+r.crewAssigned[i]+"/"+Routes.CREW,sx(x),sy(y-.65f)-18,RED);
-                else if(r.state[i]==Routes.STATE_WAIT_FUEL && tile>=16)
-                    tag("YAKIT YOK",sx(x),sy(y-.65f)-18,RED);
-                else if(r.state[i]==Routes.STATE_RETURNING && tile>=22)
-                    tag("DÖNÜŞ",sx(x),sy(y-.65f)-18,BLUE);
-            }
-            if(r.amount[i]>0)unit(art.goods[r.item[i]],x,y-(rail?.27f:0),.5f);
-            if(Math.abs(sx(x)-mx)<tile*.5 || onTrack){
-                if(Math.abs(sx(x)-mx)<tile*.5 && Math.abs(sy(y)-my)<tile*.5 || (onTrack && g.mines.getMineSlotAt(tx,ty)<0 && g.store.getStorageSlotAt(tx,ty)<0 && g.sites.at(tx,ty)<0)){
-                    inspection=(rail?"Vagon":"Döküm kanalı")+" #"+(i+1)+"  •  "+(r.amount[i]==0?"Boş":getResourceDisplayName(r.item[i])+" × "+r.amount[i]);
-                    details=(rail?(Routes.STATE_NAMES[r.state[i]]+"  •  Ekip "+r.crewAssigned[i]+"/"+Routes.CREW+"  •  Yakıt %"+r.fuelPercent(i)+" ("+r.fuelConsumed[i]+" harcandı)"):Routes.STATE_NAMES[r.state[i]])+"  •  Ulaşan "+r.delivered[i];
-                }
-            }
-        }
-        if(r.isDrawing()){
-            boolean rail=r.draftKind()==Routes.TRAIN;
-            int col=rail?GOLD:MINT;
-            TextureRegion[] sheet=rail?art.railTiles:art.channelTiles;
-            int n=r.draftLength();
-            for(int k=0;k<n;k++){
-                int ax=r.draftTileX(k),ay=r.draftTileY(k);
-                int m=0;
-                if(k>0)m|=neighborMask(ax,ay,r.draftTileX(k-1),r.draftTileY(k-1));
-                if(k<n-1)m|=neighborMask(ax,ay,r.draftTileX(k+1),r.draftTileY(k+1));
-                int px=sx(ax),py=sy(ay),tw=sx(ax+1)-px,th=sy(ay+1)-py;
-                if(tile>=10 && m>0) sprite(sheet[m],px,py,tw,th,col,.82f);
-                else fill(px,py,Math.max(3,tw),Math.max(3,th),col,.7f);
-            }
-            int hx=r.draftTileX(n-1),hy=r.draftTileY(n-1);
-            int tw=Math.max(4,(int)tile);
-            frame(sx(r.draftTileX(0)),sy(r.draftTileY(0)),tw,tw,GOLD);
-            frame(sx(hx),sy(hy),tw,tw,col);
-            if(r.canCommitDraw(g))tag("BAĞLA",sx(hx+.5f),sy(hy-.35f)-18,MINT);
         }
     }
 }

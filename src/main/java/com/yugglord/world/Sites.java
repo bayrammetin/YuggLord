@@ -272,7 +272,7 @@ public final class Sites implements java.io.Serializable {
             && !(Math.abs(wx-32) <= 1 && wy >= 29 && wy <= 32)
             && g.world.getTerrainAt(wx, wy) != TERRAIN_VOID
             && !g.world.hasFlagAt(wx, wy, FLAG_HAS_BUILDING) && !g.world.hasFlagAt(wx, wy, FLAG_CAVE_ENTRANCE)
-            && g.world.getSurfaceResourceTypeAt(wx, wy) == RESOURCE_NONE && !g.routes.occupied(wx, wy)
+            && g.world.getSurfaceResourceTypeAt(wx, wy) == RESOURCE_NONE
             && (t != FARM || fertile(g.world, wx, wy));
     }
 
@@ -389,7 +389,6 @@ public final class Sites implements java.io.Serializable {
             g.emit(WorldEvents.EVT_DELIVERY, wx + 0.5f, wy + 0.5f, RESOURCE_BASALT, refundBasalt, 0);
         }
         g.people.onSiteDemolished(siteIdx, last);
-        g.routes.onEndpointDemolished(g, wx, wy);
         return true;
     }
 }

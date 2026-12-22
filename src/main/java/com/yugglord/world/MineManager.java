@@ -325,8 +325,6 @@ public final class MineManager implements java.io.Serializable {
             refundMarble = Math.max(0, buildCost - marbleNeed[mineSlot]);
             refundBasalt = Math.max(0, buildCost - basaltNeed[mineSlot]);
         }
-        g.routes.onEndpointDemolished(g, wx, wy);
-
         Chunk chunk = g.world.getChunk(WorldGrid.toChunkCoord(wx), WorldGrid.toChunkCoord(wy));
         if (chunk != null) {
             chunk.revertMineToCave(WorldGrid.toLocalCoord(wx), WorldGrid.toLocalCoord(wy));

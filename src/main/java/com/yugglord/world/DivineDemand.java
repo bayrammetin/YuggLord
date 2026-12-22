@@ -22,17 +22,15 @@ public final class DivineDemand implements java.io.Serializable {
         "+Barınma/itaat • Büyük yapı kotası",
         "Kan Mucizesi • Kritik korku"
     };
-    public static final String[] GIFTS = {"", "İşleme ve tarım", "Döküm kanalları",
-            "Raylı vagonlar", "Çift hasat", "Güçlü taşıyıcılar", "Yükseliş"};
-    public static final String[] BASE_UNLOCKS = {"", "İşleme ve tarım", "Döküm kanalları",
-            "Raylı vagonlar", "", "", "Yükseliş"};
+    public static final String[] GIFTS = {"", "İşleme ve tarım", "Geniş lojistik",
+            "Derin ocaklar", "Çift hasat", "Güçlü taşıyıcılar", "Yükseliş"};
+    public static final String[] BASE_UNLOCKS = {"", "İşleme ve tarım", "",
+            "", "", "", "Yükseliş"};
 
     public static String nextRewardLabel(int completedLevel) {
         return switch (completedLevel) {
             case 0 -> "İşleme + 1 Lütuf Kartı";
-            case 1 -> "Döküm Kanalları + 1 Lütuf";
-            case 2 -> "Raylı Vagon + 1 Lütuf";
-            case 3, 4 -> "3 Karttan 1 Lütuf Seçimi";
+            case 1, 2, 3, 4 -> "3 Karttan 1 Lütuf Seçimi";
             case 5 -> "Büyük Yükseliş (Zafer)";
             default -> "Yeni bölge";
         };
@@ -97,7 +95,7 @@ public final class DivineDemand implements java.io.Serializable {
             case LORD_KORHAN -> switch (completedLevel) {
                 case 1 -> "İlk Kıvılcım";
                 case 2 -> "Akan Cevher";
-                case 3 -> "Demir Raylar";
+                case 3 -> "Demir Ocaklar";
                 case 4 -> "Derin Fırınlar";
                 default -> "Savaş Hazırlığı";
             };
@@ -131,15 +129,15 @@ public final class DivineDemand implements java.io.Serializable {
         return switch (lord) {
             case LORD_KORHAN -> switch (completedLevel) {
                 case 1 -> "Güzel. Şimdi dökümhaneleri ateşle ve cürufa boyun eğme.";
-                case 2 -> "Bakır sıcak, tüneller derin. Kanalları aç ve daha hızlı kaz.";
-                case 3 -> "Vagonlar demirle dolsun; ocaklar durursa öfkem uyanır.";
+                case 2 -> "Bakır sıcak, tüneller derin. Ocakları büyüt ve daha hızlı kaz.";
+                case 3 -> "Depolar demirle dolsun; ocaklar durursa öfkem uyanır.";
                 case 4 -> "Dağın kalbi titriyor. Daha ağır alaşım, daha büyük ganimet.";
                 default -> "Son savaş öncesi son dövüm. Çekici bırakma!";
             };
             case LORD_TASATA -> switch (completedLevel) {
                 case 1 -> "Temel sağlam. Şimdi bana yeni bloklar ve yükselen yapılar sun.";
                 case 2 -> "Her duvar itaati büyütür; anıt kotasını eksiksiz doldur.";
-                case 3 -> "Raylar mermer taşısın, tapınaklar gölgeye düzen getirsin.";
+                case 3 -> "Taşıyıcılar mermeri yetiştirsin, tapınaklar gölgeye düzen getirsin.";
                 case 4 -> "Kubbeler tamamlanmadan dağ uyanmaz; daha fazla taş kes.";
                 default -> "Son kaide seni bekliyor. Kusursuzluğu taşa kazı.";
             };

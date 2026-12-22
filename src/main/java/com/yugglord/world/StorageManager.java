@@ -100,8 +100,7 @@ public final class StorageManager implements java.io.Serializable {
                 && !g.world.hasFlagAt(wx, wy, FLAG_HAS_BUILDING)
                 && !g.world.hasFlagAt(wx, wy, FLAG_CAVE_ENTRANCE)
                 && !g.world.hasFlagAt(wx, wy, FLAG_CENTRAL_ALTAR)
-                && g.world.getSurfaceResourceTypeAt(wx, wy) == RESOURCE_NONE
-                && !g.routes.occupied(wx, wy);
+                && g.world.getSurfaceResourceTypeAt(wx, wy) == RESOURCE_NONE;
     }
 
     public int buildStorage(Game g, int wx, int wy) {
@@ -301,7 +300,6 @@ public final class StorageManager implements java.io.Serializable {
         }
 
         g.people.onStorageDemolished(slot, last);
-        g.routes.onStorageDemolished(g, wx, wy);
         return true;
     }
 

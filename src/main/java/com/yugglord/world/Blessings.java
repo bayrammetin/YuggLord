@@ -19,7 +19,7 @@ public final class Blessings {
     public static final byte SEISMIC_SUPPORTS = 3;
     public static final byte STRONG_HAULERS = 4;
     public static final byte PREFAB_MASONRY = 5;
-    public static final byte EXPRESS_ROUTES = 6;
+    public static final byte SWIFT_MOUNTS = 6;
     public static final byte DEEP_VAULTS = 7;
     public static final byte BOUNTIFUL_SPORES = 8;
     public static final byte SANCTUARY_HYMN = 9;
@@ -49,7 +49,7 @@ public final class Blessings {
         "Çelik Tahkimat",
         "Güçlü Taşıyıcılar",
         "Hızlı Taşçılık",
-        "Basınçlı Hatlar",
+        "Hızlı Binekler",
         "Derin Mahzenler",
         "Çift Hasat",
         "Kutsal İlahi",
@@ -64,7 +64,7 @@ public final class Blessings {
         "-%50 kaza • -%25 maden bedeli",
         "+%60 taşıma • +%15 hız",
         "2× inşa hızı • -%20 bina bedeli",
-        "2× kanal • +%35 ray • -%35 yakıt",
+        "+%35 binek hızı • +10 binek yükü",
         "+%40 depo alanı • -%25 yükseltme",
         "2× mantar bağı • +6 av eti",
         "+%50 tapınak • +6 konut yatağı",
@@ -79,7 +79,7 @@ public final class Blessings {
         "Maden kazası sıklığı ve durma süresi yarıya iner.",
         "Tüm Yugg'ların taşıma kapasitesi %60 artar.",
         "Şantiyeler 2× daha hızlı tamamlanır.",
-        "Döküm kanalı 2× yük taşır ve %40 hızlanır.",
+        "Evcil taş böceği ve kaya kertenkeleleri %35 daha hızlı yürür.",
         "Tüm depoların kapasitesi %40 genişler.",
         "Mantar bağları her hasatta 2× mantar verir.",
         "Tapınakların korku bastırma ve itaat etkisi %50 artar.",
@@ -94,7 +94,7 @@ public final class Blessings {
         "Maden yükseltme ve tünel açma bedeli %25 azalır.",
         "Yürüyüş hızı %15 artar; lojistik akışı hızlanır.",
         "Bina, depo ve maden inşa malzemesi %20 azalır.",
-        "Raylı vagon %35 hızlanır ve %35 az yakıt yakar.",
+        "Her bineğin yük taşıma kapasitesi +10 artar; lojistik hızlanır.",
         "Depo seviye yükseltme bedeli %25 düşer.",
         "Avlanan hayvanlardan 12 yerine 18 et elde edilir.",
         "Her Konut +6 ek yatak sağlar; açlık korkusu azalır.",

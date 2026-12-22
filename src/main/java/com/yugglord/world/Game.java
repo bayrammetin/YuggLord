@@ -13,7 +13,6 @@ public final class Game implements Serializable {
     public final MineManager mines = new MineManager();
     public final YuggColonyManager people = new YuggColonyManager();
     public final Sites sites = new Sites();
-    public final Routes routes = new Routes();
     public final Fauna fauna = new Fauna();
     public final DivineDemand demand;
     public long time;
@@ -301,7 +300,7 @@ public final class Game implements Serializable {
     public Game(int lord) {
         Chunk start = world.initializeStartingWorld(rng);
         demand = new DivineDemand(lord, world.getCentralAltar());
-        store.addStorageBuilding(world, Routes.DEPOT_X, Routes.DEPOT_Y);
+        store.addStorageBuilding(world, 35, 32);
         for (byte i = 1; i <= 4; i++) store.deposit(0, i, i == RESOURCE_WILD_MUSHROOM ? 50 : 80);
         store.deposit(0, RESOURCE_COAL, 24);
         for (int i = 0; i < 12; i++) people.spawnYugg(30+i%6, 33+i/6, JOB_IDLE);
@@ -406,7 +405,6 @@ public final class Game implements Serializable {
         if (!wrathMineSlow && (time % 4 == 0 || obedience >= 60 || (obedience >= 30 && time % 2 == 0))) {
             mines.updateTick(downtime, demand.lord, isMiracleActive(), time, demand.hasBlessing(Blessings.DEEP_DRILLS), this);
         }
-        routes.tick(this);
         fauna.tick(this);
         people.updateGame(this);
         updatePatienceAndWrath();

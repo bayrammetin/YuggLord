@@ -39,7 +39,7 @@ public final class YuggColonyManager implements java.io.Serializable {
     public static final byte STATE_TAME_FEED_PICKUP = 18;    // Evcilleştirme için Depodan 6 mantar almaya gidiyor
     public static final byte STATE_TAME_WALK = 19;           // 6 mantarla hayvanın yanına yürüyüp evcilleştiriyor
 
-    private static final byte BUILD_NONE = 0, BUILD_SITE = 1, BUILD_STORAGE = 2, BUILD_MINE = 3, BUILD_ROUTE = 4;
+    private static final byte BUILD_NONE = 0, BUILD_SITE = 1, BUILD_STORAGE = 2, BUILD_MINE = 3;
     private static final int PATH_STRIDE = 24;
 
     public static final byte CALM = 0, PANIC = 1, FIGHT = 2, MAD = 3;
@@ -60,6 +60,7 @@ public final class YuggColonyManager implements java.io.Serializable {
     private transient Pathfinder pathfinder;
     private transient WorldGrid activeWorld;
     private transient float speedMultiplier = 1f;
+    private transient boolean swiftMountsActive;
     private final short[] wpX = new short[MAX_YUGGS * PATH_STRIDE];
     private final short[] wpY = new short[MAX_YUGGS * PATH_STRIDE];
     private final byte[] wpLen = new byte[MAX_YUGGS];
@@ -263,8 +264,10 @@ public final class YuggColonyManager implements java.io.Serializable {
         }
         this.speedMultiplier = (g.isMiracleActive() ? 1.5f : 1.0f)
                 * (g.demand.hasBlessing(Blessings.STRONG_HAULERS) ? 1.15f : 1.0f);
+        this.swiftMountsActive = g.demand.hasBlessing(Blessings.SWIFT_MOUNTS);
         update(g.world, g.store, g.mines, g.time, g);
         this.speedMultiplier = 1.0f;
+        this.swiftMountsActive = false;
         for (int i = 0; i < yuggCount; i++) {
             int m = assignedMount[i];
             if (m >= 0 && m < g.fauna.mounts && g.fauna.mountRider[m] == i && g.fauna.mountBoarded[m]) {
@@ -276,6 +279,9 @@ public final class YuggColonyManager implements java.io.Serializable {
 
     private short capacity(int i, Game g) {
         int baseCap = !mounted[i] ? CARRY_CAPACITY_PER_YUGG : (ridingBeetle[i] ? 40 : 25);
+        if (mounted[i] && g != null && g.demand.hasBlessing(Blessings.SWIFT_MOUNTS)) {
+            baseCap += 10;
+        }
         return (g != null && g.demand.hasBlessing(Blessings.STRONG_HAULERS))
                 ? (short) (baseCap * 8 / 5) : (short) baseCap;
     }
@@ -580,7 +586,6 @@ public final class YuggColonyManager implements java.io.Serializable {
             case BUILD_SITE -> (slot >= 0 && slot < g.sites.size && !g.sites.built[slot]) ? g.sites.workNeed[slot] : 0;
             case BUILD_STORAGE -> (slot >= 0 && slot < g.store.getStorageCount() && !g.store.isStorageBuilt(slot)) ? g.store.workNeed[slot] : 0;
             case BUILD_MINE -> (slot >= 0 && slot < g.mines.getMineCount() && !g.mines.isMineBuilt(slot)) ? g.mines.workNeed[slot] : 0;
-            case BUILD_ROUTE -> (slot >= 0 && slot < Routes.LIMIT && g.routes.mode[slot] != 0 && !g.routes.isBuilt(slot)) ? g.routes.buildWork[slot] : 0;
             default -> 0;
         };
     }
@@ -590,7 +595,6 @@ public final class YuggColonyManager implements java.io.Serializable {
             case BUILD_SITE -> g.sites.x[slot];
             case BUILD_STORAGE -> g.store.getStorageWorldX(slot);
             case BUILD_MINE -> g.mines.getMineWorldX(slot);
-            case BUILD_ROUTE -> g.routes.buildFrontierX(slot);
             default -> 32;
         };
     }
@@ -600,7 +604,6 @@ public final class YuggColonyManager implements java.io.Serializable {
             case BUILD_SITE -> g.sites.y[slot];
             case BUILD_STORAGE -> g.store.getStorageWorldY(slot);
             case BUILD_MINE -> g.mines.getMineWorldY(slot);
-            case BUILD_ROUTE -> g.routes.buildFrontierY(slot);
             default -> 32;
         };
     }
@@ -646,7 +649,6 @@ public final class YuggColonyManager implements java.io.Serializable {
                     g.emit(WorldEvents.EVT_BUILD_COMPLETE, blueprintX(g, kind, slot) + 0.5f, blueprintY(g, kind, slot) + 0.5f, RESOURCE_NONE, 0, kind);
                 }
             }
-            case BUILD_ROUTE -> g.routes.advanceBuildWork(g, slot, step);
         }
     }
 
@@ -724,13 +726,6 @@ public final class YuggColonyManager implements java.io.Serializable {
             int d2 = dx * dx + dy * dy;
             if (d2 < bestDistSq) { bestDistSq = d2; bestKind = BUILD_MINE; bestSlot = m; }
         }
-        for (int r = 0; r < Routes.LIMIT; r++) {
-            if (g.routes.mode[r] == 0 || g.routes.isBuilt(r)) continue;
-            if (!canContributeToBlueprint(g, BUILD_ROUTE, r, i)) continue;
-            int dx = g.routes.buildFrontierX(r) - wx, dy = g.routes.buildFrontierY(r) - wy;
-            int d2 = dx * dx + dy * dy;
-            if (d2 < bestDistSq) { bestDistSq = d2; bestKind = BUILD_ROUTE; bestSlot = r; }
-        }
 
         return bestKind != BUILD_NONE && tryClaimSpecificBlueprint(g, i, bestKind, bestSlot);
     }
@@ -741,17 +736,16 @@ public final class YuggColonyManager implements java.io.Serializable {
         if (unclaimedBlueprintNeed(g, kind, slot, RESOURCE_BASALT, i) > 0
                 && g.store.getTotalStoredAcrossAll(RESOURCE_BASALT) > 0) return true;
         if (blueprintWorkLeft(g, kind, slot) <= 0) return false;
-        // Tüm malzemeler teslim edildiyse veya yoldaysa en fazla 2 çekiç ustası (hatlarda 3) şantiyede inşa edebilir
+        // Tüm malzemeler teslim edildiyse veya yoldaysa en fazla 2 çekiç ustası şantiyede hazır bekleyip inşa edebilir
         if (unclaimedBlueprintNeed(g, kind, slot, RESOURCE_MARBLE, i) == 0
                 && unclaimedBlueprintNeed(g, kind, slot, RESOURCE_BASALT, i) == 0) {
-            int maxWorkers = (kind == BUILD_ROUTE) ? 3 : 2;
             int workersOnSite = 0;
             for (int j = 0; j < yuggCount; j++) {
                 if (j != i && states[j] == STATE_BUILD_WORK && buildKind[j] == kind && buildSlot[j] == slot) {
                     workersOnSite++;
                 }
             }
-            return workersOnSite < maxWorkers;
+            return workersOnSite < 2;
         }
         return false;
     }
@@ -1619,13 +1613,6 @@ public final class YuggColonyManager implements java.io.Serializable {
                     updateIdleWander(i, altar.worldX, altar.worldY, currentTick);
                     continue;
                 }
-
-                if (role == JOB_DRIVER && carriedItemAmount[i] == 0) {
-                    if (!tryStartConstructionTask(game, i)) {
-                        updateIdleWander(i, altar.worldX, altar.worldY, currentTick);
-                    }
-                    continue;
-                }
             }
 
             // 1) Eğer Yugg Maden İşçisi (JOB_MINE_WORKER) ise ve sırtında yük yoksa:
@@ -1945,6 +1932,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         float speed = (mounted[i] && !ridingBeetle[i])
                 ? (MOVE_SPEED_TILES_PER_TICK * 1.45f)
                 : MOVE_SPEED_TILES_PER_TICK;
+        if (mounted[i] && swiftMountsActive) speed *= 1.35f;
         if (speedMultiplier > 0f) speed *= speedMultiplier;
         int gx = targetTileX[i];
         int gy = targetTileY[i];

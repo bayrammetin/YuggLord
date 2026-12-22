@@ -19,9 +19,9 @@ import static com.yugglord.world.MineManager.*;
 public final class MapPreviewApp extends Playfield {
     private static final Path SAVE=Path.of(System.getProperty("jpackage.app-path","YuggLord.exe"))
             .toAbsolutePath().getParent().resolve("saves/colony.dat");
-    private static final int WORK=1, BUILD=2, STOCK=3, HELP=4, MINE=5, SITE=6, ANIMAL=7, CAVE=8, MOUNTS=9, ROUTE=10;
+    private static final int WORK=1, BUILD=2, STOCK=3, HELP=4, MINE=5, SITE=6, ANIMAL=7, CAVE=8, MOUNTS=9;
     private static final String[] JOBS={"Boşta","Bakır","Mermer","Bazalt","Mantar","Sunak taşıyıcısı",
-            "Madenci","Maden taşıyıcısı","Üretim işçisi","Lokomotifçi","Avcı / Bakıcı"};
+            "Madenci","Maden taşıyıcısı","Üretim işçisi","Avcı / Bakıcı"};
     private final SimulationEngine engine=new SimulationEngine();
     private int panel,placing=-1,selected,dropdown=-1,caveX,caveY;
     private int px=18,py=82,dragX,dragY;
@@ -219,89 +219,11 @@ public final class MapPreviewApp extends Playfield {
         skin.drawBar(batch,h,x,y,a,8,value,max,color);
     }
     private void open(int tab){
-        if(g!=null)g.routes.cancelDraw();
         panel=tab;
         placing=dropdown=-1;
         px=18;
         py=82;
         dragging=false;
-    }
-
-    private void startRouteDraw(int kind,int startX,int startY){
-        if(g.demand.level()<kind+1){
-            flash((kind+1)+". sunu tamamlanmalı");
-            return;
-        }
-        open(0);
-        placing=kind==Routes.CHANNEL?PLACE_CHANNEL:PLACE_TRAIN;
-        if(startX>=0 && !g.routes.beginDraw(g,kind,startX,startY)){
-            flash("Bu yapıdan hat başlatılamıyor");
-            placing=-1;
-        }
-    }
-
-    private boolean stepDraftToward(int targetX,int targetY){
-        if(!g.routes.isDrawing())return false;
-        boolean moved=false;
-        for(int step=0;step<64;step++){
-            int len=g.routes.draftLength();
-            int lx=g.routes.draftTileX(len-1),ly=g.routes.draftTileY(len-1);
-            if(lx==targetX && ly==targetY)break;
-            int dx=Integer.compare(targetX,lx),dy=Integer.compare(targetY,ly);
-            boolean stepped=false;
-            if(Math.abs(targetX-lx)>=Math.abs(targetY-ly)){
-                if(dx!=0 && g.routes.extendDraw(g,lx+dx,ly))stepped=true;
-                else if(dy!=0 && g.routes.extendDraw(g,lx,ly+dy))stepped=true;
-            }else{
-                if(dy!=0 && g.routes.extendDraw(g,lx,ly+dy))stepped=true;
-                else if(dx!=0 && g.routes.extendDraw(g,lx+dx,ly))stepped=true;
-            }
-            if(!stepped)break;
-            moved=true;
-            if(g.routes.canCommitDraw(g))break;
-        }
-        return moved;
-    }
-
-    private void commitRouteDraw(){
-        int kind=g.routes.draftKind();
-        int slot=g.routes.commitDraw(g);
-        if(slot>=0){
-            cue(1);
-            selected=slot;
-            open(ROUTE);
-            flash((kind==Routes.TRAIN?"Ray hattı":"Döküm kanalı")+" şantiyesi kuruldu • Yugg'lar inşa ediyor");
-        }else{
-            flash("Yeterli bazalt ve bakır yok");
-        }
-    }
-
-    private void layDemoRail(int sx,int sy,int dx,int dy){
-        int maxCells=g.world.getLoadedChunkCount()*TILES_PER_CHUNK;
-        int[] qx=new int[maxCells],qy=new int[maxCells],par=new int[maxCells];
-        var seen=new java.util.HashSet<Long>();
-        int[] dxs={1,-1,0,0},dys={0,0,1,-1};
-        qx[0]=sx;qy[0]=sy;par[0]=-1;
-        seen.add((((long)sx)<<32)|(sy&0xffffffffL));
-        int tail=1,found=-1;
-        for(int head=0;head<tail && found<0;head++){
-            for(int d=0;d<4;d++){
-                int nx=qx[head]+dxs[d],ny=qy[head]+dys[d];
-                if(nx==dx && ny==dy){
-                    qx[tail]=nx;qy[tail]=ny;par[tail]=head;found=tail++;break;
-                }
-                long key=(((long)nx)<<32)|(ny&0xffffffffL);
-                if(seen.contains(key) || !g.routes.canLayIntermediate(g,nx,ny))continue;
-                seen.add(key);
-                qx[tail]=nx;qy[tail]=ny;par[tail++]=head;
-            }
-        }
-        if(found<0)return;
-        int n=0;
-        for(int p=found;p>=0;p=par[p])n++;
-        int[] pathX=new int[n],pathY=new int[n];
-        for(int p=found;p>=0;p=par[p]){pathX[--n]=qx[p];pathY[n]=qy[p];}
-        g.routes.buildPath(g,Routes.TRAIN,pathX,pathY);
     }
 
     private void keys(float dt){
@@ -330,7 +252,6 @@ public final class MapPreviewApp extends Playfield {
             else if(placing>=0 || panel!=0)open(0);
             else menu=true;
         }
-        if(key(BACKSPACE) && g.routes.isDrawing())g.routes.undoDrawStep();
         if(Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT))open(0);
     }
     private void cave(int a,int b){
@@ -402,7 +323,7 @@ public final class MapPreviewApp extends Playfield {
         if(checkBlessing){
             if(blessingCapture==0){
                 captureImage("blessing0.png");
-                g.demand.pendingChoices[0]=Blessings.EXPRESS_ROUTES;
+                g.demand.pendingChoices[0]=Blessings.SWIFT_MOUNTS;
                 g.demand.pendingChoices[1]=Blessings.LORD_FAVOR;
                 g.demand.pendingChoices[2]=Blessings.BLOOD_FRENZY;
                 blessingCapture=1;
@@ -426,22 +347,16 @@ public final class MapPreviewApp extends Playfield {
             case 1 -> {open(BUILD);grid=true;}
             case 2 -> {cave(0,0);g.mines.constructMineOnCave(g.world,caveX,caveY,g.store);inspectCave();}
             case 3 -> {
-                for(int j=0;j<3;j++)g.world.getCentralAltar().completeCurrentCycle();
+                g.world.getCentralAltar().completeCurrentCycle();
                 g.demand.refresh();
                 for(int j=0;j<260 && !g.mines.isMineBuilt(0);j++)g.tick();
-                layDemoRail(g.mines.getMineWorldX(0),g.mines.getMineWorldY(0),g.store.getStorageWorldX(0),g.store.getStorageWorldY(0));
-                for(int j=0;j<240 && !g.routes.isBuilt(0);j++)g.tick();
-                focus(g.routes.buildFrontierX(0),g.routes.buildFrontierY(0));tile=43;mode=0;selected=0;open(ROUTE);
-            }
-            case 4 -> {
-                g.store.deposit(0,ITEM_FUEL,5);
-                for(int j=0;j<3;j++)g.people.assignIdleWorkerToJob(JOB_DRIVER);
+                g.sites.build(g,Sites.FOUNDRY,30,36);
+                g.people.assignIdleWorkerToJob(JOB_CRAFTER);
                 for(int j=0;j<4;j++)g.people.assignIdleWorkerToMineTunnel(g.mines,0,0);
-                for(int j=0;j<850;j++)g.tick();
-                focus(Math.round(g.routes.wx(0,g.routes.position[0])),Math.round(g.routes.wy(0,g.routes.position[0])));
-                tile=43;mode=0;selected=0;open(ROUTE);
+                for(int j=0;j<500;j++)g.tick();
+                focus(32,32);tile=16;mode=2;open(0);
             }
-            case 5 -> {tile=43;grid=false;mode=0;open(HELP);}
+            case 4 -> {tile=43;grid=false;mode=0;open(HELP);}
             default -> Gdx.app.exit();
         }
     }
@@ -492,7 +407,7 @@ public final class MapPreviewApp extends Playfield {
             case Blessings.BLAST_FURNACE, Blessings.CLEAN_SMELTING -> art.sites[Sites.FOUNDRY];
             case Blessings.STRONG_HAULERS -> art.workers[0];
             case Blessings.PREFAB_MASONRY -> art.sites[Sites.CUTTER];
-            case Blessings.EXPRESS_ROUTES -> art.wagon;
+            case Blessings.SWIFT_MOUNTS -> art.animals[0];
             case Blessings.DEEP_VAULTS -> art.stores[2];
             case Blessings.BOUNTIFUL_SPORES -> art.sites[Sites.FARM];
             case Blessings.SANCTUARY_HYMN -> art.sites[Sites.SHRINE];
@@ -632,27 +547,12 @@ public final class MapPreviewApp extends Playfield {
         if(mode>0)tag(MODES[mode]+"   •   "+new String[]{"","Yugg ve ocaklar","Hareketli yükler","Kriz ve fauna","İtaat ve üretim"}[mode],w/2,102,TINT[mode]);
         overPanel=false;
         if(panel!=0)management();
-        if(!overPanel && (placing==PLACE_CHANNEL || placing==PLACE_TRAIN) && g.routes.isDrawing()
-                && Gdx.input.isButtonPressed(Input.Buttons.LEFT) && !clicked
-                && my>58 && my<h-62 && mx<w-298){
-            if(stepDraftToward(tx,ty) && g.routes.canCommitDraw(g))commitRouteDraw();
-        }
         if(clicked)worldClick();
         if(g.collapseTicks>0)tag("İtaat çöküyor! Koloni dağılmak üzere",w/2,h-134,RED);
         else if(g.demand.wrath>0)tag("Lord öfkeli (%"+g.demand.wrath+")    •    Sunuyu acilen tamamla",w/2,h-134,RED);
         else if(g.store.getTotalRemainingSpaceAcrossAll()==0)tag("Depolar dolu    •    I ile yükselt veya yeni depo kur",w/2,h-134,RED);
         else if(g.danger>0)tag("İtaat düşüyor    •    Yiyecek ve tapınak gerekli",w/2,h-134,RED);
-        if(placing==PLACE_CHANNEL || placing==PLACE_TRAIN){
-            int kind=placing==PLACE_CHANNEL?Routes.CHANNEL:Routes.TRAIN;
-            String name=kind==Routes.TRAIN?"Ray Hattı":"Döküm Kanalı";
-            if(!g.routes.isDrawing()){
-                tag(name+"   •   Başlangıç binası seç (Maden / Depo / Dökümhane)   /   Sağ tık iptal",w/2,75,MINT);
-            }else{
-                int steps=Math.max(0,g.routes.draftLength()-1);
-                int bc=Routes.basaltCost(kind,steps),cc=Routes.copperCost(kind,steps);
-                tag(name+" ("+steps+" kare • "+bc+" bazalt, "+cc+" bakır)   •   Hedef binaya bağla • Backspace geri al • Sağ tık iptal",w/2,75,kind==Routes.TRAIN?GOLD:MINT);
-            }
-        }else if(placing>=0)tag((placing==PLACE_STORAGE?"Depo":Sites.NAMES[placing])+"   •   Boş kare seç    /    Sağ tık iptal",w/2,75,MINT);
+        if(placing>=0)tag((placing==PLACE_STORAGE?"Depo":Sites.NAMES[placing])+"   •   Boş kare seç    /    Sağ tık iptal",w/2,75,MINT);
         else if(g.time<g.newsUntil && !g.hasActiveLordEvent())tag(g.news,w/2,75,GOLD);
         if(g.hasActiveLordEvent() && placing<0)lordEventCard();
         if(!overPanel && my>58 && my<h-62 && mx<w-298){
@@ -797,22 +697,6 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void worldClick(){
-        if(placing==PLACE_CHANNEL || placing==PLACE_TRAIN){
-            int kind=placing==PLACE_CHANNEL?Routes.CHANNEL:Routes.TRAIN;
-            if(!g.routes.isDrawing()){
-                if(g.routes.beginDraw(g,kind,tx,ty))cue(0);
-                else flash("Başlangıç için tamamlanmış Maden, Depo veya Üretim yapısı seç");
-            }else{
-                int len=g.routes.draftLength();
-                int lx=g.routes.draftTileX(len-1),ly=g.routes.draftTileY(len-1);
-                if(tx==lx && ty==ly && g.routes.canCommitDraw(g))commitRouteDraw();
-                else if(stepDraftToward(tx,ty)){
-                    cue(0);
-                    if(g.routes.canCommitDraw(g))commitRouteDraw();
-                }else flash("Sadece bitişik ve boş karelere çizilebilir");
-            }
-            return;
-        }
         if(placing==PLACE_STORAGE){
             int slot=g.store.buildStorage(g,tx,ty);
             if(slot>=0){
@@ -830,7 +714,7 @@ public final class MapPreviewApp extends Playfield {
             }else flash("Boş araziyi ve inşa bedelini kontrol et");
             return;
         }
-        int animal=g.fauna.at(tx,ty),tamed=g.fauna.tamedAt(tx,ty),site=g.sites.at(tx,ty),storeSlot=g.store.getStorageSlotAt(tx,ty),routeIdx=g.routes.lineAt(tx,ty);
+        int animal=g.fauna.at(tx,ty),tamed=g.fauna.tamedAt(tx,ty),site=g.sites.at(tx,ty),storeSlot=g.store.getStorageSlotAt(tx,ty);
         if(animal>=0){selected=animal;open(ANIMAL);}
         else if(tamed>=0){selected=tamed;open(MOUNTS);}
         else if(g.world.hasFlagAt(tx,ty,FLAG_CAVE_ENTRANCE)){
@@ -838,7 +722,6 @@ public final class MapPreviewApp extends Playfield {
         }else if(site>=0){selected=site;open(SITE);}
         else if(storeSlot>=0){selected=storeSlot;open(STOCK);}
         else if(tx==32 && ty==32)open(WORK);
-        else if(routeIdx>=0){selected=routeIdx;open(ROUTE);}
         else if(panel!=0)open(0);
         else {
             byte res=g.world.getSurfaceResourceTypeAt(tx,ty);
@@ -854,18 +737,17 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void management(){
-        String[] titles={"","İşçiler","İnşa","Depo","Rehber","Maden","Yapı","Fauna","Mağara","Binekler","Hat"};
+        String[] titles={"","İşçiler","İnşa","Depo","Rehber","Maden","Yapı","Fauna","Mağara","Binekler"};
         int height=switch(panel){
-            case MINE -> 282+33*g.mines.getUnlockedTunnelCount(selected);
-            case STOCK -> 532;
-            case BUILD -> 568;
-            case WORK -> 478;
+            case MINE -> 244+33*g.mines.getUnlockedTunnelCount(selected);
+            case STOCK -> 496;
+            case BUILD -> 522;
+            case WORK -> 442;
             case HELP -> 498;
-            case SITE -> (selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.FOUNDRY)?472
-                    :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && Sites.works(g.sites.type[selected])?358:322);
+            case SITE -> (selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.FOUNDRY)?432
+                    :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && Sites.works(g.sites.type[selected])?318:322);
             case ANIMAL -> 228;
             case MOUNTS -> 492;
-            case ROUTE -> 392;
             default -> 180;
         };
         int width=392;
@@ -887,7 +769,6 @@ public final class MapPreviewApp extends Playfield {
             case MINE -> mine(x,y);
             case SITE -> site(x,y);
             case MOUNTS -> mountsPanel(x,y);
-            case ROUTE -> routePanel(x,y);
             case ANIMAL -> {
                 if(selected<0 || selected>=g.fauna.size || g.fauna.respawn[selected]!=0){open(0);break;}
                 label(Fauna.name(selected)+"    •    Binekler  "+g.fauna.mounts,x,y,BODY,TEXT);
@@ -938,8 +819,7 @@ public final class MapPreviewApp extends Playfield {
                 case JOB_HAUL_TO_ALTAR -> art.altar;
                 case JOB_MINE_HAULER -> art.mines[1];
                 case JOB_CRAFTER -> art.sites[2];
-                case JOB_HUNTER -> art.animals[0];
-                default -> art.wagon;
+                default -> art.animals[0];
             },x,a,28);
             label(JOBS[role],x+38,a+4,BODY,role==JOB_HAUL_TO_ALTAR?GOLD:TEXT);
             if(button("–",x+226,a,32,28,TEXT))p.unassignWorkerFromJob(role);
@@ -947,7 +827,7 @@ public final class MapPreviewApp extends Playfield {
             center(""+p.getJobCount(role),x+289,a+4,BODY,TEXT);
             if(button("+",x+320,a,32,28,TEXT) && !p.assignIdleWorkerToJob(role))flash("Boşta Yugg yok");
         }
-        label("Sunak taşıyıcıları kotayı otomatik izler.",x,y+374,SMALL,MUTED);
+        label("Sunak taşıyıcıları kotayı otomatik izler.",x,y+337,SMALL,MUTED);
     }
 
     private void mountsPanel(int x,int y){
@@ -1010,12 +890,6 @@ public final class MapPreviewApp extends Playfield {
                 else {open(0);placing=t;return;}
             }
         }
-        int ry=y+456;
-        boolean chLock=g.demand.level()<Routes.CHANNEL+1,trLock=g.demand.level()<Routes.TRAIN+1;
-        if(button(chLock?"2. sunu • Kanal":"Kanal çiz (Manuel)",x,ry,172,32,chLock?MUTED:MINT))
-            startRouteDraw(Routes.CHANNEL,-1,-1);
-        if(button(trLock?"3. sunu • Ray":"Ray çiz (Manuel)",x+180,ry,172,32,trLock?MUTED:GOLD))
-            startRouteDraw(Routes.TRAIN,-1,-1);
     }
 
     private void storage(int x,int y){
@@ -1075,15 +949,7 @@ public final class MapPreviewApp extends Playfield {
             }
             j++;
         }
-        if(isBuilt){
-            int sxPos=s.getStorageWorldX(slot),syPos=s.getStorageWorldY(slot);
-            boolean chLock=g.demand.level()<Routes.CHANNEL+1,trLock=g.demand.level()<Routes.TRAIN+1;
-            if(button(chLock?"2. sunu • Kanal":"Kanal çiz",x,y+402,172,29,chLock?MUTED:MINT))
-                startRouteDraw(Routes.CHANNEL,sxPos,syPos);
-            if(button(trLock?"3. sunu • Ray":"Ray çiz",x+180,y+402,172,29,trLock?MUTED:GOLD))
-                startRouteDraw(Routes.TRAIN,sxPos,syPos);
-        }
-        label("Ürüne tıklayarak seçili depodan 10 birim atabilirsin",x,y+438,SMALL,MUTED);
+        label("Ürüne tıklayarak seçili depodan 10 birim atabilirsin",x,y+402,SMALL,MUTED);
     }
 
     private void site(int x,int y){
@@ -1138,12 +1004,7 @@ public final class MapPreviewApp extends Playfield {
                 }else{
                     label("Maksimum seviye (S"+Sites.FOUNDRY_MAX_LEVEL+")",x,y+272,SMALL,MINT);
                 }
-                boolean chLock=g.demand.level()<Routes.CHANNEL+1,trLock=g.demand.level()<Routes.TRAIN+1;
-                if(button(chLock?"2. sunu • Kanal":"Kanal çiz",x,y+312,172,29,chLock?MUTED:MINT))
-                    startRouteDraw(Routes.CHANNEL,s.x[selected],s.y[selected]);
-                if(button(trLock?"3. sunu • Ray":"Ray çiz",x+180,y+312,172,29,trLock?MUTED:GOLD))
-                    startRouteDraw(Routes.TRAIN,s.x[selected],s.y[selected]);
-                demolishY=y+354;
+                demolishY=y+312;
             }else{
                 label("Tampon  Girdi:"+s.inA[selected]+"  Çıktı:"+s.outBuf[selected],x+117,y+124,SMALL,GOLD);
                 if(t==Sites.STILL){
@@ -1152,12 +1013,7 @@ public final class MapPreviewApp extends Playfield {
                         if(button(getResourceDisplayName(k),x+119*j++,y+165,113,32,k==prod?GOLD:MUTED,k==prod))s.setProduct(g,selected,k);
                     }
                 }
-                boolean chLock=g.demand.level()<Routes.CHANNEL+1,trLock=g.demand.level()<Routes.TRAIN+1;
-                if(button(chLock?"2. sunu • Kanal":"Kanal çiz",x,y+204,172,29,chLock?MUTED:MINT))
-                    startRouteDraw(Routes.CHANNEL,s.x[selected],s.y[selected]);
-                if(button(trLock?"3. sunu • Ray":"Ray çiz",x+180,y+204,172,29,trLock?MUTED:GOLD))
-                    startRouteDraw(Routes.TRAIN,s.x[selected],s.y[selected]);
-                demolishY=y+242;
+                demolishY=y+204;
             }
         }else if(t==Sites.DUMP)label("Toplam cüruf   "+s.waste,x,y+85,BODY,GOLD);
         else label(t==Sites.HOME?"Yatak   "+g.beds():"İtaat   %"+g.obedience,x,y+85,BODY,MINT);
@@ -1232,83 +1088,15 @@ public final class MapPreviewApp extends Playfield {
             label(""+amount,a+25,b+2,SMALL,GOLD);
             j++;
         }
-        int mxPos=m.getMineWorldX(i),myPos=m.getMineWorldY(i);
-        int linked=g.routes.countLinesForEndpoint(mxPos,myPos);
-        int movedTotal=g.routes.totalDeliveredForEndpoint(mxPos,myPos);
-        boolean chLock=g.demand.level()<Routes.CHANNEL+1,trLock=g.demand.level()<Routes.TRAIN+1;
-        int routeY=y+144+n*33;
-        if(button(chLock?"2. sunu • Kanal":"Kanal çiz",x,routeY,172,32,chLock?MUTED:MINT))
-            startRouteDraw(Routes.CHANNEL,mxPos,myPos);
-        if(button(trLock?"3. sunu • Ray":"Ray çiz",x+180,routeY,172,32,trLock?MUTED:GOLD))
-            startRouteDraw(Routes.TRAIN,mxPos,myPos);
-        if(g.hazard[i]!=0) label(Game.HAZARDS[g.hazard[i]]+"    "+(g.downtime[i]+19)/20+" sn",x,routeY+40,SMALL,RED);
-        else label(linked==0?"Depoya taşımak için maden taşıyıcısı ata veya hat çiz.":"Bağlı hat: "+linked+"   •   Ulaşan yük: "+movedTotal,x,routeY+40,SMALL,BLUE);
+        int infoY=y+144+n*33;
+        if(g.hazard[i]!=0) label(Game.HAZARDS[g.hazard[i]]+"    "+(g.downtime[i]+19)/20+" sn",x,infoY,SMALL,RED);
+        else label("Depoya taşımak için maden taşıyıcısı ata.",x,infoY,SMALL,BLUE);
         if(dropdown>=0){
             int a=dropdownTop(y,level);
             int cnt=getAvailableResourceCountForLevel(level);
             skin.drawInsetSlot(batch,h,x+30,a-2,140,cnt*25+4);
             for(int k=0;k<cnt;k++)
                 button(getResourceDisplayName(getAvailableResourceAt(level,k)),x+32,a+k*25,136,25,GOLD);
-        }
-    }
-
-    private void routePanel(int x,int y){
-        Routes r=g.routes;
-        if(selected<0 || selected>=Routes.LIMIT || r.mode[selected]==0){open(0);return;}
-        int i=selected;
-        boolean rail=r.mode[i]==Routes.TRAIN;
-        int steps=r.length(i);
-        label((rail?"Ray Hattı #":"Döküm Kanalı #")+(i+1)+"   •   "+steps+" kare",x,y,BODY,rail?GOLD:MINT);
-        label(r.endpointLabel(g,r.startX(i),r.startY(i))+"  →  "+r.endpointLabel(g,r.endX(i),r.endY(i)),x,y+28,SMALL,TEXT);
-        boolean builtLine=r.isBuilt(i);
-        int st=r.state[i];
-        int stCol=!builtLine?GOLD:((st==Routes.STATE_WAIT_CREW || st==Routes.STATE_WAIT_FUEL)?RED:(st==Routes.STATE_RETURNING?BLUE:MINT));
-        label("Durum: "+Routes.STATE_NAMES[st],x,y+56,SMALL,stCol);
-        if(!builtLine){
-            int pct=r.buildProgressPercent(i);
-            label("İnşa ilerlemesi: %"+pct+"  ("+r.builtTileCount(i)+" / "+(steps+1)+" kare)",x,y+80,SMALL,GOLD);
-            bar(x,y+106,352,pct,100,GOLD);
-            skin.drawInsetSlot(batch,h,x-2,y+126,356,42);
-            labelWrapped(r.diagnosticHint(g,i),x+8,y+132,336,16,SMALL,MUTED);
-            if(button("İnşayı iptal et (+%100 iade)",x,y+192,352,34,RED)){
-                if(r.demolishLine(g,i)){
-                    flash("Hat inşası iptal edildi • %100 malzeme iade edildi");
-                    open(0);
-                }
-            }
-            return;
-        }
-        String cargo=r.amount[i]==0?"Boş":(getResourceDisplayName(r.item[i])+" × "+r.amount[i]);
-        label("Yük: "+cargo+"   •   Ulaşan: "+r.delivered[i],x,y+80,SMALL,GOLD);
-        String hint=r.diagnosticHint(g,i);
-        skin.drawInsetSlot(batch,h,x-2,y+106,356,42);
-        labelWrapped(hint,x+8,y+112,336,16,SMALL,stCol==RED?GOLD:MUTED);
-        int btnY=y+218;
-        if(rail){
-            label("Ekip: "+r.crewAssigned[i]+" / "+Routes.CREW+"  (Havuz: "+g.people.getJobCount(JOB_DRIVER)+")",x,y+160,SMALL,r.crewAssigned[i]<Routes.CREW?RED:BLUE);
-            if(button("–",x+208,y+154,28,28,TEXT))g.people.unassignWorkerFromJob(JOB_DRIVER);
-            if(button("+ Lokomotifçi",x+240,y+154,112,28,MINT) && !g.people.assignIdleWorkerToJob(JOB_DRIVER))
-                flash("Boşta Yugg yok");
-            int fp=r.fuelPercent(i);
-            label("Biyoyakıt: %"+fp+"  •  Stok: "+g.store.getTotalStoredAcrossAll(ITEM_FUEL)+" (İmbik)",x,y+190,SMALL,fp<=10?RED:TEXT);
-            bar(x,y+214,352,fp,100,fp>35?MINT:(fp>10?GOLD:RED));
-            btnY=y+236;
-        }else{
-            boolean trLock=g.demand.level()<Routes.TRAIN+1;
-            int ub=Routes.upgradeBasaltCost(steps),uc=Routes.upgradeCopperCost(steps);
-            String upTxt=trLock?"3. sunu gerekli • Ray":"Raya yükselt ("+ub+" bazalt, "+uc+" bakır)";
-            if(button(upTxt,x,y+166,352,34,trLock?MUTED:GOLD)){
-                if(trLock)flash("Önce 3. sunuyu tamamla");
-                else if(!r.upgradeLine(g,i))flash("Yeterli bazalt ve bakır yok");
-                else flash("Hat raya yükseltildi");
-            }
-            btnY=y+218;
-        }
-        if(button("Hattı sök (+%50 iade)",x,btnY+30,352,34,RED)){
-            if(r.demolishLine(g,i)){
-                flash("Hat söküldü • Yük ve %50 malzeme iade edildi");
-                open(0);
-            }
         }
     }
 
@@ -1323,7 +1111,7 @@ public final class MapPreviewApp extends Playfield {
                 "Cüruf için atık sahası, likör ve yakıt için imbik kur.",
                 "03    Derin madenler","C ile mağarayı bul. Tünele madenci ata.",
                 "Kömür S2, kalay S3, demir S4, Bramit S5, Ramtin S6.",
-                "Kanal/Ray çizilir; rayda 3 lokomotifçi ve İmbik'ten Yakıt gerekir.",
+                "Depoya taşımak için maden taşıyıcısı ve evcil binekler kullan.",
                 "04    Harita","WASD   Kamera     •     Tekerlek   Yakınlaştır",
                 "M   Makro     H   Katman     G   Izgara     N   Yeni bölge",
                 "Boşluk   Duraklat     F5   Kaydet     Esc   Menü"};

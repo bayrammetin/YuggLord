@@ -286,281 +286,6 @@ public class CampaignTest {
         } finally { Files.deleteIfExists(file); }
     }
 
-    private static int layManualRoute(Game g, int kind, int sx, int sy, int dx, int dy) {
-        int maxCells = g.world.getLoadedChunkCount() * TILES_PER_CHUNK;
-        int[] qx = new int[maxCells], qy = new int[maxCells], par = new int[maxCells];
-        var seen = new java.util.HashSet<Long>();
-        int[] dxs = {1, -1, 0, 0}, dys = {0, 0, 1, -1};
-        qx[0] = sx;
-        qy[0] = sy;
-        par[0] = -1;
-        seen.add((((long) sx) << 32) | (sy & 0xffffffffL));
-        int tail = 1, found = -1;
-        for (int head = 0; head < tail && found < 0; head++) {
-            for (int d = 0; d < 4; d++) {
-                int nx = qx[head] + dxs[d], ny = qy[head] + dys[d];
-                if (nx == dx && ny == dy) {
-                    qx[tail] = nx;
-                    qy[tail] = ny;
-                    par[tail] = head;
-                    found = tail++;
-                    break;
-                }
-                long key = (((long) nx) << 32) | (ny & 0xffffffffL);
-                if (seen.contains(key) || !g.routes.canLayIntermediate(g, nx, ny)) continue;
-                seen.add(key);
-                qx[tail] = nx;
-                qy[tail] = ny;
-                par[tail++] = head;
-            }
-        }
-        check(found > 0, "Found orthogonal manual path from " + sx + "," + sy + " to " + dx + "," + dy);
-        int n = 0;
-        for (int p = found; p >= 0; p = par[p]) n++;
-        int[] pathX = new int[n], pathY = new int[n];
-        for (int p = found; p >= 0; p = par[p]) {
-            pathX[--n] = qx[p];
-            pathY[n] = qy[p];
-        }
-        check(g.routes.beginDraw(g, kind, pathX[0], pathY[0]), "Begin manual draw");
-        for (int k = 1; k < pathX.length; k++) {
-            check(g.routes.extendDraw(g, pathX[k], pathY[k]), "Extend draw step " + k);
-        }
-        check(g.routes.canCommitDraw(g), "Manual draw ready to commit");
-        int slot = g.routes.commitDraw(g);
-        check(slot >= 0, "Manual draw committed");
-        return slot;
-    }
-
-    private static void transport() throws Exception {
-        Game g = new Game(1);
-        int m = mine(g);
-        int mx = g.mines.getMineWorldX(m), my = g.mines.getMineWorldY(m);
-        int sx = g.store.getStorageWorldX(0), sy = g.store.getStorageWorldY(0);
-
-        // 1) Kilitli seviye ve şantiye kontrolü
-        check(!g.routes.canStartDraw(g, Routes.CHANNEL, mx, my), "Early channel locked");
-        for (int n = 0; n < 3; n++) g.world.getCentralAltar().completeCurrentCycle();
-        g.demand.refresh();
-        check(!g.routes.beginDraw(g, Routes.CHANNEL, mx, my), "Unbuilt mine cannot start route");
-        g.mines.completeBuild(m);
-
-        // 2) Kare kare manuel çizim doğrulaması: çapraz/zıplama reddi, geri alma, engel reddi
-        check(g.routes.beginDraw(g, Routes.CHANNEL, mx, my), "Begin channel draft");
-        check(!g.routes.extendDraw(g, mx + 2, my), "Non-adjacent jump rejected");
-        check(!g.routes.extendDraw(g, mx + 1, my + 1), "Diagonal step rejected");
-        int stepX = mx, stepY = my;
-        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-        for (int[] d : dirs) {
-            if (g.routes.canLayIntermediate(g, mx + d[0], my + d[1])) {
-                stepX = mx + d[0];
-                stepY = my + d[1];
-                break;
-            }
-        }
-        check(g.routes.extendDraw(g, stepX, stepY) && g.routes.draftLength() == 2, "Valid orthogonal step");
-        check(g.routes.extendDraw(g, mx, my) && g.routes.draftLength() == 1, "Backtrack step undoes last tile");
-        check(g.routes.extendDraw(g, stepX, stepY) && g.routes.draftLength() == 2, "Re-extend step");
-        g.routes.undoDrawStep();
-        check(g.routes.draftLength() == 1, "undoDrawStep removes last tile");
-        g.routes.cancelDraw();
-        check(!g.routes.isDrawing(), "cancelDraw clears draft");
-        check(!g.routes.canLayIntermediate(g, 32, 32), "Altar blocked for intermediate track");
-
-        // 3) Manuel döküm kanalı şantiye olarak döşenir -> Yugg'lar fiziksel inşa eder -> kaynak transferi başlar
-        int basaltBefore = g.store.getTotalStoredAcrossAll(RESOURCE_BASALT);
-        int copperBefore = g.store.getTotalStoredAcrossAll(RESOURCE_COPPER);
-        int cancelSlot = layManualRoute(g, Routes.CHANNEL, mx, my, sx, sy);
-        check(!g.routes.isBuilt(cancelSlot) && g.routes.state[cancelSlot] == Routes.STATE_BUILDING,
-                "Route starts as unbuilt blueprint");
-        check(g.routes.demolishLine(g, cancelSlot), "Cancel unbuilt route");
-        check(g.store.getTotalStoredAcrossAll(RESOURCE_BASALT) == basaltBefore
-                && g.store.getTotalStoredAcrossAll(RESOURCE_COPPER) == copperBefore,
-                "Cancelling unbuilt route refunds 100% basalt and copper");
-
-        int line = layManualRoute(g, Routes.CHANNEL, mx, my, sx, sy);
-        int steps = g.routes.length(line);
-        check(!g.routes.isBuilt(line) && g.routes.state[line] == Routes.STATE_BUILDING,
-                "Manual channel starts in STATE_BUILDING");
-        check(g.store.getTotalStoredAcrossAll(RESOURCE_BASALT) == basaltBefore - Routes.basaltCost(Routes.CHANNEL, steps),
-                "Basalt deducted by manual route length");
-        check(g.store.getTotalStoredAcrossAll(RESOURCE_COPPER) == copperBefore - Routes.copperCost(Routes.CHANNEL, steps),
-                "Copper deducted by manual route length");
-        for (int i = 0; i < steps; i++) {
-            float dx = Math.abs(g.routes.wx(line, i + 1) - g.routes.wx(line, i));
-            float dy = Math.abs(g.routes.wy(line, i + 1) - g.routes.wy(line, i));
-            check(dx + dy == 1, "Adjacent grid steps");
-        }
-        g.people.assignIdleWorkerToMineTunnel(g.mines, m, 0);
-        run(g, 900);
-        check(g.routes.isBuilt(line), "Yuggs physically constructed the channel route");
-        int moved = g.routes.delivered[line];
-        check(moved > 0, "Channel transfer");
-
-        // 4) Raya yükselt -> lokomotifçi olmadan bekleme
-        check(g.routes.upgradeLine(g, line), "Rail upgrade");
-        run(g, 120);
-        check(moved == g.routes.delivered[line], "No driver stops rail");
-        check(g.routes.state[line] == Routes.STATE_WAIT_CREW && g.routes.crewAssigned[line] == 0,
-                "Rail reports waiting for crew");
-
-        // 5) 3 lokomotifçi ata, yakıt yokken anında STATE_WAIT_FUEL
-        for (int k = 0; k < 3; k++) assign(g, JOB_DRIVER);
-        run(g, 20);
-        check(g.routes.crewAssigned[line] == Routes.CREW, "Live crew assigned to rail");
-        check(g.routes.state[line] == Routes.STATE_WAIT_FUEL, "Rail waits for fuel when empty");
-        check(g.routes.diagnosticHint(g, line).contains("İmbik"), "Fuel hint tells player to brew fuel at Still");
-
-        // 5b) Depoda başlangıç stoku (80 bakır) olsa bile yer varsa Maden -> Depo rayı cevheri taşımalı
-        int stockCopperNow = g.store.getStoredAmount(0, RESOURCE_COPPER);
-        if (stockCopperNow < 80) g.store.deposit(0, RESOURCE_COPPER, 80 - stockCopperNow);
-        run(g, 40);
-        check(g.mines.getReserveAmount(m, RESOURCE_COPPER) > 0, "Mine accumulated copper reserve while stock is at 80");
-
-        // 6) Yakıt yükle -> sefer, canlı yakıt tüketimi, normal ve eski kayıt (legacy GameSave) uyumluluğu
-        g.store.deposit(0, ITEM_FUEL, 3);
-        run(g, 4);
-        check(g.routes.amount[line] > 0 && g.routes.state[line] == Routes.STATE_TO_DEST, "Cargo in transit on rail");
-        check(g.routes.fuelConsumed[line] >= 1 && g.routes.fuel[line] < Routes.FUEL_PER_ITEM,
-                "Live fuel consumed while traveling");
-
-        Path path = Files.createTempFile(Path.of("build"), "cargo-", ".dat");
-        try {
-            GameSave.write(g, path);
-            Game restored = GameSave.read(path);
-            check(restored.routes.amount[line] == g.routes.amount[line]
-                    && restored.routes.position[line] == g.routes.position[line]
-                    && restored.routes.state[line] == g.routes.state[line]
-                    && restored.routes.fuel[line] == g.routes.fuel[line]
-                    && restored.routes.crewAssigned[line] == g.routes.crewAssigned[line],
-                    "In-flight rail state restored");
-            run(restored, 400);
-            check(restored.routes.delivered[line] > moved, "Restored train reached depot");
-        } finally {
-            Files.deleteIfExists(path);
-        }
-
-        // Eski kayıt (2.2 öncesi yeni alanları null) göç testi
-        Path legacyPath = Files.createTempFile(Path.of("build"), "legacy-", ".dat");
-        try {
-            Game legacy = new Game(1);
-            for (int n = 0; n < 3; n++) legacy.world.getCentralAltar().completeCurrentCycle();
-            legacy.demand.refresh();
-            int lm = mine(legacy);
-            legacy.mines.completeBuild(lm);
-            int lLine = layManualRoute(legacy, Routes.TRAIN,
-                    legacy.mines.getMineWorldX(lm), legacy.mines.getMineWorldY(lm),
-                    legacy.store.getStorageWorldX(0), legacy.store.getStorageWorldY(0));
-            legacy.routes.completeBuild(lLine);
-            legacy.store.deposit(0, ITEM_FUEL, 2);
-            legacy.people.assignIdleWorkerToMineTunnel(legacy.mines, lm, 0);
-            for (int k = 0; k < 3; k++) assign(legacy, JOB_DRIVER);
-            run(legacy, 300);
-            for (String fName : new String[]{"state", "returning", "fuel", "fuelConsumed", "crewAssigned",
-                    "built", "buildWork", "buildTotal", "buildFromEnd"}) {
-                var field = Routes.class.getDeclaredField(fName);
-                field.setAccessible(true);
-                field.set(legacy.routes, null);
-            }
-            GameSave.write(legacy, legacyPath);
-            Game migrated = GameSave.read(legacyPath);
-            check(migrated.routes.state != null && migrated.routes.returning != null
-                    && migrated.routes.fuel != null && migrated.routes.fuelConsumed != null
-                    && migrated.routes.crewAssigned != null && migrated.routes.built != null
-                    && migrated.routes.isBuilt(lLine), "Legacy save initialized 2.2 + build arrays");
-            if (migrated.routes.amount[lLine] > 0) {
-                check(migrated.routes.state[lLine] == Routes.STATE_TO_DEST && migrated.routes.fuel[lLine] > 0f,
-                        "Legacy in-flight train migrated to STATE_TO_DEST with fuel");
-            }
-            run(migrated, 450);
-            check(migrated.routes.delivered[lLine] > 0, "Migrated legacy train delivered cargo");
-        } finally {
-            Files.deleteIfExists(legacyPath);
-        }
-
-        // 7) Fiziksel geri dönüş testi (position = 0 ışınlanması OLMAMALI!)
-        boolean sawReturning = false;
-        float returnStartPos = 0f, returnStartFuel = 0f;
-        for (int t = 0; t < 400; t++) {
-            g.tick();
-            if (g.routes.delivered[line] > moved && !sawReturning && g.routes.state[line] == Routes.STATE_RETURNING) {
-                sawReturning = true;
-                returnStartPos = g.routes.position[line];
-                returnStartFuel = g.routes.fuel[line];
-                check(returnStartPos > 0f && g.routes.returning[line],
-                        "Train starts physical return from destination instead of teleporting to 0");
-                break;
-            }
-        }
-        check(sawReturning, "Observed STATE_RETURNING immediately after unloading");
-
-        // Sefer ortasında lokomotifçi eksilirse vagon rayda durmalı
-        g.people.unassignWorkerFromJob(JOB_DRIVER);
-        g.tick();
-        check(g.routes.state[line] == Routes.STATE_WAIT_CREW && g.routes.crewAssigned[line] == 2,
-                "Missing driver pauses train mid-return");
-        float pausedPos = g.routes.position[line];
-        run(g, 20);
-        check(g.routes.position[line] == pausedPos, "Paused train stays at exact track coordinate");
-        assign(g, JOB_DRIVER);
-
-        // Fiziksel dönüş ilerlerken pozisyon azalmalı ve yakıt düşmeli
-        run(g, 3);
-        check(g.routes.position[line] < returnStartPos, "Train physically moves backward along track");
-        if (g.routes.fuelConsumed[line] == 1) {
-            check(g.routes.fuel[line] < returnStartFuel, "Fuel burns during return trip");
-        }
-        boolean returnedHome = false;
-        for (int t = 0; t < 300; t++) {
-            g.tick();
-            if (!g.routes.returning[line] && g.routes.position[line] == 0f) {
-                returnedHome = true;
-                break;
-            }
-        }
-        check(returnedHome, "Train physically returned to origin");
-
-        // 8) Yakıt bitince durma testi
-        g.store.withdrawAcrossAll(ITEM_FUEL, g.store.getTotalStoredAcrossAll(ITEM_FUEL));
-        g.routes.fuel[line] = 0f;
-        g.routes.state[line] = Routes.STATE_IDLE;
-        int held = g.routes.delivered[line];
-        run(g, 250);
-        check(g.routes.delivered[line] == held, "No fuel stops rail");
-
-        // 9) Esnek lojistik zinciri: Depo → Dökümhane → Depo manuel kanalları
-        int f = build(g, Sites.FOUNDRY);
-        run(g, 260);
-        check(g.sites.built[f], "Foundry physically built");
-        g.sites.inA[f] = 0;
-        g.sites.fuelBuf[f] = 0;
-        g.sites.outBuf[f] = 0;
-        g.sites.slag[f] = 0;
-        g.store.deposit(0, RESOURCE_COPPER, 20);
-        g.store.deposit(0, RESOURCE_COAL, 10);
-        g.store.deposit(0, RESOURCE_BASALT, 40);
-        int fx = g.sites.x[f], fy = g.sites.y[f];
-        int toFoundry = layManualRoute(g, Routes.CHANNEL, sx, sy, fx, fy);
-        int fromFoundry = layManualRoute(g, Routes.CHANNEL, fx, fy, sx, sy);
-        assign(g, JOB_CRAFTER);
-        int refinedBefore = g.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER);
-        run(g, 900);
-        check(g.routes.isBuilt(toFoundry) && g.routes.isBuilt(fromFoundry), "Foundry channels physically built");
-        check(g.routes.delivered[toFoundry] > 0, "Storage→Foundry channel fed inputs/fuel");
-        check(g.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER) > refinedBefore,
-                "Foundry smelted refined copper from channel-fed inputs");
-        // Çıktı tamponundaki ürünleri yalnızca Foundry→Storage kanalının taşıdığını doğrula
-        g.people.unassignWorkerFromJob(JOB_CRAFTER);
-        int refinedMid = g.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER);
-        g.sites.outBuf[f] += 6;
-        run(g, 200);
-        check(g.routes.delivered[fromFoundry] >= 6
-                && g.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER) >= refinedMid + 6,
-                "Foundry→Storage channel returned refined copper");
-        check(g.sites.demolish(g, f), "Demolish foundry with attached routes");
-        check(g.routes.countLinesForEndpoint(fx, fy) == 0, "Foundry demolition cleared connected lines");
-    }
-
     private static void workshopAndHazard() {
         Game g=new Game(2);
         initial(g);
@@ -643,17 +368,13 @@ public class CampaignTest {
         check(g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE) == marbleBefore - StorageManager.BUILD_STORAGE_COST,
                 "Storage build cost physically withdrawn and delivered");
 
-        // Maden ile en yakın olan 2. Depo arasına manuel kanal döşe!
+        // Mağarayı madene çevirip fiziksel inşasını doğrula
         int m = mine(g);
         check(!g.mines.isMineBuilt(m), "Mine starts as scaffolding");
         run(g, 260);
         check(g.mines.isMineBuilt(m), "Yuggs physically built the mine");
-        for (int n = 0; n < 2; n++) g.world.getCentralAltar().completeCurrentCycle();
-        g.demand.refresh();
-        int routeLine = layManualRoute(g, Routes.CHANNEL, cx, cy, depX, depY);
-        check(g.routes.targetStorageSlot(g, routeLine) == secondSlot, "Manual route targets second storage");
 
-        // 2. Depoya ürün koyup yıkalım: stok 1. depoya aktarılmalı, %50 bedel iade edilmeli ve bağlı hat sökülmeli
+        // 2. Depoya ürün koyup yıkalım: stok 1. depoya aktarılmalı ve %50 bedel iade edilmeli
         int coalPreDemolish = g.store.getStoredAmount(0, RESOURCE_COAL);
         g.store.deposit(secondSlot, RESOURCE_COAL, 25);
         int marblePreDemolish = g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE);
@@ -662,7 +383,6 @@ public class CampaignTest {
         check(g.store.getStoredAmount(0, RESOURCE_COAL) == coalPreDemolish + 25, "Items transferred to remaining storage on demolish");
         check(g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE) == marblePreDemolish + StorageManager.BUILD_STORAGE_COST / 2,
                 "50% storage refund granted");
-        check(g.routes.mode[routeLine] == 0, "Route connected to demolished storage was cleanly removed");
 
         // Yapı (Konut) kurma ve yıkma (%50 iade + yatak sayısının geri düşmesi)
         int hIdx = build(g, Sites.HOME);
@@ -1329,6 +1049,12 @@ public class CampaignTest {
         check(drillMine.mines.getTotalReserveInMine(mDrill) > baseMine.mines.getTotalReserveInMine(mBase),
                 "DEEP_DRILLS speeds up mine extraction");
 
+        Game mountBlessing = new Game(DivineDemand.LORD_KORHAN);
+        mountBlessing.demand.pendingChoices[0] = Blessings.SWIFT_MOUNTS;
+        mountBlessing.demand.pendingChoiceCount = 1;
+        check(mountBlessing.chooseBlessing(Blessings.SWIFT_MOUNTS) && mountBlessing.demand.hasBlessing(Blessings.SWIFT_MOUNTS),
+                "Select SWIFT_MOUNTS blessing");
+
         // 4) GameSave gidiş-dönüş (seçili lütuflar + bekleyen kartlar + senkron bonuslar)
         mods.demand.offerBlessingChoices(mods.rng, 2);
         Path saveFile = Files.createTempFile(Path.of("build"), "blessings-", ".dat");
@@ -1454,7 +1180,6 @@ public class CampaignTest {
     public static void main(String[] args) throws Exception {
         for(int i=0;i<3;i++)campaign(i);
         productionAndSave();
-        transport();
         workshopAndHazard();
         life();
         multiStorageUpgradeAndDemolish();
