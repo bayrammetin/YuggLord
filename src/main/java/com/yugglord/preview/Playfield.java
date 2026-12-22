@@ -242,7 +242,10 @@ class Playfield extends ApplicationAdapter {
                 spot(x+.5f,y+.5f,4,TINT[4],.75f);
             unit(art.sites[kind],x+.5f,y+.4f,1.35f);
             if(stuck || sites.paused[i])tag(stuck?"CÜRUF":"II",sx(x+.5f),sy(y)-20,RED);
-            if(x==tx && y==ty)inspection=Sites.NAMES[kind];
+            else if(kind==Sites.FOUNDRY && sites.noFuel[i])tag("YAKIT",sx(x+.5f),sy(y)-20,GOLD);
+            if(x==tx && y==ty)inspection=kind==Sites.FOUNDRY
+                    ?(Sites.NAMES[kind]+" S"+sites.level[i]+(sites.noFuel[i]?"  •  Yakıt yok":""))
+                    :Sites.NAMES[kind];
         }
         for(int i=0;i<g.store.getStorageCount();i++){
             int sxPos=g.store.getStorageWorldX(i),syPos=g.store.getStorageWorldY(i);

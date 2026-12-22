@@ -52,7 +52,8 @@ public final class Game implements Serializable {
     /** Leave space for incoming processed items and newly unlocked ores across all active storages. */
     int stockLimit(byte item) {
         int totalCap = Math.max(STORAGE_CAPACITY_LVL1, store.getTotalCapacityAcrossAll());
-        int limit = item <= RESOURCE_WILD_MUSHROOM ? totalCap / 5 : totalCap / 12;
+        int limit = item <= RESOURCE_WILD_MUSHROOM ? totalCap / 5
+                : (item == RESOURCE_COAL || item == ITEM_FUEL) ? totalCap / 8 : totalCap / 12;
         return Math.max(limit, Math.min(totalCap / 2, demand.remaining(item)));
     }
 
@@ -79,6 +80,7 @@ public final class Game implements Serializable {
         demand = new DivineDemand(lord, world.getCentralAltar());
         store.addStorageBuilding(world, Routes.DEPOT_X, Routes.DEPOT_Y);
         for (byte i = 1; i <= 4; i++) store.deposit(0, i, i == RESOURCE_WILD_MUSHROOM ? 50 : 80);
+        store.deposit(0, RESOURCE_COAL, 24);
         for (int i = 0; i < 12; i++) people.spawnYugg(30+i%6, 33+i/6, JOB_IDLE);
         fauna.populate(start);
         announce("İlk sunu için İşçiler menüsünden sunak taşıyıcısı ata.");
@@ -129,6 +131,7 @@ public final class Game implements Serializable {
         time++;
         if (time % 20 == 0) {
             people.needs(this);
+            sites.refreshFuelFlags(this);
             if (time % 600 == 0 && people.getYuggCount() < Math.min(beds(), YuggColonyManager.MAX_YUGGS)) {
                 if (people.getYuggCount() < 4 || time % 1200 != 0) {
                     people.spawnYugg(32, 37, JOB_IDLE);

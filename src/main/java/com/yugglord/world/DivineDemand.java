@@ -18,8 +18,17 @@ public final class DivineDemand implements java.io.Serializable {
     private static final byte[] SPECIALTY = {ITEM_REFINED_COPPER, ITEM_BASALT_BLOCK, ITEM_MUSHROOM_LIQUOR};
     public final int lord;
     private final CentralAltar altar;
-    public final int[] quota = new int[MAX_ITEM_TYPES];
+    public int[] quota = new int[MAX_ITEM_TYPES];
     public int sacrifices;
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        if (quota == null) {
+            quota = new int[MAX_ITEM_TYPES];
+        } else if (quota.length != MAX_ITEM_TYPES) {
+            quota = java.util.Arrays.copyOf(quota, MAX_ITEM_TYPES);
+        }
+    }
 
     public DivineDemand(int lord, CentralAltar altar) {
         this.lord = lord;

@@ -49,7 +49,10 @@ public final class TileConstants {
     public static final byte ITEM_SALVE = 15;
     public static final byte ITEM_FUEL = 16;
     public static final byte ITEM_MEAT = 17;
-    public static final int MAX_ITEM_TYPES = 20;             // İlkel dizi boyutu için üst sınır
+    public static final byte ITEM_BRONZE = 18;               // Bronz (Bakır + Kalay alaşımı)
+    public static final byte ITEM_STEEL = 19;                // Çelik (Demir + Kömür alaşımı)
+    public static final byte ITEM_ANCIENT_ALLOY = 20;        // Kadim Alaşım (Bramit + Ramtin alaşımı)
+    public static final int MAX_ITEM_TYPES = 24;             // İlkel dizi boyutu için üst sınır
 
     // --- MAĞARA (CAVE) VE 6 SEVİYELİ TÜNELLİ MADEN (MINE) KURALLARI ---
     // Başlangıç Chunk'ında (0,0) her zaman 1 doğal mağara bulunur.
@@ -118,6 +121,9 @@ public final class TileConstants {
             case ITEM_SALVE -> "Merhem";
             case ITEM_FUEL -> "Biyoyakıt";
             case ITEM_MEAT -> "Et";
+            case ITEM_BRONZE -> "Bronz";
+            case ITEM_STEEL -> "Çelik";
+            case ITEM_ANCIENT_ALLOY -> "Kadim Alaşım";
             default -> "Yok";
         };
     }

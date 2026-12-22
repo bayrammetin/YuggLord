@@ -8,12 +8,13 @@ import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import com.badlogic.gdx.Gdx;
+import com.yugglord.world.TileConstants;
 import java.io.IOException;
 
 /** One nearest-neighbour atlas. Rasterize Turkish UI glyphs once at launch. */
 final class Art {
     static final int SMALL = 0, BODY = 1, HEADER = 2, TITLE = 3;
-    final TextureRegion[] goods = new TextureRegion[20], sites = new TextureRegion[7],
+    final TextureRegion[] goods = new TextureRegion[TileConstants.MAX_ITEM_TYPES], sites = new TextureRegion[7],
             mines = new TextureRegion[7], stores = new TextureRegion[4], workers = new TextureRegion[4],
             animals = new TextureRegion[4], lords = new TextureRegion[3],
             dirts = new TextureRegion[3], stones = new TextureRegion[3],
@@ -48,6 +49,23 @@ final class Art {
         return r;
     }
 
+    private BufferedImage tint(BufferedImage src, float rf, float gf, float bf) {
+        int w = src.getWidth(), h = src.getHeight();
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        for (int py = 0; py < h; py++) {
+            for (int px = 0; px < w; px++) {
+                int argb = src.getRGB(px, py);
+                int a = (argb >>> 24) & 0xFF;
+                if (a == 0) continue;
+                int r = Math.min(255, Math.round(((argb >> 16) & 0xFF) * rf));
+                int g = Math.min(255, Math.round(((argb >> 8) & 0xFF) * gf));
+                int b = Math.min(255, Math.round((argb & 0xFF) * bf));
+                out.setRGB(px, py, (a << 24) | (r << 16) | (g << 8) | b);
+            }
+        }
+        return out;
+    }
+
     private TextureRegion add(String name) throws IOException {
         BufferedImage img = load(name);
         return add(img,img.getWidth(),img.getHeight());
@@ -77,6 +95,10 @@ final class Art {
         String[] names = {"","marble","copper","basalt","mushroom","ingot","block","extract","liquor",
                 "slag","coal","tin","iron","bramit","ramtin","salve","fuel","meat"};
         for(int k=1;k<names.length;k++) goods[k]=add(names[k]+"_24");
+        BufferedImage ingotImg = load("ingot_24");
+        goods[TileConstants.ITEM_BRONZE] = add(tint(ingotImg, 0.85f, 0.56f, 0.28f), 24, 24);
+        goods[TileConstants.ITEM_STEEL] = add(tint(ingotImg, 0.72f, 0.82f, 0.94f), 24, 24);
+        goods[TileConstants.ITEM_ANCIENT_ALLOY] = add(tint(ingotImg, 0.88f, 0.65f, 1.0f), 24, 24);
         String[] buildings = {"house","temple","smelter","mason","dump","farm","still"};
         for(int i=0;i<sites.length;i++) sites[i] = add(buildings[i]);
         for(int i=1;i<=6;i++) mines[i]=add("mine_lvl"+i);

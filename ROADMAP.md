@@ -40,7 +40,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 ## Aşama 2: Derin Üretim Zinciri ve Oyuncu Kontrollü Lojistik
 *Amaç: Derin madenlerden çıkan tüm cevherlere anlamlı bir işleme amacı kazandırmak ve lojistik ağ tasarımını oyuncunun eline vermek.*
 
-- [ ] **2.1 — Yakıtlı Dökümhane ve Derin Cevher İşleme Zinciri:**
+- [x] **2.1 — Yakıtlı Dökümhane ve Derin Cevher İşleme Zinciri:**
   - Dökümhanenin eritme işlemleri için **Kömür** (veya Biyoyakıt) tüketmesi; yakıt yoksa üretimin durması.
   - Derin cevherlerin ham bırakılmayıp işlenmesi: **Bronz** (`Bakır + Kalay`), **Çelik** (`Demir + Kömür`), **Kadim Alaşım** (`Bramit / Ramtin`) gibi çok girdili üretim reçeteleri ve ilgili atölye/fırın seviyeleri.
   - Mevcut yapıların kendi giriş/çıkış tampon stoklarına (input/output buffer) sahip olması.

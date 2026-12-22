@@ -27,10 +27,24 @@ public final class CentralAltar implements java.io.Serializable {
     public final int worldY;
 
     // Aktif İlahi İstek döngüsü için sunulan materyaller (Depodan Sunağa taşınanlar)
-    private final int[] currentCycleOfferings = new int[MAX_ITEM_TYPES];
+    private int[] currentCycleOfferings = new int[MAX_ITEM_TYPES];
 
     // Oyun başından beri Lord'a sunulan toplam materyal istatistikleri (Makro UI için)
-    private final long[] lifetimeOfferings = new long[MAX_ITEM_TYPES];
+    private long[] lifetimeOfferings = new long[MAX_ITEM_TYPES];
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        if (currentCycleOfferings == null) {
+            currentCycleOfferings = new int[MAX_ITEM_TYPES];
+        } else if (currentCycleOfferings.length != MAX_ITEM_TYPES) {
+            currentCycleOfferings = java.util.Arrays.copyOf(currentCycleOfferings, MAX_ITEM_TYPES);
+        }
+        if (lifetimeOfferings == null) {
+            lifetimeOfferings = new long[MAX_ITEM_TYPES];
+        } else if (lifetimeOfferings.length != MAX_ITEM_TYPES) {
+            lifetimeOfferings = java.util.Arrays.copyOf(lifetimeOfferings, MAX_ITEM_TYPES);
+        }
+    }
 
     // Aktif döngüde ve toplamda kurban edilen Yugg sayısı
     private int currentCycleSacrifices = 0;

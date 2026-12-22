@@ -72,7 +72,22 @@ public final class MineManager implements java.io.Serializable {
     private final int[] tunnelWorkProgress = new int[MAX_MINES * MAX_TUNNELS_PER_MINE];
 
     // --- MADEN İÇ REZERV (STOK) DİZİSİ (Düzleştirilmiş 1D: [mineSlot * MAX_ITEM_TYPES + itemType]) ---
-    private final int[] internalReserves = new int[MAX_MINES * MAX_ITEM_TYPES];
+    private int[] internalReserves = new int[MAX_MINES * MAX_ITEM_TYPES];
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        if (internalReserves == null) {
+            internalReserves = new int[MAX_MINES * MAX_ITEM_TYPES];
+        } else if (internalReserves.length != MAX_MINES * MAX_ITEM_TYPES) {
+            int oldStride = internalReserves.length / MAX_MINES;
+            int[] migrated = new int[MAX_MINES * MAX_ITEM_TYPES];
+            int copyLen = Math.min(oldStride, MAX_ITEM_TYPES);
+            for (int m = 0; m < MAX_MINES; m++) {
+                System.arraycopy(internalReserves, m * oldStride, migrated, m * MAX_ITEM_TYPES, copyLen);
+            }
+            internalReserves = migrated;
+        }
+    }
 
     /**
      * Belirtilen Maden Seviyesinde (1..6) açılabilecek maksimum tünel sayısını döner.

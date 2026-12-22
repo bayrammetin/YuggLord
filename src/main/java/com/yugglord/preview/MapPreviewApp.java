@@ -662,7 +662,7 @@ public final class MapPreviewApp extends Playfield {
             int all=s.getTotalStoredAcrossAll(i);
             if(all<=0)continue;
             int a=x+(j%2)*179,b=y+98+(j/2)*36;
-            icon(art.goods[i],a,b,24);
+            if(art.goods[i]!=null) icon(art.goods[i],a,b,24);
             label(getResourceDisplayName(i),a+28,b+3,SMALL,TEXT);
             String amount=s.getStorageCount()>1?(n+"/"+all):(""+n);
             label(amount,a+169-width(amount,SMALL),b+3,SMALL,n>0?GOLD:MUTED);
@@ -677,8 +677,9 @@ public final class MapPreviewApp extends Playfield {
         if(selected<0 || selected>=s.size){open(0);return;}
         int t=s.type[selected];
         icon(art.sites[t],x,y,56);
-        label(Sites.NAMES[t],x+69,y+2,BODY,TEXT);
-        label(Sites.INFO[t],x+69,y+29,SMALL,MUTED);
+        byte prod=s.product[selected];
+        label(t==Sites.FOUNDRY?(Sites.NAMES[t]+"  S"+s.level[selected]):Sites.NAMES[t],x+69,y+2,BODY,TEXT);
+        label(t==Sites.FOUNDRY?Sites.recipeSummary(t,prod):Sites.INFO[t],x+69,y+29,SMALL,MUTED);
         if(!s.built[selected]){
             label("Şantiye inşa ediliyor  •  %"+s.buildProgressPercent(selected),x,y+78,BODY,GOLD);
             bar(x,y+110,350,s.buildProgressPercent(selected),100,GOLD);
@@ -691,24 +692,49 @@ public final class MapPreviewApp extends Playfield {
             }
             return;
         }
+        int demolishY=y+208;
         if(Sites.works(t)){
             if(button(s.paused[selected]?"Başlat":"Durdur",x+241,y+74,109,34,GOLD))s.paused[selected]=!s.paused[selected];
             label("Üretim işçisi    "+g.people.getJobCount(JOB_CRAFTER),x,y+78,BODY,BLUE);
             if(button("İşçi ata",x,y+119,100,32,MINT) && !g.people.assignIdleWorkerToJob(JOB_CRAFTER))flash("Boşta Yugg yok");
             if(t==Sites.FOUNDRY){
-                label("Cüruf  "+s.slag[selected]+" / 4",x+117,y+124,BODY,RED);
-                if(s.slag[selected]>=4)label("Üretim durdu. Atık sahası gerekli.",x,y+172,SMALL,RED);
-            }
-            if(t==Sites.STILL){
-                int j=0;
-                for(byte k:Sites.POTIONS){
-                    if(button(getResourceDisplayName(k),x+118*j++,y+165,112,32,k==s.product[selected]?GOLD:MUTED))s.product[selected]=k;
+                byte lvl=s.level[selected];
+                label("Cüruf  "+s.slag[selected]+" / "+Sites.SLAG_LIMIT,x+117,y+124,BODY,RED);
+                if(s.slag[selected]>=Sites.SLAG_LIMIT)label("Üretim durdu. Atık sahası gerekli.",x,y+158,SMALL,RED);
+                else if(s.noFuel[selected])label("Yakıt yok! Kömür veya Biyoyakıt gerekli.",x,y+158,SMALL,RED);
+                else label("Tampon  A:"+s.inA[selected]+"  B:"+s.inB[selected]+"  Yakıt:"+s.fuelBuf[selected]+"  Çıktı:"+s.outBuf[selected],x,y+158,SMALL,GOLD);
+                for(int r=0;r<Sites.FOUNDRY_RECIPES.length;r++){
+                    byte rec=Sites.FOUNDRY_RECIPES[r];
+                    int req=Sites.requiredLevel(t,rec);
+                    boolean locked=lvl<req;
+                    String text=getResourceDisplayName(rec)+(locked?(" (S"+req+")"):"");
+                    int bx=x+(r%2)*178,by=y+184+(r/2)*36;
+                    if(button(text,bx,by,172,30,rec==prod?GOLD:(locked?RED:MUTED))){
+                        if(locked)flash("Bu reçete için Dökümhane S"+req+" gerekli");
+                        else if(!s.setProduct(g,selected,rec))flash("Reçete değiştirilemedi");
+                    }
+                }
+                if(lvl<Sites.FOUNDRY_MAX_LEVEL){
+                    int mc=Sites.upgradeMarbleCost(lvl),bc=Sites.upgradeBasaltCost(lvl);
+                    if(button("Dökümhaneyi S"+(lvl+1)+" yap   "+mc+" mermer / "+bc+" bazalt",x,y+268,350,32,GOLD)
+                            && !s.upgrade(g,selected))flash("Yeterli mermer ve bazalt yok");
+                }else{
+                    label("Maksimum seviye (S"+Sites.FOUNDRY_MAX_LEVEL+")",x,y+272,SMALL,MINT);
+                }
+                demolishY=y+332;
+            }else{
+                label("Tampon  Girdi:"+s.inA[selected]+"  Çıktı:"+s.outBuf[selected],x+117,y+124,SMALL,GOLD);
+                if(t==Sites.STILL){
+                    int j=0;
+                    for(byte k:Sites.POTIONS){
+                        if(button(getResourceDisplayName(k),x+118*j++,y+165,112,32,k==prod?GOLD:MUTED))s.setProduct(g,selected,k);
+                    }
                 }
             }
         }else if(t==Sites.DUMP)label("Toplam cüruf   "+s.waste,x,y+85,BODY,GOLD);
         else label(t==Sites.HOME?"Yatak   "+g.beds():"İtaat   %"+g.obedience,x,y+85,BODY,MINT);
         int refund=Sites.COST[t]/2;
-        if(button("Yapıyı yık   (+"+refund+" mermer / bazalt)",x,y+208,350,34,RED)){
+        if(button("Yapıyı yık   (+"+refund+" mermer / bazalt)",x,demolishY,350,34,RED)){
             if(s.demolish(g,selected)){
                 flash(Sites.NAMES[t]+" yıkıldı • +"+refund+" mermer ve bazalt iade edildi");
                 open(0);
@@ -759,7 +785,7 @@ public final class MapPreviewApp extends Playfield {
             int amount=m.getReserveAmount(i,k);
             if(amount<=0)continue;
             int a=x+j%4*88,b=y+312+j/4*25;
-            icon(art.goods[k],a,b,22);
+            if(art.goods[k]!=null) icon(art.goods[k],a,b,22);
             label(""+amount,a+25,b+2,SMALL,GOLD);
             j++;
         }

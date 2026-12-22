@@ -250,10 +250,36 @@ public final class YuggColonyManager implements java.io.Serializable {
             for (int j = 0; j < s.size; j++) {
                 int b = nextStation % s.size;
                 nextStation = (b + 1) % s.size;
-                byte input = Sites.input(s.type[b]);
-                if (!s.built[b] || s.paused[b] || !Sites.works(s.type[b]) || s.slag[b] >= Sites.SLAG_LIMIT) continue;
-                if (g.store.getTotalStoredAcrossAll(s.product[b]) >= g.stockLimit(s.product[b])) continue;
-                if (input == RESOURCE_NONE ? g.store.getTotalRemainingSpaceAcrossAll() < 1 : !g.store.hasEnoughAcrossAll(input, 4)) continue;
+                int t = s.type[b];
+                if (!s.built[b] || s.paused[b] || !Sites.works(t) || s.slag[b] >= Sites.SLAG_LIMIT) continue;
+                byte prod = s.product[b];
+                if (s.outBuf[b] > 0 && g.store.getTotalRemainingSpaceAcrossAll() > 0) {
+                    station[i] = b;
+                    timerTicks[i] = 40;
+                    break;
+                }
+                if (g.store.getTotalStoredAcrossAll(prod) + s.outBuf[b] >= g.stockLimit(prod)) continue;
+                byte resA = Sites.inputA(t, prod);
+                int needA = Sites.inputACount(t, prod);
+                byte resB = Sites.inputB(t, prod);
+                int needB = Sites.inputBCount(t, prod);
+                int needFuel = Sites.fuelCost(t, prod);
+                int missingA = resA == RESOURCE_NONE ? 0 : Math.max(0, needA - s.inA[b]);
+                int missingB = resB == RESOURCE_NONE ? 0 : Math.max(0, needB - s.inB[b]);
+                int missingFuel = needFuel == 0 ? 0 : Math.max(0, needFuel - s.fuelBuf[b]);
+                if (missingFuel > 0) {
+                    int totalCoal = g.store.getTotalStoredAcrossAll(RESOURCE_COAL);
+                    int totalBio = g.store.getTotalStoredAcrossAll(ITEM_FUEL);
+                    int coalAvailForFuel = resB == RESOURCE_COAL ? Math.max(0, totalCoal - missingB) : totalCoal;
+                    if (coalAvailForFuel + totalBio < missingFuel) {
+                        s.noFuel[b] = true;
+                        continue;
+                    }
+                    s.noFuel[b] = false;
+                }
+                if (resA != RESOURCE_NONE && missingA > 0 && !g.store.hasEnoughAcrossAll(resA, missingA)) continue;
+                if (resB != RESOURCE_NONE && missingB > 0 && !g.store.hasEnoughAcrossAll(resB, missingB)) continue;
+                if (resA == RESOURCE_NONE && g.store.getTotalRemainingSpaceAcrossAll() < 1) continue;
                 station[i] = b;
                 timerTicks[i] = 40;
                 break;
@@ -261,18 +287,147 @@ public final class YuggColonyManager implements java.io.Serializable {
             if (station[i] < 0) return false;
         }
         int b = station[i];
-        if (b >= s.size || !s.built[b] || s.paused[b] || s.slag[b] >= Sites.SLAG_LIMIT) {
+        if (b >= s.size || !s.built[b] || s.paused[b] || !Sites.works(s.type[b]) || s.slag[b] >= Sites.SLAG_LIMIT) {
             station[i] = -1;
             return false;
         }
-        byte input = Sites.input(s.type[b]);
-        if (input != RESOURCE_NONE && (carriedItemType[i] != input || carriedItemAmount[i] < 4)) {
-            if (carriedItemAmount[i] > 0 && carriedItemType[i] != input) {
+        int t = s.type[b];
+        byte prod = s.product[b];
+        byte resA = Sites.inputA(t, prod);
+        int needA = Sites.inputACount(t, prod);
+        byte resB = Sites.inputB(t, prod);
+        int needB = Sites.inputBCount(t, prod);
+        int needFuel = Sites.fuelCost(t, prod);
+
+        // Sırtında bu istasyonun ihtiyacı olan hammadde/yakıt varsa istasyona teslim et
+        if (carriedItemAmount[i] > 0) {
+            byte carried = carriedItemType[i];
+            boolean matchesA = carried == resA && resA != RESOURCE_NONE && s.inA[b] < Sites.INPUT_BUFFER_CAP;
+            boolean matchesB = carried == resB && resB != RESOURCE_NONE && s.inB[b] < Sites.INPUT_BUFFER_CAP;
+            boolean matchesFuel = needFuel > 0 && (carried == RESOURCE_COAL || carried == ITEM_FUEL)
+                    && s.fuelBuf[b] < Sites.FUEL_BUFFER_CAP;
+            if (!matchesA && !matchesB && !matchesFuel) {
                 station[i] = -1;
                 return false;
             }
-            int needed = 4 - carriedItemAmount[i];
-            int slot = g.store.findNearestStorageWithItem((int) tilePosX[i], (int) tilePosY[i], input);
+            targetTileX[i] = s.x[b];
+            targetTileY[i] = s.y[b];
+            if (moveTowardsTarget(i)) {
+                int amt = carriedItemAmount[i];
+                if (matchesB && carried == RESOURCE_COAL) {
+                    int fillB = Math.min(amt, Math.max(0, needB - s.inB[b]));
+                    s.inB[b] += (short) fillB;
+                    amt -= fillB;
+                    if (amt > 0 && matchesFuel) {
+                        int fillF = Math.min(amt, Sites.FUEL_BUFFER_CAP - s.fuelBuf[b]);
+                        s.fuelBuf[b] += (short) fillF;
+                        amt -= fillF;
+                    }
+                    if (amt > 0) {
+                        int extraB = Math.min(amt, Sites.INPUT_BUFFER_CAP - s.inB[b]);
+                        s.inB[b] += (short) extraB;
+                        amt -= extraB;
+                    }
+                } else if (matchesFuel && carried == ITEM_FUEL) {
+                    int fillF = Math.min(amt, Sites.FUEL_BUFFER_CAP - s.fuelBuf[b]);
+                    s.fuelBuf[b] += (short) fillF;
+                    amt -= fillF;
+                } else if (matchesA && s.inA[b] < needA) {
+                    int fillA = Math.min(amt, Sites.INPUT_BUFFER_CAP - s.inA[b]);
+                    s.inA[b] += (short) fillA;
+                    amt -= fillA;
+                } else if (matchesB && s.inB[b] < needB) {
+                    int fillB = Math.min(amt, Sites.INPUT_BUFFER_CAP - s.inB[b]);
+                    s.inB[b] += (short) fillB;
+                    amt -= fillB;
+                } else if (matchesFuel) {
+                    int fillF = Math.min(amt, Sites.FUEL_BUFFER_CAP - s.fuelBuf[b]);
+                    s.fuelBuf[b] += (short) fillF;
+                    amt -= fillF;
+                } else if (matchesA) {
+                    int fillA = Math.min(amt, Sites.INPUT_BUFFER_CAP - s.inA[b]);
+                    s.inA[b] += (short) fillA;
+                    amt -= fillA;
+                } else if (matchesB) {
+                    int fillB = Math.min(amt, Sites.INPUT_BUFFER_CAP - s.inB[b]);
+                    s.inB[b] += (short) fillB;
+                    amt -= fillB;
+                }
+                if (amt > 0) {
+                    g.store.depositNearest(s.x[b], s.y[b], carried, amt);
+                }
+                carriedItemAmount[i] = 0;
+                carriedItemType[i] = RESOURCE_NONE;
+                if (s.fuelBuf[b] >= needFuel) s.noFuel[b] = false;
+                timerTicks[i] = 40;
+            }
+            return true;
+        }
+
+        // Çıktı tamponu doluysa veya girdiler yetersizken çıktı varsa depoya taşı
+        boolean inputsReady = (resA == RESOURCE_NONE || s.inA[b] >= needA)
+                && (resB == RESOURCE_NONE || s.inB[b] >= needB)
+                && (needFuel == 0 || s.fuelBuf[b] >= needFuel);
+        if (s.outBuf[b] > 0 && g.store.getTotalRemainingSpaceAcrossAll() > 0
+                && (s.outBuf[b] >= Sites.OUTPUT_BUFFER_CAP || !inputsReady)) {
+            targetTileX[i] = s.x[b];
+            targetTileY[i] = s.y[b];
+            if (moveTowardsTarget(i)) {
+                int take = Math.min(s.outBuf[b], capacity(i, g));
+                carriedItemType[i] = prod;
+                carriedItemAmount[i] = (short) take;
+                s.outBuf[b] -= (short) take;
+                station[i] = -1;
+                states[i] = STATE_WALK_TO_STORAGE_DROP;
+            }
+            return true;
+        }
+
+        // Eksik tamponları en yakın depodan fiziksel olarak doldur
+        if (needFuel > 0 && s.fuelBuf[b] < needFuel) {
+            int missingB = resB == RESOURCE_COAL ? Math.max(0, needB - s.inB[b]) : 0;
+            int totalCoal = g.store.getTotalStoredAcrossAll(RESOURCE_COAL);
+            int totalBio = g.store.getTotalStoredAcrossAll(ITEM_FUEL);
+            boolean preferBio = totalCoal == 0 || (resB == RESOURCE_COAL && totalCoal - missingB < needFuel - s.fuelBuf[b] && totalBio > 0);
+            byte fuelItem = preferBio ? ITEM_FUEL : RESOURCE_COAL;
+            int slot = g.store.findNearestStorageWithItem((int) tilePosX[i], (int) tilePosY[i], fuelItem);
+            if (slot < 0) {
+                slot = g.store.findNearestStorageWithFuel((int) tilePosX[i], (int) tilePosY[i]);
+                fuelItem = slot >= 0 && g.store.getStoredAmount(slot, RESOURCE_COAL) > 0 ? RESOURCE_COAL : ITEM_FUEL;
+            }
+            if (slot < 0) {
+                s.noFuel[b] = true;
+                station[i] = -1;
+                return false;
+            }
+            int want = Math.min(Math.min(4 * needFuel, Sites.FUEL_BUFFER_CAP - s.fuelBuf[b]), capacity(i, g));
+            if (fuelItem == RESOURCE_COAL && resB == RESOURCE_COAL) {
+                int availCoal = Math.max(0, g.store.getStoredAmount(slot, RESOURCE_COAL) - missingB);
+                if (availCoal <= 0 && g.store.getStoredAmount(slot, ITEM_FUEL) > 0) {
+                    fuelItem = ITEM_FUEL;
+                } else {
+                    want = Math.min(want, Math.max(needFuel - s.fuelBuf[b], availCoal));
+                }
+            }
+            targetStorageSlot[i] = slot;
+            targetTileX[i] = g.store.getStorageWorldX(slot);
+            targetTileY[i] = g.store.getStorageWorldY(slot);
+            states[i] = STATE_WALK_TO_STORAGE_PICKUP;
+            if (moveTowardsTarget(i)) {
+                int taken = g.store.withdraw(slot, fuelItem, Math.max(1, want));
+                if (taken <= 0) {
+                    s.noFuel[b] = !g.store.hasAnyFuelAcrossAll();
+                    station[i] = -1;
+                    return true;
+                }
+                carriedItemType[i] = fuelItem;
+                carriedItemAmount[i] = (short) taken;
+            }
+            return true;
+        }
+        if (resA != RESOURCE_NONE && s.inA[b] < needA) {
+            int needed = Math.min(needA - s.inA[b], capacity(i, g));
+            int slot = g.store.findNearestStorageWithItem((int) tilePosX[i], (int) tilePosY[i], resA);
             if (slot < 0) {
                 station[i] = -1;
                 return false;
@@ -282,22 +437,57 @@ public final class YuggColonyManager implements java.io.Serializable {
             targetTileY[i] = g.store.getStorageWorldY(slot);
             states[i] = STATE_WALK_TO_STORAGE_PICKUP;
             if (moveTowardsTarget(i)) {
-                int taken = g.store.withdraw(slot, input, needed);
+                int taken = g.store.withdraw(slot, resA, needed);
                 if (taken <= 0) {
-                    if (carriedItemAmount[i] == 0) station[i] = -1;
+                    station[i] = -1;
                     return true;
                 }
-                carriedItemType[i] = input;
-                carriedItemAmount[i] += (short) taken;
+                carriedItemType[i] = resA;
+                carriedItemAmount[i] = (short) taken;
             }
             return true;
         }
+        if (resB != RESOURCE_NONE && s.inB[b] < needB) {
+            int needed = Math.min(needB - s.inB[b], capacity(i, g));
+            int slot = g.store.findNearestStorageWithItem((int) tilePosX[i], (int) tilePosY[i], resB);
+            if (slot < 0) {
+                station[i] = -1;
+                return false;
+            }
+            targetStorageSlot[i] = slot;
+            targetTileX[i] = g.store.getStorageWorldX(slot);
+            targetTileY[i] = g.store.getStorageWorldY(slot);
+            states[i] = STATE_WALK_TO_STORAGE_PICKUP;
+            if (moveTowardsTarget(i)) {
+                int taken = g.store.withdraw(slot, resB, needed);
+                if (taken <= 0) {
+                    station[i] = -1;
+                    return true;
+                }
+                carriedItemType[i] = resB;
+                carriedItemAmount[i] = (short) taken;
+            }
+            return true;
+        }
+
+        // Tüm tamponlar hazır: istasyona yürüyüp üretimi gerçekleştir
         targetTileX[i] = s.x[b];
         targetTileY[i] = s.y[b];
         if (moveTowardsTarget(i) && --timerTicks[i] <= 0) {
-            carriedItemType[i] = s.product[b];
-            carriedItemAmount[i] = (short)(s.type[b] == Sites.FARM ? (g.demand.level() >= 4 ? 12 : 6) : 2);
-            if (s.type[b] == Sites.FOUNDRY) s.slag[b]++;
+            if (s.inA[b] < needA || s.inB[b] < needB || s.fuelBuf[b] < needFuel) {
+                timerTicks[i] = 40;
+                return true;
+            }
+            if (needA > 0) s.inA[b] -= (short) needA;
+            if (needB > 0) s.inB[b] -= (short) needB;
+            if (needFuel > 0) s.fuelBuf[b] -= (short) needFuel;
+            s.noFuel[b] = false;
+            s.outBuf[b] += (short) Sites.outputCount(t, prod, g.demand.level());
+            if (t == Sites.FOUNDRY) s.slag[b]++;
+            int take = Math.min(s.outBuf[b], capacity(i, g));
+            carriedItemType[i] = prod;
+            carriedItemAmount[i] = (short) take;
+            s.outBuf[b] -= (short) take;
             station[i] = -1;
             states[i] = STATE_WALK_TO_STORAGE_DROP;
         }

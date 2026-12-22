@@ -33,8 +33,26 @@ public final class StorageManager implements java.io.Serializable {
     final short[] workNeed = new short[MAX_STORAGE_BUILDINGS];
 
     // Düzleştirilmiş 1D stok dizisi: [slot * MAX_ITEM_TYPES + itemType]
-    private final int[] inventory = new int[MAX_STORAGE_BUILDINGS * MAX_ITEM_TYPES];
-    private final int[] tempTransfer = new int[MAX_ITEM_TYPES];
+    private int[] inventory = new int[MAX_STORAGE_BUILDINGS * MAX_ITEM_TYPES];
+    private int[] tempTransfer = new int[MAX_ITEM_TYPES];
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        if (inventory == null) {
+            inventory = new int[MAX_STORAGE_BUILDINGS * MAX_ITEM_TYPES];
+        } else if (inventory.length != MAX_STORAGE_BUILDINGS * MAX_ITEM_TYPES) {
+            int oldStride = inventory.length / MAX_STORAGE_BUILDINGS;
+            int[] migrated = new int[MAX_STORAGE_BUILDINGS * MAX_ITEM_TYPES];
+            int copyLen = Math.min(oldStride, MAX_ITEM_TYPES);
+            for (int s = 0; s < MAX_STORAGE_BUILDINGS; s++) {
+                System.arraycopy(inventory, s * oldStride, migrated, s * MAX_ITEM_TYPES, copyLen);
+            }
+            inventory = migrated;
+        }
+        if (tempTransfer == null || tempTransfer.length != MAX_ITEM_TYPES) {
+            tempTransfer = new int[MAX_ITEM_TYPES];
+        }
+    }
 
     public static int getBuildMarbleCost() {
         return BUILD_STORAGE_COST;
@@ -486,6 +504,35 @@ public final class StorageManager implements java.io.Serializable {
             }
         }
         return bestSlot;
+    }
+
+    /**
+     * Verilen dünya koordinatına en yakın ve içinde yakıt (Kömür veya Biyoyakıt) bulunan tamamlanmış Depo slotunu döner (Yoksa -1).
+     */
+    public int findNearestStorageWithFuel(int fromWx, int fromWy) {
+        int bestSlot = -1;
+        int bestDistSq = Integer.MAX_VALUE;
+        for (int s = 0; s < storageCount; s++) {
+            if (!built[s]) continue;
+            if (getStoredAmount(s, RESOURCE_COAL) <= 0 && getStoredAmount(s, ITEM_FUEL) <= 0) {
+                continue;
+            }
+            int dx = worldX[s] - fromWx;
+            int dy = worldY[s] - fromWy;
+            int distSq = dx * dx + dy * dy;
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq;
+                bestSlot = s;
+            }
+        }
+        return bestSlot;
+    }
+
+    /**
+     * Tüm depolarda en az 1 birim Kömür veya Biyoyakıt bulunuyor mu kontrol eder.
+     */
+    public boolean hasAnyFuelAcrossAll() {
+        return getTotalStoredAcrossAll(RESOURCE_COAL) > 0 || getTotalStoredAcrossAll(ITEM_FUEL) > 0;
     }
 
     /**

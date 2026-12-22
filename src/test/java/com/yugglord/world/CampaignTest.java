@@ -57,7 +57,11 @@ public class CampaignTest {
             if(g.demand.sacrificesLeft()>0)g.sacrifice();
             byte target=level<2?RESOURCE_COPPER:level==2?RESOURCE_COAL:level==3?RESOURCE_TIN:
                     level==4?(lord==0?RESOURCE_IRON:RESOURCE_BRAMIT):RESOURCE_RAMTIN;
-            if(last!=level){
+            if(lord==0 && level>=2 && g.store.getTotalStoredAcrossAll(RESOURCE_COAL)<10
+                    && MineManager.isResourceUnlockedAtLevel(g.mines.getMineLevel(m),RESOURCE_COAL)){
+                target=RESOURCE_COAL;
+            }
+            if(last!=level || g.mines.getTunnelResource(m,0)!=target){
                 if(MineManager.isResourceUnlockedAtLevel(g.mines.getMineLevel(m),target)){
                     check(g.mines.setTunnelResource(m,0,target),"Select "+target);
                     last=level;
@@ -232,11 +236,12 @@ public class CampaignTest {
         check(g.routes.targetStorageSlot(g, m) == secondSlot, "Route targets nearest storage instead of slot 0");
 
         // 2. Depoya ürün koyup yıkalım: stok 1. depoya aktarılmalı, %50 bedel iade edilmeli ve hat 1. depoya yeniden bağlanmalı
+        int coalPreDemolish = g.store.getStoredAmount(0, RESOURCE_COAL);
         g.store.deposit(secondSlot, RESOURCE_COAL, 25);
         int marblePreDemolish = g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE);
         check(g.store.demolishStorage(g, secondSlot), "Second storage demolished");
         check(g.store.getStorageCount() == 1, "Storage count back to 1");
-        check(g.store.getStoredAmount(0, RESOURCE_COAL) == 25, "Items transferred to remaining storage on demolish");
+        check(g.store.getStoredAmount(0, RESOURCE_COAL) == coalPreDemolish + 25, "Items transferred to remaining storage on demolish");
         check(g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE) == marblePreDemolish + StorageManager.BUILD_STORAGE_COST / 2,
                 "50% storage refund granted");
         check(g.routes.targetStorageSlot(g, m) == 0, "Route re-planned to remaining storage");
@@ -375,6 +380,81 @@ public class CampaignTest {
                 "Dismounted beetle remained at rider's physical map coordinates");
     }
 
+    private static void foundryFuelAndAlloys() throws Exception {
+        Game g = new Game(0);
+        initial(g);
+        int f = build(g, Sites.FOUNDRY);
+        build(g, Sites.DUMP);
+        assign(g, JOB_CRAFTER);
+        // Dökümhane şantiyesi tamamlanana kadar bekle
+        run(g, 220);
+        check(g.sites.built[f], "Foundry built for fuel test");
+
+        // 1) Tüm yakıtı boşalt: Dökümhane yakıtsız durmalı ve bakır tüketilmemeli
+        g.store.withdrawAcrossAll(RESOURCE_COAL, g.store.getTotalStoredAcrossAll(RESOURCE_COAL));
+        g.store.withdrawAcrossAll(ITEM_FUEL, g.store.getTotalStoredAcrossAll(ITEM_FUEL));
+        g.sites.fuelBuf[f] = 0;
+        g.sites.inA[f] = 0;
+        g.sites.outBuf[f] = 0;
+        int copperBefore = g.store.getTotalStoredAcrossAll(RESOURCE_COPPER);
+        run(g, 160);
+        check(g.sites.noFuel[f], "Foundry flagged noFuel when coal and biofuel are empty");
+        check(g.store.getTotalStoredAcrossAll(RESOURCE_COPPER) == copperBefore,
+                "No copper consumed without fuel");
+
+        // 2) Biyoyakıt (ITEM_FUEL) verince üretim devam etmeli ve yakıt tüketilmeli
+        g.store.deposit(0, ITEM_FUEL, 4);
+        run(g, 360);
+        check(g.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER) >= 2,
+                "Foundry resumed smelting with biofuel");
+        check(g.store.getTotalStoredAcrossAll(ITEM_FUEL) < 4, "Biofuel was consumed");
+
+        // 3) Bronz (Bakır + Kalay), S2 + Çelik (Demir + Kömür), S3 + Kadim Alaşım (Bramit + Ramtin + 2 Yakıt)
+        g.store.deposit(0, RESOURCE_COAL, 30);
+        g.store.deposit(0, RESOURCE_TIN, 20);
+        g.store.deposit(0, RESOURCE_IRON, 20);
+        g.store.deposit(0, RESOURCE_BRAMIT, 20);
+        g.store.deposit(0, RESOURCE_RAMTIN, 20);
+        g.store.deposit(0, RESOURCE_MARBLE, 120);
+        g.store.deposit(0, RESOURCE_BASALT, 120);
+
+        // S1'de Çelik ve Kadim Alaşım kilitli olmalı
+        check(!g.sites.setProduct(g, f, ITEM_STEEL), "Steel locked at foundry S1");
+        check(!g.sites.setProduct(g, f, ITEM_ANCIENT_ALLOY), "Ancient alloy locked at foundry S1");
+
+        // Bronz (S1)
+        check(g.sites.setProduct(g, f, ITEM_BRONZE), "Select bronze recipe");
+        run(g, 520);
+        check(g.store.getTotalStoredAcrossAll(ITEM_BRONZE) >= 2, "Bronze produced");
+
+        // Yükselt S1 -> S2 ve Çelik üret
+        check(g.sites.upgrade(g, f) && g.sites.level[f] == 2, "Upgrade foundry to S2");
+        check(!g.sites.setProduct(g, f, ITEM_ANCIENT_ALLOY), "Ancient alloy still locked at foundry S2");
+        check(g.sites.setProduct(g, f, ITEM_STEEL), "Select steel recipe at S2");
+        run(g, 520);
+        check(g.store.getTotalStoredAcrossAll(ITEM_STEEL) >= 2, "Steel produced");
+
+        // Yükselt S2 -> S3 ve Kadim Alaşım üret
+        check(g.sites.upgrade(g, f) && g.sites.level[f] == 3, "Upgrade foundry to S3");
+        check(g.sites.setProduct(g, f, ITEM_ANCIENT_ALLOY), "Select ancient alloy recipe at S3");
+        // Tampon ve kayıt/yükleme doğrulaması
+        g.sites.inA[f] = 2;
+        g.sites.inB[f] = 2;
+        g.sites.fuelBuf[f] = 2;
+        Path file = Files.createTempFile(Path.of("build"), "foundry-", ".dat");
+        try {
+            GameSave.write(g, file);
+            Game restored = GameSave.read(file);
+            check(restored.sites.level[f] == 3 && restored.sites.product[f] == ITEM_ANCIENT_ALLOY
+                    && restored.sites.inA[f] == 2 && restored.sites.inB[f] == 2 && restored.sites.fuelBuf[f] == 2,
+                    "Foundry level, recipe and buffers restored from save");
+        } finally {
+            Files.deleteIfExists(file);
+        }
+        run(g, 400);
+        check(g.store.getTotalStoredAcrossAll(ITEM_ANCIENT_ALLOY) >= 2, "Ancient alloy produced");
+    }
+
     public static void main(String[] args) throws Exception {
         for(int i=0;i<3;i++)campaign(i);
         productionAndSave();
@@ -384,6 +464,7 @@ public class CampaignTest {
         multiStorageUpgradeAndDemolish();
         physicalNeedsAndSlag();
         pathfindingAndPhysicalMounts();
+        foundryFuelAndAlloys();
         System.out.println("CampaignTest: "+tests+" checks passed");
     }
 }
