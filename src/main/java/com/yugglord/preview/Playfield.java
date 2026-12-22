@@ -11,7 +11,7 @@ import static com.yugglord.preview.Art.*;
 class Playfield extends ApplicationAdapter {
     static final int INK=0x0d131e, NAVY=0x131e2c, RIM=0x3c4c60, GOLD=0xffcf78,
             MINT=0x71e2bc, TEXT=0xf4f1e6, MUTED=0xa9bed1, RED=0xff926c, BLUE=0x90ccff;
-    static final int PLACE_STORAGE = 100;
+    static final int PLACE_STORAGE = 100, PLACE_CHANNEL = 101, PLACE_TRAIN = 102;
     static final String[] MODES={"Doğal","Isı","Lojistik","Tehlike","Verim"};
     static final int[] TINT={0,0xff7427,0x24def9,0xff3450,0x43e99c};
     static final String[] MOODS={"Sakin","Panik","Kavga","Kriz"};
@@ -290,6 +290,14 @@ class Playfield extends ApplicationAdapter {
         if(placing==PLACE_STORAGE){
             unit(art.stores[1],tx+.5f,ty+.45f,1.5f);
             frame(sx(tx),sy(ty),(int)tile,(int)tile,g.store.canBuildStorage(g,tx,ty)?MINT:RED);
+        } else if(placing==PLACE_CHANNEL || placing==PLACE_TRAIN){
+            int kind=placing==PLACE_CHANNEL?Routes.CHANNEL:Routes.TRAIN;
+            boolean ok=g.routes.isDrawing()
+                    ?(g.routes.canExtendDraw(g,tx,ty)
+                        || (tx==g.routes.draftTileX(g.routes.draftLength()-1)
+                            && ty==g.routes.draftTileY(g.routes.draftLength()-1)))
+                    :g.routes.canStartDraw(g,kind,tx,ty);
+            frame(sx(tx),sy(ty),Math.max(4,(int)tile),Math.max(4,(int)tile),ok?MINT:RED);
         } else if(placing>=0) {
             unit(art.sites[placing],tx+.5f,ty+.4f,1.35f);
             frame(sx(tx),sy(ty),(int)tile,(int)tile,g.sites.valid(g,placing,tx,ty)?MINT:RED);
@@ -330,10 +338,14 @@ class Playfield extends ApplicationAdapter {
 
     private void drawRoutes(){
         Routes r=g.routes;
-        for(int i=0;i<g.mines.getMineCount();i++)if(r.mode[i]!=0){
+        for(int i=0;i<Routes.LIMIT;i++)if(r.mode[i]!=0 && r.length(i)>0){
             boolean rail=r.mode[i]==Routes.TRAIN;
-            for(int d=0;d<r.length(i);d++){
-                float x=r.wx(i,d)+.5f,y=r.wy(i,d)+.5f,dx=r.wx(i,d+1)+.5f-x,dy=r.wy(i,d+1)+.5f-y;
+            int lenTiles=r.length(i);
+            boolean onTrack=false;
+            for(int d=0;d<lenTiles;d++){
+                int ax=(int)r.wx(i,d),ay=(int)r.wy(i,d);
+                if(tx==ax && ty==ay)onTrack=true;
+                float x=ax+.5f,y=ay+.5f,dx=r.wx(i,d+1)+.5f-x,dy=r.wy(i,d+1)+.5f-y;
                 int a=sx(x+Math.min(dx,0)),b=sy(y+Math.min(dy,0)),len=(int)tile+1;
                 int half=Math.max(2,(int)(tile*.21));
                 boolean hor=dx!=0;
@@ -350,11 +362,50 @@ class Playfield extends ApplicationAdapter {
                 }
                 if(mode==2)spot(x,y,2,TINT[2],r.amount[i]>0?.8f:.2f);
             }
+            if(tx==r.endX(i) && ty==r.endY(i))onTrack=true;
             float x=r.wx(i,r.position[i])+.5f,y=r.wy(i,r.position[i])+.5f;
-            if(rail)unit(art.wagon,x,y,.88f);
+            if(rail){
+                unit(art.wagon,x,y,.88f);
+                if(r.crewAssigned[i]>0)unit(art.workers[(int)((g.time/5+i)%4)],x+.18f,y-.26f,.36f);
+                if(tile>=18){
+                    int fp=r.fuelPercent(i);
+                    int bw=Math.max(16,Math.round(tile*.7f)),bx=sx(x)-bw/2,by=sy(y+.46f);
+                    box(bx,by,bw,4,INK);
+                    box(bx,by,bw*fp/100,4,fp>35?MINT:(fp>10?GOLD:RED));
+                }
+                if(r.state[i]==Routes.STATE_WAIT_CREW && tile>=16)
+                    tag("EKİP "+r.crewAssigned[i]+"/"+Routes.CREW,sx(x),sy(y-.65f)-18,RED);
+                else if(r.state[i]==Routes.STATE_WAIT_FUEL && tile>=16)
+                    tag("YAKIT YOK",sx(x),sy(y-.65f)-18,RED);
+                else if(r.state[i]==Routes.STATE_RETURNING && tile>=22)
+                    tag("DÖNÜŞ",sx(x),sy(y-.65f)-18,BLUE);
+            }
             if(r.amount[i]>0)unit(art.goods[r.item[i]],x,y-(rail?.27f:0),.5f);
-            if(Math.abs(sx(x)-mx)<tile*.5 && Math.abs(sy(y)-my)<tile*.5)
-                inspection=(rail?"Vagon":"Döküm kanalı")+"  •  "+(r.amount[i]==0?"Boş":getResourceDisplayName(r.item[i])+" × "+r.amount[i]);
+            if(Math.abs(sx(x)-mx)<tile*.5 || onTrack){
+                if(Math.abs(sx(x)-mx)<tile*.5 && Math.abs(sy(y)-my)<tile*.5 || (onTrack && g.mines.getMineSlotAt(tx,ty)<0 && g.store.getStorageSlotAt(tx,ty)<0 && g.sites.at(tx,ty)<0)){
+                    inspection=(rail?"Vagon":"Döküm kanalı")+" #"+(i+1)+"  •  "+(r.amount[i]==0?"Boş":getResourceDisplayName(r.item[i])+" × "+r.amount[i]);
+                    details=(rail?(Routes.STATE_NAMES[r.state[i]]+"  •  Ekip "+r.crewAssigned[i]+"/"+Routes.CREW+"  •  Yakıt %"+r.fuelPercent(i)+" ("+r.fuelConsumed[i]+" harcandı)"):Routes.STATE_NAMES[r.state[i]])+"  •  Ulaşan "+r.delivered[i];
+                }
+            }
+        }
+        if(r.isDrawing()){
+            boolean rail=r.draftKind()==Routes.TRAIN;
+            int col=rail?GOLD:MINT;
+            int n=r.draftLength();
+            for(int k=0;k<n-1;k++){
+                int ax=r.draftTileX(k),ay=r.draftTileY(k),bx=r.draftTileX(k+1),by=r.draftTileY(k+1);
+                float x=ax+.5f,y=ay+.5f,dx=bx-ax,dy=by-ay;
+                int a=sx(x+Math.min(dx,0)),b=sy(y+Math.min(dy,0)),len=(int)tile+1;
+                int half=Math.max(3,(int)(tile*.2));
+                boolean hor=dx!=0;
+                fill(a-(hor?0:half),b-(hor?half:0),hor?len:half*2,hor?half*2:len,INK,.85f);
+                fill(a-(hor?0:half-2),b-(hor?half-2:0),hor?len:Math.max(2,(half-2)*2),hor?Math.max(2,(half-2)*2):len,col,.8f);
+            }
+            int hx=r.draftTileX(n-1),hy=r.draftTileY(n-1);
+            int tw=Math.max(4,(int)tile);
+            frame(sx(r.draftTileX(0)),sy(r.draftTileY(0)),tw,tw,GOLD);
+            frame(sx(hx),sy(hy),tw,tw,col);
+            if(r.canCommitDraw(g))tag("BAĞLA",sx(hx+.5f),sy(hy-.35f)-18,MINT);
         }
     }
 }

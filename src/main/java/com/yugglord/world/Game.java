@@ -46,7 +46,6 @@ public final class Game implements Serializable {
         }
         hazard[last] = 0;
         downtime[last] = 0;
-        routes.onMineSwapRemoved(removed, last);
     }
 
     /** Leave space for incoming processed items and newly unlocked ores across all active storages. */

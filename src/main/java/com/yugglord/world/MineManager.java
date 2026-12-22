@@ -286,33 +286,13 @@ public final class MineManager implements java.io.Serializable {
                 copperInvested += getUnlockTunnelCopperCost(t);
                 marbleInvested += getUnlockTunnelMarbleCost(t);
             }
-            int routeMode = g.routes.mode[mineSlot];
-            if (routeMode >= Routes.CHANNEL) {
-                basaltInvested += 10;
-                copperInvested += 10;
-            }
-            if (routeMode == Routes.TRAIN) {
-                basaltInvested += 10;
-                copperInvested += 20;
-            }
             refundMarble = marbleInvested / 2;
             refundBasalt = basaltInvested / 2;
         } else {
             refundMarble = getBuildMineMarbleCost() - marbleNeed[mineSlot];
             refundBasalt = getBuildMineBasaltCost() - basaltNeed[mineSlot];
-            int routeMode = g.routes.mode[mineSlot];
-            if (routeMode >= Routes.CHANNEL) {
-                refundBasalt += 5;
-                copperInvested += 10;
-            }
-            if (routeMode == Routes.TRAIN) {
-                refundBasalt += 5;
-                copperInvested += 20;
-            }
         }
-        if (g.routes.amount[mineSlot] > 0) {
-            g.store.depositNearest(wx, wy, g.routes.item[mineSlot], g.routes.amount[mineSlot]);
-        }
+        g.routes.onEndpointDemolished(g, wx, wy);
 
         Chunk chunk = g.world.getChunk(WorldGrid.toChunkCoord(wx), WorldGrid.toChunkCoord(wy));
         if (chunk != null) {

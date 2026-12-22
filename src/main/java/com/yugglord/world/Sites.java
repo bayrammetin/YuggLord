@@ -322,6 +322,7 @@ public final class Sites implements java.io.Serializable {
         if (refundMarble > 0) g.store.depositNearest(wx, wy, RESOURCE_MARBLE, refundMarble);
         if (refundBasalt > 0) g.store.depositNearest(wx, wy, RESOURCE_BASALT, refundBasalt);
         g.people.onSiteDemolished(siteIdx, last);
+        g.routes.onEndpointDemolished(g, wx, wy);
         return true;
     }
 }

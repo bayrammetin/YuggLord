@@ -44,7 +44,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
   - Dökümhanenin eritme işlemleri için **Kömür** (veya Biyoyakıt) tüketmesi; yakıt yoksa üretimin durması.
   - Derin cevherlerin ham bırakılmayıp işlenmesi: **Bronz** (`Bakır + Kalay`), **Çelik** (`Demir + Kömür`), **Kadim Alaşım** (`Bramit / Ramtin`) gibi çok girdili üretim reçeteleri ve ilgili atölye/fırın seviyeleri.
   - Mevcut yapıların kendi giriş/çıkış tampon stoklarına (input/output buffer) sahip olması.
-- [ ] **2.2 — Oyuncu Çizimli Döküm Kanalları ve Gerçek Raylı Vagon Sistemi:**
+- [x] **2.2 — Oyuncu Çizimli Döküm Kanalları ve Gerçek Raylı Vagon Sistemi:**
   - `Routes.java`'daki tek tıkla otomatik BFS çiziminin yerine oyuncunun haritada kare kare **Döküm Kanalı** ve **Ray Hattı** döşeyebilmesi (Maden → Depo → Dökümhane → Depo arası esnek bağlantılar).
   - Vagonların hedefe varınca başa ışınlanması (`position = 0`) hatasının giderilmesi; vagonların ray üzerinde yük boşaltıp **fiziksel olarak geri dönmesi**, lokomotifçi Yugg ve yakıt tüketiminin hat üzerinde canlı takip edilmesi.
 
