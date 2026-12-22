@@ -29,76 +29,251 @@ public class CampaignTest {
     private static void initial(Game g) {
         assign(g,JOB_HAUL_TO_ALTAR);
         assign(g,JOB_HAUL_TO_ALTAR);
-        run(g,180);
+        for(int i=0;i<420 && g.demand.level()==0;i++) g.tick();
         check(g.demand.level()==1 && g.world.getLoadedChunkCount()==2,"First reward");
         check(g.world.getCentralAltar().getLifetimeOfferedAmount(
-                new byte[]{RESOURCE_COPPER,RESOURCE_MARBLE,RESOURCE_WILD_MUSHROOM}[g.demand.lord])==20,"Exact delivery");
+                new byte[]{RESOURCE_COPPER,RESOURCE_MARBLE,RESOURCE_WILD_MUSHROOM}[g.demand.lord])==40,"Exact delivery");
+        check(g.demand.hasPendingBlessingChoice() && g.demand.getPendingChoiceCount()==3,"Pending 3-card blessing choice after cycle 1");
     }
 
-    // No free resources, instant deliveries or debug unlocks in this scenario.
+    private static byte pickBotBlessing(Game g, int lord) {
+        byte[] preferred = switch (lord) {
+            case DivineDemand.LORD_KORHAN -> new byte[]{
+                    Blessings.CLEAN_SMELTING, Blessings.BLAST_FURNACE, Blessings.DEEP_DRILLS,
+                    Blessings.STRONG_HAULERS, Blessings.LORD_FAVOR, Blessings.PREFAB_MASONRY};
+            case DivineDemand.LORD_TASATA -> new byte[]{
+                    Blessings.PREFAB_MASONRY, Blessings.CLEAN_SMELTING, Blessings.STRONG_HAULERS,
+                    Blessings.DEEP_DRILLS, Blessings.SANCTUARY_HYMN, Blessings.LORD_FAVOR};
+            default -> new byte[]{
+                    Blessings.BOUNTIFUL_SPORES, Blessings.CLEAN_SMELTING, Blessings.BLOOD_FRENZY,
+                    Blessings.STRONG_HAULERS, Blessings.DEEP_DRILLS, Blessings.LORD_FAVOR};
+        };
+        for (byte pref : preferred) {
+            for (int i = 0; i < g.demand.getPendingChoiceCount(); i++) {
+                if (g.demand.getPendingChoice(i) == pref) return pref;
+            }
+        }
+        return g.demand.getPendingChoice(0);
+    }
+
+    private static boolean hasEnoughCoalOrFuel(Game g, int minFuel) {
+        return g.store.getTotalStoredAcrossAll(RESOURCE_COAL) + g.store.getTotalStoredAcrossAll(ITEM_FUEL) >= minFuel;
+    }
+
+    // Realistic colony bot: no free resources, instant deliveries or debug unlocks.
     private static void campaign(int lord) {
         Game g=new Game(lord);
         check(!g.sites.build(g,Sites.STILL,31,34),"Locked technology");
         initial(g);
-        g.store.upgradeStorage(0);
+        check(g.chooseBlessing(pickBotBlessing(g,lord)),"Choose cycle 1 blessing");
         for(byte j=JOB_GATHER_COPPER;j<=JOB_GATHER_MUSHROOM;j++)assign(g,j);
         int m=mine(g);
         check(m==0,"Cave");
-        int b=build(g,new int[]{Sites.FOUNDRY,Sites.CUTTER,Sites.STILL}[lord]);
-        if(lord==0)build(g,Sites.DUMP);
+        int primaryType=new int[]{Sites.FOUNDRY,Sites.CUTTER,Sites.STILL}[lord];
+        int b=build(g,primaryType);
+        if(lord==DivineDemand.LORD_KORHAN)build(g,Sites.DUMP);
+        if(lord==DivineDemand.LORD_MORYA)build(g,Sites.FARM);
         assign(g,JOB_CRAFTER);
         assign(g,JOB_CRAFTER);
         assign(g,JOB_MINE_HAULER);
         check(g.people.assignIdleWorkerToMineTunnel(g.mines,m,0),"Miner 1");
         check(g.people.assignIdleWorkerToMineTunnel(g.mines,m,0),"Miner 2");
-        int last=-1;
-        for(int i=0;i<30000 && g.demand.level()<6;i++){
+
+        int extraWorkshop = -1;
+        int thirdWorkshop = -1;
+        boolean secondDump = false;
+        boolean secondFarm = false;
+        for(int i=0;i<60000 && !g.gameOver && g.demand.level()<6;i++){
+            if(g.demand.hasPendingBlessingChoice()){
+                check(g.chooseBlessing(pickBotBlessing(g,lord)),"Choose blessing");
+            }
             int level=g.demand.level();
             if(g.demand.sacrificesLeft()>0)g.sacrifice();
-            byte target=level<2?RESOURCE_COPPER:level==2?RESOURCE_COAL:level==3?RESOURCE_TIN:
-                    level==4?(lord==0?RESOURCE_IRON:RESOURCE_BRAMIT):RESOURCE_RAMTIN;
-            if(lord==0 && level>=2 && g.store.getTotalStoredAcrossAll(RESOURCE_COAL)<10
+
+            // Maden seviyesi ve tünel genişletme
+            byte desiredMineOre = switch (level) {
+                case 0, 1 -> RESOURCE_COPPER;
+                case 2 -> RESOURCE_COAL;
+                case 3 -> RESOURCE_TIN;
+                case 4 -> lord==DivineDemand.LORD_KORHAN ? RESOURCE_IRON : RESOURCE_BRAMIT;
+                default -> RESOURCE_RAMTIN;
+            };
+            if(lord==DivineDemand.LORD_KORHAN && level>=2 && !hasEnoughCoalOrFuel(g,12)
                     && MineManager.isResourceUnlockedAtLevel(g.mines.getMineLevel(m),RESOURCE_COAL)){
-                target=RESOURCE_COAL;
+                desiredMineOre=RESOURCE_COAL;
             }
-            if(last!=level || g.mines.getTunnelResource(m,0)!=target){
-                if(MineManager.isResourceUnlockedAtLevel(g.mines.getMineLevel(m),target)){
-                    check(g.mines.setTunnelResource(m,0,target),"Select "+target);
-                    last=level;
-                }else g.mines.upgradeMineLevel(m,g.store);
+            if(lord==DivineDemand.LORD_KORHAN && level==4 && g.demand.remaining(RESOURCE_IRON)==0 && g.demand.remaining(ITEM_STEEL)>0
+                    && !hasEnoughCoalOrFuel(g,10)){
+                desiredMineOre=RESOURCE_COAL;
             }
+            if(lord==DivineDemand.LORD_KORHAN && level==5 && g.demand.remaining(ITEM_ANCIENT_ALLOY)>0
+                    && g.store.getTotalStoredAcrossAll(RESOURCE_BRAMIT)<6){
+                desiredMineOre=RESOURCE_BRAMIT;
+            }
+            if(g.mines.isMineBuilt(m)){
+                if(!MineManager.isResourceUnlockedAtLevel(g.mines.getMineLevel(m),desiredMineOre)){
+                    g.mines.upgradeMineLevel(m,g.store);
+                } else if(g.mines.getTunnelResource(m,0)!=desiredMineOre){
+                    g.mines.setTunnelResource(m,0,desiredMineOre);
+                }
+                if(g.mines.getMineLevel(m)>=2 && g.mines.getUnlockedTunnelCount(m)<Math.min(4,g.mines.getMaxTunnelCount(m))){
+                    g.mines.unlockNewTunnel(m,g.store);
+                }
+                int openT = g.mines.getUnlockedTunnelCount(m);
+                if(openT>=2){
+                    byte t1Ore;
+                    if(lord==DivineDemand.LORD_KORHAN && (level==3 || level==4)) t1Ore = RESOURCE_COAL;
+                    else if(lord==DivineDemand.LORD_KORHAN && level==5) t1Ore = RESOURCE_BRAMIT;
+                    else if(lord==DivineDemand.LORD_KORHAN && level>=2) t1Ore = RESOURCE_COAL;
+                    else t1Ore = RESOURCE_BASALT;
+                    if(MineManager.isResourceUnlockedAtLevel(g.mines.getMineLevel(m),t1Ore)
+                            && g.mines.getTunnelResource(m,1)!=t1Ore){
+                        g.mines.setTunnelResource(m,1,t1Ore);
+                    }
+                }
+                if(openT>=3){
+                    byte t2Ore;
+                    if(lord==DivineDemand.LORD_TASATA) t2Ore = RESOURCE_MARBLE;
+                    else if(lord==DivineDemand.LORD_KORHAN && level==3) t2Ore = RESOURCE_COPPER;
+                    else if(lord==DivineDemand.LORD_KORHAN && level==4) t2Ore = RESOURCE_BASALT;
+                    else if(lord==DivineDemand.LORD_KORHAN && level==5) t2Ore = RESOURCE_COAL;
+                    else t2Ore = RESOURCE_COPPER;
+                    if(MineManager.isResourceUnlockedAtLevel(g.mines.getMineLevel(m),t2Ore)
+                            && g.mines.getTunnelResource(m,2)!=t2Ore){
+                        g.mines.setTunnelResource(m,2,t2Ore);
+                    }
+                }
+                if(openT>=4){
+                    byte t3Ore = RESOURCE_BASALT;
+                    if(MineManager.isResourceUnlockedAtLevel(g.mines.getMineLevel(m),t3Ore)
+                            && g.mines.getTunnelResource(m,3)!=t3Ore){
+                        g.mines.setTunnelResource(m,3,t3Ore);
+                    }
+                }
+            }
+
             if(i%100==0){
+                // Barınma ve tapınak
+                if(g.people.getYuggCount()>=g.beds()-2 && g.canAffordBlueprint(g.siteBuildCost(Sites.HOME),g.siteBuildCost(Sites.HOME))){
+                    build(g,Sites.HOME);
+                }
                 if(lord==DivineDemand.LORD_TASATA && g.demand.structuresRemaining()>0 && i%200==0){
-                    int sType=g.sites.count[Sites.SHRINE]<2?Sites.SHRINE:Sites.HOME;
-                    if(g.canAffordBlueprint(Sites.COST[sType],Sites.COST[sType]))build(g,sType);
+                    int sType=g.sites.count[Sites.SHRINE]<3?Sites.SHRINE:Sites.HOME;
+                    if(g.canAffordBlueprint(g.siteBuildCost(sType),g.siteBuildCost(sType)))build(g,sType);
                 }
-                if(g.store.getStorageLevel(0)<3 && g.store.getRemainingSpace(0)<250)g.store.upgradeStorage(0);
+                if(lord==DivineDemand.LORD_MORYA && g.sites.count[Sites.SHRINE]<2
+                        && g.canAffordBlueprint(g.siteBuildCost(Sites.SHRINE),g.siteBuildCost(Sites.SHRINE))){
+                    build(g,Sites.SHRINE);
+                }
+                // İkinci ve üçüncü atölyeler, ek atık sahası / mantar bağı
+                if(extraWorkshop<0 && level>=2 && g.canAffordBlueprint(g.siteBuildCost(primaryType),g.siteBuildCost(primaryType))){
+                    extraWorkshop=build(g,primaryType);
+                }
+                if(thirdWorkshop<0 && level>=4 && g.canAffordBlueprint(g.siteBuildCost(primaryType),g.siteBuildCost(primaryType))){
+                    thirdWorkshop=build(g,primaryType);
+                }
+                if(lord==DivineDemand.LORD_KORHAN && !secondDump && level>=3
+                        && g.canAffordBlueprint(g.siteBuildCost(Sites.DUMP),g.siteBuildCost(Sites.DUMP))){
+                    build(g,Sites.DUMP);
+                    secondDump=true;
+                }
+                if(lord==DivineDemand.LORD_MORYA && !secondFarm && level>=3
+                        && g.canAffordBlueprint(g.siteBuildCost(Sites.FARM),g.siteBuildCost(Sites.FARM))){
+                    build(g,Sites.FARM);
+                    secondFarm=true;
+                }
+                // Depo yükseltme
+                if(g.store.getStorageLevel(0)<3 && g.store.getRemainingSpace(0)<350)g.store.upgradeStorage(0);
+
+                // Korhan dökümhane seviye ve reçete yönetimi
+                if(lord==DivineDemand.LORD_KORHAN){
+                    byte wantProd = switch (level) {
+                        case 3 -> ITEM_BRONZE;
+                        case 4 -> ITEM_STEEL;
+                        case 5 -> ITEM_ANCIENT_ALLOY;
+                        default -> ITEM_REFINED_COPPER;
+                    };
+                    for(int ws : new int[]{b, extraWorkshop, thirdWorkshop}){
+                        if(ws>=0 && g.sites.built[ws]){
+                            if(g.sites.level[ws]<Sites.requiredLevel(Sites.FOUNDRY,wantProd))g.sites.upgrade(g,ws);
+                            if(g.sites.level[ws]>=Sites.requiredLevel(Sites.FOUNDRY,wantProd) && g.sites.product[ws]!=wantProd){
+                                g.sites.setProduct(g,ws,wantProd);
+                            }
+                        }
+                    }
+                }
+                // Morya imbik reçete yönetimi (iksir / merhem)
+                if(lord==DivineDemand.LORD_MORYA){
+                    byte wantPot = g.demand.remaining(ITEM_SALVE)>0 ? ITEM_SALVE : ITEM_MUSHROOM_LIQUOR;
+                    for(int ws : new int[]{b, extraWorkshop, thirdWorkshop}){
+                        if(ws>=0 && g.sites.built[ws] && g.sites.product[ws]!=wantPot){
+                            g.sites.setProduct(g,ws,wantPot);
+                        }
+                    }
+                }
+
+                // İşçi ölçekleme (orta/geç oyun 30-50 Yugg kolonisi)
+                int targetCrafters = thirdWorkshop>=0 ? 6 : (extraWorkshop>=0 ? 4 : 2);
+                int targetMineHaulers = level>=4 ? 4 : (level>=2 ? 3 : 2);
+                int targetAltarHaulers = level>=4 ? 4 : 3;
+                if(g.people.getJobCount(JOB_IDLE)>0){
+                    if(g.people.getJobCount(JOB_CRAFTER)<targetCrafters){
+                        g.people.assignIdleWorkerToJob(JOB_CRAFTER);
+                    } else if(g.people.getJobCount(JOB_MINE_HAULER)<targetMineHaulers){
+                        g.people.assignIdleWorkerToJob(JOB_MINE_HAULER);
+                    } else if(g.people.getJobCount(JOB_HAUL_TO_ALTAR)<targetAltarHaulers){
+                        g.people.assignIdleWorkerToJob(JOB_HAUL_TO_ALTAR);
+                    } else if(g.mines.isMineBuilt(m)){
+                        int t0Target = Math.min(level>=4 ? 8 : 6, g.mines.getMaxWorkersPerTunnel(m));
+                        if(g.mines.getTunnelAssignedWorkers(m,0)<t0Target
+                                && g.people.assignIdleWorkerToMineTunnel(g.mines,m,0)){
+                            // Öncelik ana kota cevheri (tünel 0)
+                        } else {
+                            int openT = g.mines.getUnlockedTunnelCount(m);
+                            for(int t=0;t<openT;t++){
+                                if(g.people.assignIdleWorkerToMineTunnel(g.mines,m,t))break;
+                            }
+                        }
+                    }
+                }
+
                 for(byte role=1;role<=4;role++){
-                    int stock=g.store.getTotalStoredAcrossAll(YuggColonyManager.jobToResourceType(role));
-                    if(stock>400)g.people.unassignWorkerFromJob(role);
-                    if(stock<100 && g.people.getJobCount(role)==0)g.people.assignIdleWorkerToJob(role);
+                    byte res = YuggColonyManager.jobToResourceType(role);
+                    int stock=g.store.getTotalStoredAcrossAll(res);
+                    if(stock>450 && g.demand.remaining(res)==0)g.people.unassignWorkerFromJob(role);
+                    if((stock<120 || g.demand.remaining(res)>0) && g.people.getJobCount(role)==0)g.people.assignIdleWorkerToJob(role);
                 }
-                g.sites.paused[b]=g.store.getTotalStoredAcrossAll(g.sites.product[b])>65;
+                for(int ws : new int[]{b, extraWorkshop, thirdWorkshop}){
+                    if(ws>=0 && g.sites.built[ws]){
+                        g.sites.paused[ws]=g.demand.remaining(g.sites.product[ws])==0
+                                && g.store.getTotalStoredAcrossAll(g.sites.product[ws])>80;
+                    }
+                }
             }
             g.tick();
         }
-        System.out.println(DivineDemand.NAMES[lord]+"  "+g.time+" ticks, "+g.demand.level()+" offerings");
-        check(g.demand.level()==6 && g.world.getLoadedChunkCount()==7,"Campaign "+lord);
-        check(lord!=2 || g.world.getCentralAltar().getLifetimeSacrifices()==8,"Sacrifices");
+        System.out.printf("%s  %d ticks (%.1f min), %d offerings, %d blessings, wrath=%d, gameOver=%s%n",
+                DivineDemand.NAMES[lord],g.time,g.time/1200.0,g.demand.level(),
+                g.demand.getChosenBlessingCount(),g.demand.wrath,g.gameOver);
+        check(!g.gameOver && g.demand.level()==6 && g.world.getLoadedChunkCount()==7,"Campaign "+lord);
+        check(g.time>=16000 && g.time<=52000,"Campaign "+lord+" pacing in 20-40 min curve: "+g.time+" ticks");
+        check(g.demand.getChosenBlessingCount()==5,"Campaign "+lord+" chose 5 blessings");
+        check(lord!=2 || g.world.getCentralAltar().getLifetimeSacrifices()==12,"Sacrifices");
     }
 
     private static void productionAndSave() throws Exception {
         Game g=new Game(0);
         initial(g);
+        g.chooseBlessing(Blessings.STRONG_HAULERS); // cüruf/üretim hızı etkilemeyen lütuf
         int f=build(g,Sites.FOUNDRY);
         assign(g,JOB_CRAFTER);
         run(g,650);
-        check(g.sites.slag[f]==4 && g.store.getStoredAmount(0,RESOURCE_COPPER)==52,"Slag jam");
+        check(g.sites.slag[f]==4 && g.store.getStoredAmount(0,RESOURCE_COPPER)==32,"Slag jam");
         run(g,200);
-        check(g.store.getStoredAmount(0,RESOURCE_COPPER)==52,"No lost inputs while blocked");
+        check(g.store.getStoredAmount(0,RESOURCE_COPPER)==32,"No lost inputs while blocked");
         build(g,Sites.DUMP);
-        run(g,191);
-        check(g.sites.waste>0 && g.store.getStoredAmount(0,RESOURCE_COPPER)<52,"Waste removal");
+        run(g,210);
+        check(g.sites.waste>0 && g.store.getStoredAmount(0,RESOURCE_COPPER)<32,"Waste removal");
         Path file=Files.createTempFile(Path.of("build"),"colony-",".dat");
         try {
             GameSave.write(g,file);
@@ -367,11 +542,13 @@ public class CampaignTest {
     private static void workshopAndHazard() {
         Game g=new Game(2);
         initial(g);
+        while(g.people.unassignWorkerFromJob(JOB_HAUL_TO_ALTAR)){}
+        assign(g,JOB_GATHER_MUSHROOM);
         int b=build(g,Sites.STILL);
         assign(g,JOB_CRAFTER);
         for (byte k : new byte[]{ITEM_SALVE,ITEM_FUEL}) {
             g.sites.product[b]=k;
-            run(g,160);
+            run(g,420);
             check(g.store.getStoredAmount(0,k)>0,"Brew "+k);
         }
         int m=mine(g);
@@ -383,13 +560,14 @@ public class CampaignTest {
         g.downtime[m]=101;
         run(g,100);
         check(g.mines.getTotalReserveInMine(m)==before,"Hazard stops mining");
-        run(g,100);
+        run(g,220);
         check(g.hazard[m]==0 && g.mines.getTotalReserveInMine(m)>before,"Mine reopens");
     }
 
     private static void life() {
         Game g=new Game(1);
         initial(g);
+        while(g.people.unassignWorkerFromJob(JOB_HAUL_TO_ALTAR)){}
         int farm=build(g,Sites.FARM);
         check(Sites.fertile(g.world,g.sites.x[farm],g.sites.y[farm]),"Farm terrain");
         int home=build(g,Sites.HOME);
@@ -488,6 +666,7 @@ public class CampaignTest {
     private static void physicalNeedsAndSlag() {
         Game g = new Game(0);
         initial(g);
+        while(g.people.unassignWorkerFromJob(JOB_HAUL_TO_ALTAR)){}
         int home = build(g, Sites.HOME);
         int shrine = build(g, Sites.SHRINE);
         run(g, 220);
@@ -749,13 +928,14 @@ public class CampaignTest {
 
         // Sunu tamamlanınca sabır sıfırlanmalı ve öfke kısmen azalmalı
         int wrathBeforeCycle = g.demand.wrath;
-        g.world.getCentralAltar().offerMaterial(RESOURCE_COPPER, 20);
+        g.world.getCentralAltar().offerMaterial(RESOURCE_COPPER, g.demand.quota[RESOURCE_COPPER]);
         g.tick();
         check(g.demand.level() == 1
                 && g.demand.patienceTicks == DivineDemand.patienceDurationForLevel(1)
                 && g.demand.wrath == Math.max(0, wrathBeforeCycle - 35)
-                && g.demand.forcedSacrifices == 0,
-                "Completing cycle resets patience and cools wrath");
+                && g.demand.forcedSacrifices == 0
+                && g.demand.hasPendingBlessingChoice(),
+                "Completing cycle resets patience, cools wrath and offers blessing choices");
 
         // 2) Öfke tükenişi -> DEFEAT_LORD_WRATH
         Game wrathLose = new Game(0);
@@ -883,7 +1063,7 @@ public class CampaignTest {
         korhan.sites.slag[kf] = 0;
         assign(korhan, JOB_CRAFTER);
         int copperBeforeSmelt = korhan.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER);
-        run(korhan, 90);
+        run(korhan, 120);
         check(korhan.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER) >= copperBeforeSmelt + 2
                 || korhan.sites.slag[kf] >= 2, "Korhan foundry smelts rapidly and emits 2x slag");
 
@@ -893,14 +1073,15 @@ public class CampaignTest {
         check(Sites.outputCount(Sites.CUTTER, ITEM_BASALT_BLOCK, 1, DivineDemand.LORD_TASATA) == 3,
                 "Taşata cutter outputs 3 basalt blocks");
         initial(tasata);
-        check(tasata.demand.structureQuota == 2 && tasata.demand.quota[ITEM_BASALT_BLOCK] == 6,
-                "Taşata demands basalt blocks and monument structure quota from cycle 1");
+        check(tasata.demand.structureQuota == 3 && tasata.demand.quota[ITEM_BASALT_BLOCK] == 54
+                && tasata.demand.quota[RESOURCE_MARBLE] == 70,
+                "Taşata demands basalt blocks, marble and monument structure quota from cycle 1");
         // Malzeme kotaları dolsa bile yapı kotası dolmadan sunu tamamlanmamalı
         for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
             if (tasata.demand.quota[k] > 0) tasata.world.getCentralAltar().offerMaterial(k, tasata.demand.quota[k]);
         }
         run(tasata, 5);
-        check(tasata.demand.level() == 1 && tasata.demand.percent() < 100 && tasata.demand.structuresRemaining() == 2,
+        check(tasata.demand.level() == 1 && tasata.demand.percent() < 100 && tasata.demand.structuresRemaining() == 3,
                 "Taşata cycle waits for structure quota even when materials are filled");
         int th = build(tasata, Sites.HOME);
         int ts = build(tasata, Sites.SHRINE);
@@ -988,6 +1169,182 @@ public class CampaignTest {
         }
     }
 
+    private static void blessingsAndPacing() throws Exception {
+        // 1) Tempo eğrisi: artan sabır bütçesi (20-40 dk hedefi)
+        int totalPatience = 0;
+        for (int n = 0; n < DivineDemand.ASCENSION; n++) {
+            int p = DivineDemand.patienceDurationForLevel(n);
+            if (n > 0) check(p > DivineDemand.patienceDurationForLevel(n - 1), "Patience scales upward at cycle " + n);
+            totalPatience += p;
+        }
+        check(totalPatience >= 36000 && totalPatience <= 54000,
+                "Total 6-cycle patience budget in 30-45 min range: " + totalPatience);
+
+        // 2) 3 farklı yoldan 3 kart sunulması, tekrar/geçersiz seçim reddi, sonraki döngüde tekrarlanmama
+        Game g = new Game(DivineDemand.LORD_KORHAN);
+        g.demand.offerBlessingChoices(g.rng, 1);
+        check(g.demand.hasPendingBlessingChoice() && g.demand.getPendingChoiceCount() == 3,
+                "Offered 3 blessing choices");
+        int seenPaths = 0;
+        for (int i = 0; i < 3; i++) {
+            byte id = g.demand.getPendingChoice(i);
+            check(Blessings.isValid(id), "Valid card ID " + id);
+            seenPaths |= (1 << Blessings.PATH[id]);
+        }
+        check(seenPaths == 0b111, "Choices cover all 3 strategic paths");
+        check(!g.chooseBlessing((byte) 99), "Invalid blessing ID rejected");
+
+        byte firstPick = g.demand.getPendingChoice(0);
+        check(g.chooseBlessing(firstPick), "Picked first blessing");
+        check(g.demand.hasBlessing(firstPick) && !g.demand.hasPendingBlessingChoice()
+                && g.demand.getChosenBlessingCount() == 1, "Blessing recorded and choice cleared");
+        check(!g.chooseBlessing(firstPick), "Duplicate pick rejected");
+
+        // İkinci teklif turunda seçilen kart tekrar gelmemeli
+        g.demand.offerBlessingChoices(g.rng, 2);
+        for (int i = 0; i < g.demand.getPendingChoiceCount(); i++) {
+            check(g.demand.getPendingChoice(i) != firstPick, "Chosen card is never offered again");
+        }
+
+        // 3) Somut mekanik etkiler (12 kart)
+        // DEEP_VAULTS + PREFAB_MASONRY + SEISMIC_SUPPORTS + LORD_FAVOR
+        Game mods = new Game(DivineDemand.LORD_KORHAN);
+        int capBefore = mods.store.getCapacity(0);
+        int upStoreBefore = mods.store.getEffectiveUpgradeCost((byte) 1);
+        int siteCostBefore = mods.siteBuildCost(Sites.FOUNDRY);
+        int mineUpBefore = mods.mines.getEffectiveUpgradeBasaltCost((byte) 1);
+        mods.demand.pendingChoices[0] = Blessings.DEEP_VAULTS;
+        mods.demand.pendingChoices[1] = Blessings.PREFAB_MASONRY;
+        mods.demand.pendingChoices[2] = Blessings.SEISMIC_SUPPORTS;
+        mods.demand.pendingChoiceCount = 3;
+        check(mods.chooseBlessing(Blessings.DEEP_VAULTS), "Select DEEP_VAULTS");
+        check(mods.store.getCapacity(0) == capBefore * 140 / 100, "DEEP_VAULTS expands storage by 40%");
+        check(mods.store.getEffectiveUpgradeCost((byte) 1) < upStoreBefore, "DEEP_VAULTS discounts storage upgrade");
+
+        mods.demand.pendingChoices[0] = Blessings.PREFAB_MASONRY;
+        mods.demand.pendingChoiceCount = 1;
+        check(mods.chooseBlessing(Blessings.PREFAB_MASONRY), "Select PREFAB_MASONRY");
+        check(mods.siteBuildCost(Sites.FOUNDRY) == siteCostBefore * 80 / 100, "PREFAB_MASONRY discounts site cost");
+        check(mods.storageBuildCost() < StorageManager.BUILD_STORAGE_COST, "PREFAB_MASONRY discounts storage build cost");
+        check(mods.mineBuildCost() < MineManager.getBuildMineMarbleCost(), "PREFAB_MASONRY discounts mine build cost");
+
+        mods.demand.pendingChoices[0] = Blessings.SEISMIC_SUPPORTS;
+        mods.demand.pendingChoiceCount = 1;
+        check(mods.chooseBlessing(Blessings.SEISMIC_SUPPORTS), "Select SEISMIC_SUPPORTS");
+        check(mods.mines.getEffectiveUpgradeBasaltCost((byte) 1) < mineUpBefore, "SEISMIC_SUPPORTS discounts mine upgrade");
+
+        // LORD_FAVOR
+        mods.demand.wrath = 40;
+        int patBefore = mods.demand.maxPatienceTicks;
+        mods.demand.pendingChoices[0] = Blessings.LORD_FAVOR;
+        mods.demand.pendingChoiceCount = 1;
+        check(mods.chooseBlessing(Blessings.LORD_FAVOR), "Select LORD_FAVOR");
+        check(mods.demand.maxPatienceTicks == patBefore * 125 / 100 && mods.demand.wrath == 20,
+                "LORD_FAVOR extends patience by 25% and reduces wrath by 20");
+
+        // BLOOD_FRENZY (Korhan -> 20 sn coşku, Morya -> 45 sn / +8 korku)
+        mods.demand.pendingChoices[0] = Blessings.BLOOD_FRENZY;
+        mods.demand.pendingChoiceCount = 1;
+        check(mods.chooseBlessing(Blessings.BLOOD_FRENZY), "Select BLOOD_FRENZY on Korhan");
+        check(mods.isMiracleActive() && mods.miracleDurationTicks == 400 && mods.miracleTicks == 400,
+                "BLOOD_FRENZY triggers 20s frenzy for non-Morya lords");
+
+        Game moryaFrenzy = new Game(DivineDemand.LORD_MORYA);
+        moryaFrenzy.demand.pendingChoices[0] = Blessings.BLOOD_FRENZY;
+        moryaFrenzy.demand.pendingChoiceCount = 1;
+        check(moryaFrenzy.chooseBlessing(Blessings.BLOOD_FRENZY), "Select BLOOD_FRENZY on Morya");
+        int fearBeforeFrenzy = moryaFrenzy.people.fear[0];
+        check(moryaFrenzy.sacrifice(), "Morya voluntary sacrifice with BLOOD_FRENZY");
+        check(moryaFrenzy.miracleDurationTicks == 900 && moryaFrenzy.miracleTicks == 900
+                && moryaFrenzy.people.fear[0] == fearBeforeFrenzy + 8,
+                "Morya BLOOD_FRENZY gives 45s miracle and reduced fear (+8)");
+
+        // BLAST_FURNACE & CLEAN_SMELTING & BOUNTIFUL_SPORES & SANCTUARY_HYMN & DEEP_DRILLS
+        check(Sites.slagLimit(mods) == 4, "Default slag limit is 4");
+        mods.demand.pendingChoices[0] = Blessings.BLAST_FURNACE;
+        mods.demand.pendingChoiceCount = 1;
+        check(mods.chooseBlessing(Blessings.BLAST_FURNACE) && Sites.slagLimit(mods) == 6,
+                "BLAST_FURNACE raises slag limit to 6");
+
+        mods.demand.pendingChoices[0] = Blessings.CLEAN_SMELTING;
+        mods.demand.pendingChoiceCount = 1;
+        check(mods.chooseBlessing(Blessings.CLEAN_SMELTING), "Select CLEAN_SMELTING");
+        check(Sites.outputCount(Sites.FOUNDRY, ITEM_REFINED_COPPER, mods) == 3,
+                "CLEAN_SMELTING adds +1 foundry output");
+        check(mods.sites.nextSmeltSlag(mods) == 1, "CLEAN_SMELTING halves Korhan slag (2 -> 1)");
+
+        mods.demand.pendingChoices[0] = Blessings.BOUNTIFUL_SPORES;
+        mods.demand.pendingChoiceCount = 1;
+        check(mods.chooseBlessing(Blessings.BOUNTIFUL_SPORES), "Select BOUNTIFUL_SPORES");
+        check(Sites.outputCount(Sites.FARM, RESOURCE_WILD_MUSHROOM, mods) == 12,
+                "BOUNTIFUL_SPORES doubles farm output");
+
+        Game hymnGame = new Game(DivineDemand.LORD_KORHAN);
+        hymnGame.sites.count[Sites.HOME] = 1;
+        int bedsBefore = hymnGame.beds();
+        hymnGame.demand.pendingChoices[0] = Blessings.SANCTUARY_HYMN;
+        hymnGame.demand.pendingChoiceCount = 1;
+        check(hymnGame.chooseBlessing(Blessings.SANCTUARY_HYMN), "Select SANCTUARY_HYMN");
+        check(hymnGame.beds() == bedsBefore + 6, "SANCTUARY_HYMN adds +6 beds per home");
+
+        // DEEP_DRILLS hız karşılaştırması
+        Game baseMine = new Game(DivineDemand.LORD_TASATA);
+        Game drillMine = new Game(DivineDemand.LORD_TASATA);
+        drillMine.demand.pendingChoices[0] = Blessings.DEEP_DRILLS;
+        drillMine.demand.pendingChoiceCount = 1;
+        check(drillMine.chooseBlessing(Blessings.DEEP_DRILLS), "Select DEEP_DRILLS");
+        int mBase = mine(baseMine), mDrill = mine(drillMine);
+        baseMine.mines.completeBuild(mBase);
+        drillMine.mines.completeBuild(mDrill);
+        baseMine.mines.onWorkerAssignedToTunnel(mBase, 0);
+        baseMine.mines.onWorkerEnteredTunnel(mBase, 0);
+        drillMine.mines.onWorkerAssignedToTunnel(mDrill, 0);
+        drillMine.mines.onWorkerEnteredTunnel(mDrill, 0);
+        for (int t = 1; t <= 400; t++) {
+            baseMine.mines.updateTick(baseMine.downtime, baseMine.demand.lord, false, t, false);
+            drillMine.mines.updateTick(drillMine.downtime, drillMine.demand.lord, false, t, true);
+        }
+        check(drillMine.mines.getTotalReserveInMine(mDrill) > baseMine.mines.getTotalReserveInMine(mBase),
+                "DEEP_DRILLS speeds up mine extraction");
+
+        // 4) GameSave gidiş-dönüş (seçili lütuflar + bekleyen kartlar + senkron bonuslar)
+        mods.demand.offerBlessingChoices(mods.rng, 2);
+        Path saveFile = Files.createTempFile(Path.of("build"), "blessings-", ".dat");
+        try {
+            GameSave.write(mods, saveFile);
+            Game loaded = GameSave.read(saveFile);
+            check(loaded.demand.blessingMask == mods.demand.blessingMask
+                    && loaded.demand.getChosenBlessingCount() == mods.demand.getChosenBlessingCount()
+                    && loaded.demand.getPendingChoiceCount() == mods.demand.getPendingChoiceCount()
+                    && loaded.store.getCapacity(0) == mods.store.getCapacity(0)
+                    && loaded.siteBuildCost(Sites.FOUNDRY) == mods.siteBuildCost(Sites.FOUNDRY)
+                    && loaded.mines.getEffectiveUpgradeBasaltCost((byte) 1) == mods.mines.getEffectiveUpgradeBasaltCost((byte) 1)
+                    && loaded.miracleDurationTicks == mods.miracleDurationTicks,
+                    "Blessing selections, pending cards and derived bonuses persist in GameSave");
+        } finally {
+            Files.deleteIfExists(saveFile);
+        }
+
+        // 5) Eski GameSave göç uyumluluğu
+        Path legacyFile = Files.createTempFile(Path.of("build"), "blessings-legacy-", ".dat");
+        try {
+            Game legacy = new Game(DivineDemand.LORD_TASATA);
+            legacy.demand.chosenBlessings = null;
+            legacy.demand.pendingChoices = null;
+            legacy.demand.blessingMask = 0;
+            legacy.miracleDurationTicks = 0;
+            GameSave.write(legacy, legacyFile);
+            Game migrated = GameSave.read(legacyFile);
+            check(migrated.demand.chosenBlessings != null && migrated.demand.pendingChoices != null
+                    && !migrated.demand.hasPendingBlessingChoice()
+                    && migrated.demand.getChosenBlessingCount() == 0
+                    && migrated.miracleDurationTicks == Game.MIRACLE_DURATION_TICKS,
+                    "Legacy save migrates missing blessing arrays safely");
+        } finally {
+            Files.deleteIfExists(legacyFile);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         for(int i=0;i<3;i++)campaign(i);
         productionAndSave();
@@ -1000,6 +1357,7 @@ public class CampaignTest {
         foundryFuelAndAlloys();
         patienceWrathAndFailState();
         lordMechanicsAndEvents();
+        blessingsAndPacing();
         System.out.println("CampaignTest: "+tests+" checks passed");
     }
 }

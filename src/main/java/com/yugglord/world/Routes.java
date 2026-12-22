@@ -746,6 +746,12 @@ public final class Routes implements java.io.Serializable {
     // --- 20 TPS DURUM MAKİNESİ ---
 
     void tick(Game g) {
+        boolean express = g.demand.hasBlessing(Blessings.EXPRESS_ROUTES);
+        int chCap = express ? CHANNEL_CAP * 2 : CHANNEL_CAP;
+        float chSpeed = express ? CHANNEL_SPEED * 1.4f : CHANNEL_SPEED;
+        float trLoaded = express ? TRAIN_SPEED_LOADED * 1.35f : TRAIN_SPEED_LOADED;
+        float trReturn = express ? TRAIN_SPEED_RETURN * 1.35f : TRAIN_SPEED_RETURN;
+        float burnMul = express ? 0.65f : 1.0f;
         int availableDrivers = g.people.getJobCount(JOB_DRIVER);
         for (int i = 0; i < LIMIT; i++) {
             if (mode[i] == 0 || pathX[i] == null || pathX[i].length < 2) continue;
@@ -762,7 +768,7 @@ public final class Routes implements java.io.Serializable {
             if (mode[i] == CHANNEL) {
                 crewAssigned[i] = 0;
                 if (amount[i] == 0) {
-                    loadCargo(g, i, srcKind, sx, sy, dstKind, dx, dy, CHANNEL_CAP);
+                    loadCargo(g, i, srcKind, sx, sy, dstKind, dx, dy, chCap);
                     if (amount[i] > 0) {
                         position[i] = 0f;
                         state[i] = STATE_TO_DEST;
@@ -771,7 +777,7 @@ public final class Routes implements java.io.Serializable {
                         continue;
                     }
                 }
-                position[i] = Math.min(end, position[i] + CHANNEL_SPEED);
+                position[i] = Math.min(end, position[i] + chSpeed);
                 if (position[i] >= end) {
                     state[i] = STATE_UNLOADING;
                     int unloaded = unloadCargo(g, dstKind, dx, dy, item[i], amount[i]);
@@ -827,9 +833,9 @@ public final class Routes implements java.io.Serializable {
                         break;
                     }
                     float prev = position[i];
-                    position[i] = Math.min(end, prev + TRAIN_SPEED_LOADED);
+                    position[i] = Math.min(end, prev + trLoaded);
                     float moved = position[i] - prev;
-                    fuel[i] = Math.max(0f, fuel[i] - moved * FUEL_BURN_LOADED);
+                    fuel[i] = Math.max(0f, fuel[i] - moved * FUEL_BURN_LOADED * burnMul);
                     if (position[i] >= end) {
                         position[i] = end;
                         state[i] = STATE_UNLOADING;
@@ -851,9 +857,9 @@ public final class Routes implements java.io.Serializable {
                         break;
                     }
                     float prev = position[i];
-                    position[i] = Math.max(0f, prev - TRAIN_SPEED_RETURN);
+                    position[i] = Math.max(0f, prev - trReturn);
                     float moved = prev - position[i];
-                    fuel[i] = Math.max(0f, fuel[i] - moved * FUEL_BURN_EMPTY);
+                    fuel[i] = Math.max(0f, fuel[i] - moved * FUEL_BURN_EMPTY * burnMul);
                     if (position[i] <= 0f) {
                         position[i] = 0f;
                         returning[i] = false;

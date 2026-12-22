@@ -160,10 +160,26 @@ public final class YuggColonyManager implements java.io.Serializable {
      * Artık uzaktan sihirli yemek yeme, olduğu yerde donarak uyuma veya uzaktan merhem ışınlama YOKTUR;
      * acıkan Yugg Depoya yürür, yorulan Yugg Konuta/barınağa gidip uyur, korkan Yugg Tapınağa veya Depoya gider.
      */
-    private static short craftDurationTicks(Game g, int siteType) {
-        if (g != null && g.demand.lord == DivineDemand.LORD_KORHAN && siteType == Sites.FOUNDRY) return 24;
-        if (g != null && g.demand.lord == DivineDemand.LORD_MORYA && siteType == Sites.STILL) return 28;
-        return 40;
+    private static short craftDurationTicks(Game g, int siteType, byte product) {
+        int base;
+        if (siteType == Sites.FOUNDRY) {
+            boolean korhan = g != null && g.demand.lord == DivineDemand.LORD_KORHAN;
+            base = switch (product) {
+                case ITEM_ANCIENT_ALLOY -> korhan ? 125 : 185;
+                case ITEM_STEEL -> korhan ? 96 : 140;
+                case ITEM_BRONZE -> korhan ? 72 : 105;
+                default -> korhan ? 44 : 65;
+            };
+        } else if (siteType == Sites.STILL) {
+            boolean morya = g != null && g.demand.lord == DivineDemand.LORD_MORYA;
+            base = (product == ITEM_SALVE) ? (morya ? 80 : 100) : (morya ? 48 : 65);
+        } else {
+            base = 65;
+        }
+        if (g != null && g.demand.hasBlessing(Blessings.BLAST_FURNACE)) {
+            base = Math.max(12, base * 7 / 10);
+        }
+        return (short) base;
     }
 
     void needs(Game g) {
@@ -171,9 +187,13 @@ public final class YuggColonyManager implements java.io.Serializable {
         g.danger = 0;
         boolean isTasata = g.demand.lord == DivineDemand.LORD_TASATA;
         boolean isMorya = g.demand.lord == DivineDemand.LORD_MORYA;
+        boolean hymn = g.demand.hasBlessing(Blessings.SANCTUARY_HYMN);
         int faith = isTasata ? Math.min(16, g.sites.count[Sites.SHRINE] * 8) : Math.min(10, g.sites.count[Sites.SHRINE] * 5);
+        if (hymn) faith = faith * 3 / 2;
         int monumentObedience = isTasata ? (8 + Math.min(10, g.sites.monumentScore())) : 0;
         int ambientDread = isMorya ? 2 : 0;
+        int hungerFearHigh = hymn ? 4 : 5;
+        int unhousedFear = hymn ? 1 : 2;
         for (int i = yuggCount-1; i >= 0; i--) {
             boolean housed = i < g.beds();
             hunger[i] = clamp(hunger[i] + 1);
@@ -195,7 +215,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                     targetRef[i] = -1;
                 }
             }
-            fear[i] = clamp(fear[i] + (hunger[i] > 70 ? 5 : -3) + (housed ? 0 : 2) + ambientDread - faith);
+            fear[i] = clamp(fear[i] + (hunger[i] > 70 ? hungerFearHigh : -3) + (housed ? 0 : unhousedFear) + ambientDread - faith);
             satisfaction[i] = clamp(100 - hunger[i]/2 - (100-energy[i])/4 - (housed ? 0 : 30));
             int fearPenalty = isMorya ? (fear[i] * 4 / 5) : (fear[i] * 2 / 3);
             obedience[i] = clamp(30 + satisfaction[i]*7/10 - fearPenalty + faith*3 + monumentObedience);
@@ -236,7 +256,8 @@ public final class YuggColonyManager implements java.io.Serializable {
                 ridingBeetle[i] = false;
             }
         }
-        this.speedMultiplier = g.isMiracleActive() ? 1.5f : 1.0f;
+        this.speedMultiplier = (g.isMiracleActive() ? 1.5f : 1.0f)
+                * (g.demand.hasBlessing(Blessings.STRONG_HAULERS) ? 1.15f : 1.0f);
         update(g.world, g.store, g.mines, g.time, g);
         this.speedMultiplier = 1.0f;
         for (int i = 0; i < yuggCount; i++) {
@@ -250,7 +271,8 @@ public final class YuggColonyManager implements java.io.Serializable {
 
     private short capacity(int i, Game g) {
         int baseCap = !mounted[i] ? CARRY_CAPACITY_PER_YUGG : (ridingBeetle[i] ? 40 : 25);
-        return (short)(baseCap * (g != null && g.demand.level() >= 5 ? 2 : 1));
+        return (g != null && g.demand.hasBlessing(Blessings.STRONG_HAULERS))
+                ? (short) (baseCap * 8 / 5) : (short) baseCap;
     }
 
     public int getAssignedMount(int id) {
@@ -269,16 +291,17 @@ public final class YuggColonyManager implements java.io.Serializable {
 
     private boolean craft(Game g, int i) {
         Sites s = g.sites;
+        int slagLimit = Sites.slagLimit(g);
         if (station[i] < 0) {
             for (int j = 0; j < s.size; j++) {
                 int b = nextStation % s.size;
                 nextStation = (b + 1) % s.size;
                 int t = s.type[b];
-                if (!s.built[b] || s.paused[b] || !Sites.works(t) || s.slag[b] >= Sites.SLAG_LIMIT) continue;
+                if (!s.built[b] || s.paused[b] || !Sites.works(t) || s.slag[b] >= slagLimit) continue;
                 byte prod = s.product[b];
                 if (s.outBuf[b] > 0 && g.store.getTotalRemainingSpaceAcrossAll() > 0) {
                     station[i] = b;
-                    timerTicks[i] = craftDurationTicks(g, t);
+                    timerTicks[i] = craftDurationTicks(g, t, prod);
                     break;
                 }
                 if (g.store.getTotalStoredAcrossAll(prod) + s.outBuf[b] >= g.stockLimit(prod)) continue;
@@ -304,13 +327,13 @@ public final class YuggColonyManager implements java.io.Serializable {
                 if (resB != RESOURCE_NONE && missingB > 0 && !g.store.hasEnoughAcrossAll(resB, missingB)) continue;
                 if (resA == RESOURCE_NONE && g.store.getTotalRemainingSpaceAcrossAll() < 1) continue;
                 station[i] = b;
-                timerTicks[i] = craftDurationTicks(g, t);
+                timerTicks[i] = craftDurationTicks(g, t, prod);
                 break;
             }
             if (station[i] < 0) return false;
         }
         int b = station[i];
-        if (b >= s.size || !s.built[b] || s.paused[b] || !Sites.works(s.type[b]) || s.slag[b] >= Sites.SLAG_LIMIT) {
+        if (b >= s.size || !s.built[b] || s.paused[b] || !Sites.works(s.type[b]) || s.slag[b] >= slagLimit) {
             station[i] = -1;
             return false;
         }
@@ -382,7 +405,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 carriedItemAmount[i] = 0;
                 carriedItemType[i] = RESOURCE_NONE;
                 if (s.fuelBuf[b] >= needFuel) s.noFuel[b] = false;
-                timerTicks[i] = craftDurationTicks(g, t);
+                timerTicks[i] = craftDurationTicks(g, t, prod);
             }
             return true;
         }
@@ -501,15 +524,15 @@ public final class YuggColonyManager implements java.io.Serializable {
             timerTicks[i] -= (short) (g.isMiracleActive() ? 2 : 1);
             if (timerTicks[i] <= 0) {
                 if (s.inA[b] < needA || s.inB[b] < needB || s.fuelBuf[b] < needFuel) {
-                    timerTicks[i] = craftDurationTicks(g, t);
+                    timerTicks[i] = craftDurationTicks(g, t, prod);
                     return true;
                 }
                 if (needA > 0) s.inA[b] -= (short) needA;
                 if (needB > 0) s.inB[b] -= (short) needB;
                 if (needFuel > 0) s.fuelBuf[b] -= (short) needFuel;
                 s.noFuel[b] = false;
-                s.outBuf[b] += (short) Sites.outputCount(t, prod, g.demand.level(), g.demand.lord);
-                if (t == Sites.FOUNDRY) s.slag[b] = Math.min(Sites.SLAG_LIMIT, s.slag[b] + Sites.slagPerSmelt(g.demand.lord));
+                s.outBuf[b] += (short) Sites.outputCount(t, prod, g);
+                if (t == Sites.FOUNDRY) s.slag[b] = Math.min(slagLimit, s.slag[b] + s.nextSmeltSlag(g));
                 int take = Math.min(s.outBuf[b], capacity(i, g));
                 carriedItemType[i] = prod;
                 carriedItemAmount[i] = (short) take;
@@ -588,21 +611,22 @@ public final class YuggColonyManager implements java.io.Serializable {
     }
 
     private void advanceBlueprintWork(Game g, byte kind, int slot) {
+        int step = g.demand.hasBlessing(Blessings.PREFAB_MASONRY) ? 2 : 1;
         switch (kind) {
             case BUILD_SITE -> {
-                if (g.sites.workNeed[slot] > 0) g.sites.workNeed[slot]--;
+                if (g.sites.workNeed[slot] > 0) g.sites.workNeed[slot] = (short) Math.max(0, g.sites.workNeed[slot] - step);
                 if (g.sites.marbleNeed[slot] == 0 && g.sites.basaltNeed[slot] == 0 && g.sites.workNeed[slot] <= 0) {
                     g.sites.completeBuild(slot);
                 }
             }
             case BUILD_STORAGE -> {
-                if (g.store.workNeed[slot] > 0) g.store.workNeed[slot]--;
+                if (g.store.workNeed[slot] > 0) g.store.workNeed[slot] = (short) Math.max(0, g.store.workNeed[slot] - step);
                 if (g.store.marbleNeed[slot] == 0 && g.store.basaltNeed[slot] == 0 && g.store.workNeed[slot] <= 0) {
                     g.store.completeBuild(slot);
                 }
             }
             case BUILD_MINE -> {
-                if (g.mines.workNeed[slot] > 0) g.mines.workNeed[slot]--;
+                if (g.mines.workNeed[slot] > 0) g.mines.workNeed[slot] = (short) Math.max(0, g.mines.workNeed[slot] - step);
                 if (g.mines.marbleNeed[slot] == 0 && g.mines.basaltNeed[slot] == 0 && g.mines.workNeed[slot] <= 0) {
                     g.mines.completeBuild(slot);
                 }
@@ -818,12 +842,13 @@ public final class YuggColonyManager implements java.io.Serializable {
     private boolean tryStartSlagPickup(Game g, int i, boolean onlyJammed) {
         if (carriedItemAmount[i] > 0) return false;
         if (g.sites.findNearestBuiltOfType(Sites.DUMP, (int) tilePosX[i], (int) tilePosY[i]) < 0) return false;
+        int slagLimit = Sites.slagLimit(g);
         int wx = (int) tilePosX[i], wy = (int) tilePosY[i];
         int bestFoundry = -1;
         int bestScore = Integer.MAX_VALUE;
         for (int f = 0; f < g.sites.size; f++) {
             if (!g.sites.built[f] || g.sites.type[f] != Sites.FOUNDRY || g.sites.slag[f] <= 0) continue;
-            if (onlyJammed && g.sites.slag[f] < Sites.SLAG_LIMIT) continue;
+            if (onlyJammed && g.sites.slag[f] < slagLimit) continue;
             if (isFoundrySlagClaimed(f, i)) continue;
             int dx = g.sites.x[f] - wx, dy = g.sites.y[f] - wy;
             int score = (dx * dx + dy * dy) - g.sites.slag[f] * 32;
@@ -883,6 +908,8 @@ public final class YuggColonyManager implements java.io.Serializable {
         int bestDistSq = Integer.MAX_VALUE;
         boolean bestIsTame = false;
 
+        int meatYield = g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES) ? 18 : 12;
+
         // 1) Önce oyuncunun verdiği açık Avlama / Evcilleştirme emirleri
         for (int a = 0; a < g.fauna.size; a++) {
             if (g.fauna.respawn[a] != 0 || g.fauna.order[a] == Fauna.ORDER_NONE) continue;
@@ -891,7 +918,7 @@ public final class YuggColonyManager implements java.io.Serializable {
             if (tame) {
                 if (!g.store.hasEnoughAcrossAll(RESOURCE_WILD_MUSHROOM, 6)) continue;
             } else {
-                if (g.store.getTotalRemainingSpaceAcrossAll() < 12) continue;
+                if (g.store.getTotalRemainingSpaceAcrossAll() < meatYield) continue;
             }
             int dx = g.fauna.x[a] - wx, dy = g.fauna.y[a] - wy;
             int d2 = dx * dx + dy * dy;
@@ -905,7 +932,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         // 2) Atanmış Avcı/Bakıcı Yugg ise ve koloni et stoku limitin altındaysa otomatik avlan
         if (bestIdx < 0 && allowAutoHunt
                 && g.store.getTotalStoredAcrossAll(ITEM_MEAT) < g.stockLimit(ITEM_MEAT)
-                && g.store.getTotalRemainingSpaceAcrossAll() >= 12) {
+                && g.store.getTotalRemainingSpaceAcrossAll() >= meatYield) {
             for (int a = 0; a < g.fauna.size; a++) {
                 if (g.fauna.respawn[a] != 0 || g.fauna.order[a] != Fauna.ORDER_NONE) continue;
                 if (isAnimalClaimed(a, i)) continue;
@@ -956,7 +983,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                     g.fauna.completeHunt(a);
                     targetRef[i] = -1;
                     carriedItemType[i] = ITEM_MEAT;
-                    carriedItemAmount[i] = 12;
+                    carriedItemAmount[i] = (short) (g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES) ? 18 : 12);
                     states[i] = STATE_WALK_TO_STORAGE_DROP;
                 }
             }

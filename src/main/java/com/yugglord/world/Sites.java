@@ -17,6 +17,7 @@ public final class Sites implements java.io.Serializable {
     public static final int BUILD_WORK_TICKS = 16;
     public static final int LIMIT = 256;
     public int size, waste;
+    public int smeltCount;
     public final int[] x = new int[LIMIT], y = new int[LIMIT], type = new int[LIMIT], slag = new int[LIMIT];
     public final boolean[] paused = new boolean[LIMIT], built = new boolean[LIMIT];
     public final short[] marbleNeed = new short[LIMIT], basaltNeed = new short[LIMIT], workNeed = new short[LIMIT];
@@ -48,6 +49,15 @@ public final class Sites implements java.io.Serializable {
         if (i < 0 || i >= size) return 0;
         if (built[i]) return 100;
         int total = COST[type[i]] * 2 + BUILD_WORK_TICKS;
+        int left = marbleNeed[i] + basaltNeed[i] + workNeed[i];
+        return Math.max(0, Math.min(99, 100 * (total - left) / Math.max(1, total)));
+    }
+
+    public int buildProgressPercent(Game g, int i) {
+        if (i < 0 || i >= size) return 0;
+        if (built[i]) return 100;
+        int cost = g == null ? COST[type[i]] : g.siteBuildCost(type[i]);
+        int total = cost * 2 + BUILD_WORK_TICKS;
         int left = marbleNeed[i] + basaltNeed[i] + workNeed[i];
         return Math.max(0, Math.min(99, 100 * (total - left) / Math.max(1, total)));
     }
@@ -118,6 +128,32 @@ public final class Sites implements java.io.Serializable {
         return lord == DivineDemand.LORD_KORHAN ? 2 : 1;
     }
 
+    public static int slagLimit(Game g) {
+        return g != null && g.demand.hasBlessing(Blessings.BLAST_FURNACE) ? 6 : SLAG_LIMIT;
+    }
+
+    int nextSmeltSlag(Game g) {
+        if (g == null) return 1;
+        if (g.demand.hasBlessing(Blessings.CLEAN_SMELTING)) {
+            if (g.demand.lord == DivineDemand.LORD_KORHAN) return 1;
+            return (++smeltCount % 2 == 0) ? 1 : 0;
+        }
+        return slagPerSmelt(g.demand.lord);
+    }
+
+    public static int outputCount(int t, byte prod, Game g) {
+        if (t == FARM) {
+            int base = (g != null && g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES)) ? 12 : 6;
+            return (g != null && g.demand.lord == DivineDemand.LORD_MORYA) ? (base * 3 / 2) : base;
+        }
+        int base = outputCount(t, prod, g == null ? 0 : g.demand.level(), g == null ? -1 : g.demand.lord);
+        if (g != null && g.demand.hasBlessing(Blessings.CLEAN_SMELTING)
+                && (t == FOUNDRY || t == CUTTER || t == STILL)) {
+            base += 1;
+        }
+        return base;
+    }
+
     public static int outputCount(int t, byte prod, int demandLevel) {
         return outputCount(t, prod, demandLevel, -1);
     }
@@ -160,11 +196,11 @@ public final class Sites implements java.io.Serializable {
     }
 
     public static int upgradeMarbleCost(byte currentLevel) {
-        return currentLevel == 1 ? 20 : 35;
+        return currentLevel == 1 ? 25 : 50;
     }
 
     public static int upgradeBasaltCost(byte currentLevel) {
-        return currentLevel == 1 ? 20 : 35;
+        return currentLevel == 1 ? 25 : 50;
     }
 
     public boolean upgrade(Game g, int siteIdx) {
@@ -241,7 +277,8 @@ public final class Sites implements java.io.Serializable {
      * Malzemeler uzaktan silinmez; Yugg'lar depodan mermer ve bazalt taşıyarak fiziksel olarak inşa eder.
      */
     public boolean build(Game g, int t, int wx, int wy) {
-        if (!valid(g, t, wx, wy) || !g.canAffordBlueprint(COST[t], COST[t])) return false;
+        int cost = valid(g, t, wx, wy) ? g.siteBuildCost(t) : -1;
+        if (cost < 0 || !g.canAffordBlueprint(cost, cost)) return false;
         g.world.getChunk(wx >> 6, wy >> 6).setBuildingEntity(wx & 63, wy & 63, 3000 + size);
         type[size] = t;
         x[size] = wx;
@@ -249,8 +286,8 @@ public final class Sites implements java.io.Serializable {
         slag[size] = 0;
         paused[size] = false;
         built[size] = false;
-        marbleNeed[size] = (short) COST[t];
-        basaltNeed[size] = (short) COST[t];
+        marbleNeed[size] = (short) cost;
+        basaltNeed[size] = (short) cost;
         workNeed[size] = BUILD_WORK_TICKS;
         product[size] = switch (t) {
             case FOUNDRY -> ITEM_REFINED_COPPER;
@@ -286,8 +323,9 @@ public final class Sites implements java.io.Serializable {
         if (siteIdx < 0 || siteIdx >= size) return false;
         int wx = x[siteIdx], wy = y[siteIdx], t = type[siteIdx];
         boolean wasBuilt = built[siteIdx];
-        int refundMarble = wasBuilt ? (COST[t] / 2) : (COST[t] - marbleNeed[siteIdx]);
-        int refundBasalt = wasBuilt ? (COST[t] / 2) : (COST[t] - basaltNeed[siteIdx]);
+        int cost = g.siteBuildCost(t);
+        int refundMarble = wasBuilt ? (cost / 2) : Math.max(0, cost - marbleNeed[siteIdx]);
+        int refundBasalt = wasBuilt ? (cost / 2) : Math.max(0, cost - basaltNeed[siteIdx]);
         byte oldProd = product[siteIdx];
         byte oldA = inputA(t, oldProd);
         byte oldB = inputB(t, oldProd);

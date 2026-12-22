@@ -62,7 +62,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
     - **Taşata (Anıt Lordu):** Mimari, mermer/bazalt blok ve büyük anıt yapıları odaklı; yüksek itaat/barınma kapasitesi ama devasa yapı kotası.
     - **Morya (Ritüel Lordu):** Mantar ekosistemi, iksirler ve kanlı kurban odaklı; kurbanla geçici mucizeler/hızlandırmalar açabilen ama korku yönetimi kritik bir oynanış.
   - Sunu geçişlerinde ve kritik anlarda Lord'un kısa atmosferik mesaj/olay kartları.
-- [ ] **3.3 — Seçimli Lütuf / Teknoloji Sistemi ve Oyun Temposu:**
+- [x] **3.3 — Seçimli Lütuf / Teknoloji Sistemi ve Oyun Temposu:**
   - Her sunu tamamlandığında tek bir sabit ödül yerine **2–3 Lütuf/Teknoloji kartından birini seçme** imkânı (farklı stratejik oyun stilleri).
   - 6 sunuluk ana oyunun 3–4 dakika yerine tatmin edici bir **20–40 dakikalık** yükselen gerilim eğrisine dengelenmesi.
 

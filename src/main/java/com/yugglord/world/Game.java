@@ -23,9 +23,10 @@ public final class Game implements Serializable {
 
     private void geology() {
         boolean korhan = demand.lord == DivineDemand.LORD_KORHAN;
+        boolean seismic = demand.hasBlessing(Blessings.SEISMIC_SUPPORTS);
         int minLevel = korhan ? 1 : 2;
         int interval = korhan ? 600 : 1200;
-        int chanceDiv = korhan ? 2 : 3;
+        int chanceDiv = (korhan ? 2 : 3) * (seismic ? 2 : 1);
         for (int m = 0; m < mines.getMineCount(); m++) {
             if (downtime[m] > 0) {
                 if (--downtime[m] == 0) hazard[m] = 0;
@@ -41,6 +42,9 @@ public final class Game implements Serializable {
                 if (korhan) {
                     downtime[m] += 40;
                     people.applyWrathFearWave(8);
+                }
+                if (seismic) {
+                    downtime[m] = Math.max(20, downtime[m] / 2);
                 }
                 announce(HAZARDS[hazard[m]]+"   •   Maden "+(m+1)+"   •   "+downtime[m]/20+" sn durdu");
                 triggerLordEvent("Maden Kazası • " + HAZARDS[hazard[m]],
@@ -93,6 +97,7 @@ public final class Game implements Serializable {
 
     public int births, migrants, deaths, fled, obedience = 90, danger, raids;
     public int miracleTicks;
+    public int miracleDurationTicks = MIRACLE_DURATION_TICKS;
     public boolean gameOver;
     public byte defeatReason;
     public int collapseTicks;
@@ -110,7 +115,47 @@ public final class Game implements Serializable {
         if (eventBody == null) eventBody = "";
         if (eventEffect == null) eventEffect = "";
         miracleTicks = Math.max(0, miracleTicks);
+        if (miracleDurationTicks <= 0) miracleDurationTicks = MIRACLE_DURATION_TICKS;
         eventUntil = Math.max(0, eventUntil);
+        syncBlessingBonuses();
+    }
+
+    public void syncBlessingBonuses() {
+        store.setBlessingModifiers(
+                demand.hasBlessing(Blessings.DEEP_VAULTS) ? 40 : 0,
+                demand.hasBlessing(Blessings.DEEP_VAULTS) ? 25 : 0,
+                demand.hasBlessing(Blessings.PREFAB_MASONRY) ? 20 : 0);
+        mines.setBlessingModifiers(
+                demand.hasBlessing(Blessings.PREFAB_MASONRY) ? 20 : 0,
+                demand.hasBlessing(Blessings.SEISMIC_SUPPORTS) ? 25 : 0);
+    }
+
+    public boolean chooseBlessing(byte blessingId) {
+        if (gameOver || !demand.chooseBlessing(blessingId)) return false;
+        syncBlessingBonuses();
+        if (blessingId == Blessings.LORD_FAVOR) {
+            demand.maxPatienceTicks = demand.maxPatienceTicks * 125 / 100;
+            demand.patienceTicks = Math.min(demand.maxPatienceTicks, demand.patienceTicks * 125 / 100);
+            demand.wrath = Math.max(0, demand.wrath - 20);
+        } else if (blessingId == Blessings.BLOOD_FRENZY && demand.lord != DivineDemand.LORD_MORYA) {
+            miracleDurationTicks = 400;
+            miracleTicks = Math.max(miracleTicks, 400);
+        }
+        announce("Lütuf seçildi: " + Blessings.NAME[blessingId] + " • " + Blessings.SHORT_EFFECT[blessingId]);
+        return true;
+    }
+
+    public int siteBuildCost(int siteType) {
+        int base = Sites.COST[siteType];
+        return demand.hasBlessing(Blessings.PREFAB_MASONRY) ? Math.max(4, base * 80 / 100) : base;
+    }
+
+    public int storageBuildCost() {
+        return store.getEffectiveBuildCost();
+    }
+
+    public int mineBuildCost() {
+        return mines.getEffectiveBuildCost();
     }
 
     public boolean isMiracleActive() { return miracleTicks > 0; }
@@ -255,9 +300,10 @@ public final class Game implements Serializable {
 
     public void announce(String s) { news = s; newsUntil = time + 180; }
     public int beds() {
+        int extraPerHome = demand.hasBlessing(Blessings.SANCTUARY_HYMN) ? 6 : 0;
         return demand.lord == DivineDemand.LORD_TASATA
-                ? (18 + sites.count[Sites.HOME] * 18)
-                : (14 + sites.count[Sites.HOME] * 12);
+                ? (18 + sites.count[Sites.HOME] * (18 + extraPerHome))
+                : (14 + sites.count[Sites.HOME] * (12 + extraPerHome));
     }
 
     /**
@@ -297,14 +343,20 @@ public final class Game implements Serializable {
                 || people.getYuggCount() == 0 || !people.sacrifice(this)) return false;
         world.getCentralAltar().sacrificeYuggs(1);
         deaths++;
-        if (demand.wrath > 0) demand.wrath = Math.max(0, demand.wrath - 10);
+        if (demand.wrath > 0) {
+            demand.wrath = Math.max(0, demand.wrath - (demand.hasBlessing(Blessings.LORD_FAVOR) ? 20 : 10));
+        }
         if (voluntaryMiracle) {
-            miracleTicks = MIRACLE_DURATION_TICKS;
-            people.applyWrathFearWave(14);
-            announce("Kan Mucizesi başladı! (30 sn hız ve üretim artışı • Korku +14)");
+            boolean frenzy = demand.hasBlessing(Blessings.BLOOD_FRENZY);
+            miracleDurationTicks = frenzy ? 900 : MIRACLE_DURATION_TICKS;
+            miracleTicks = miracleDurationTicks;
+            int fearDelta = frenzy ? 8 : 14;
+            people.applyWrathFearWave(fearDelta);
+            int secs = miracleDurationTicks / 20;
+            announce("Kan Mucizesi başladı! (" + secs + " sn hız ve üretim artışı • Korku +" + fearDelta + ")");
             triggerLordEvent("Kan Mucizesi",
                     DivineDemand.miracleQuote(),
-                    "30 sn: +%50 hız, 2× üretim, +%50 maden, sabır durdu • Korku +14",
+                    secs + " sn: +%50 hız, 2× üretim, +%50 maden, sabır durdu • Korku +" + fearDelta,
                     EVENT_TONE_RITUAL, LORD_EVENT_DURATION_TICKS);
         }
         if (people.getYuggCount() == 0) triggerDefeat(DEFEAT_COLONY_EXTINCT);
@@ -319,9 +371,10 @@ public final class Game implements Serializable {
         if (time % 20 == 0) {
             people.needs(this);
             sites.refreshFuelFlags(this);
+            int growthInterval = demand.hasBlessing(Blessings.BLOOD_FRENZY) ? 400 : 600;
             if (!gameOver && people.getYuggCount() > 0 && obedience >= OBEDIENCE_COLLAPSE_THRESHOLD
-                    && time % 600 == 0 && people.getYuggCount() < Math.min(beds(), YuggColonyManager.MAX_YUGGS)) {
-                if (people.getYuggCount() < 4 || time % 1200 != 0) {
+                    && time % growthInterval == 0 && people.getYuggCount() < Math.min(beds(), YuggColonyManager.MAX_YUGGS)) {
+                if (people.getYuggCount() < 4 || time % (growthInterval * 2) != 0) {
                     people.spawnYugg(32, 37, JOB_IDLE);
                     migrants++;
                 } else if (obedience >= 55 && store.hasEnoughAcrossAll(RESOURCE_WILD_MUSHROOM, 2)) {
@@ -334,7 +387,7 @@ public final class Game implements Serializable {
         geology();
         boolean wrathMineSlow = demand.wrath >= 40 && time % 2 != 0;
         if (!wrathMineSlow && (time % 4 == 0 || obedience >= 60 || (obedience >= 30 && time % 2 == 0))) {
-            mines.updateTick(downtime, demand.lord, isMiracleActive());
+            mines.updateTick(downtime, demand.lord, isMiracleActive(), time, demand.hasBlessing(Blessings.DEEP_DRILLS));
         }
         routes.tick(this);
         fauna.tick(this);
@@ -350,7 +403,18 @@ public final class Game implements Serializable {
             demand.onCycleCompleted();
             demand.builtStructures = sites.monumentScore();
             int n = demand.level();
-            String gift = n < DivineDemand.GIFTS.length ? DivineDemand.GIFTS[n] : "İlahi lütuf";
+            String baseUnlock = n < DivineDemand.BASE_UNLOCKS.length ? DivineDemand.BASE_UNLOCKS[n] : "";
+            String gift;
+            if (n < DivineDemand.ASCENSION) {
+                demand.offerBlessingChoices(rng, n);
+                if (demand.hasBlessing(Blessings.BLOOD_FRENZY) && demand.lord != DivineDemand.LORD_MORYA) {
+                    miracleDurationTicks = 400;
+                    miracleTicks = Math.max(miracleTicks, 400);
+                }
+                gift = baseUnlock.isEmpty() ? "1 Lütuf seçimi" : (baseUnlock + " + 1 Lütuf");
+            } else {
+                gift = "Yükseliş";
+            }
             announce("Bölge açıldı  " + newestX + ", " + newestY + "    •    " + gift);
             triggerLordEvent(DivineDemand.cycleTitle(demand.lord, n),
                     DivineDemand.cycleBody(demand.lord, n),

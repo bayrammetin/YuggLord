@@ -35,6 +35,9 @@ public final class StorageManager implements java.io.Serializable {
     // Düzleştirilmiş 1D stok dizisi: [slot * MAX_ITEM_TYPES + itemType]
     private int[] inventory = new int[MAX_STORAGE_BUILDINGS * MAX_ITEM_TYPES];
     private int[] tempTransfer = new int[MAX_ITEM_TYPES];
+    private int capacityBonusPct;
+    private int upgradeDiscountPct;
+    private int buildDiscountPct;
 
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
@@ -52,6 +55,26 @@ public final class StorageManager implements java.io.Serializable {
         if (tempTransfer == null || tempTransfer.length != MAX_ITEM_TYPES) {
             tempTransfer = new int[MAX_ITEM_TYPES];
         }
+        capacityBonusPct = Math.max(0, Math.min(200, capacityBonusPct));
+        upgradeDiscountPct = Math.max(0, Math.min(75, upgradeDiscountPct));
+        buildDiscountPct = Math.max(0, Math.min(75, buildDiscountPct));
+    }
+
+    void setBlessingModifiers(int capBonusPct, int upDiscPct, int buildDiscPct) {
+        this.capacityBonusPct = Math.max(0, Math.min(200, capBonusPct));
+        this.upgradeDiscountPct = Math.max(0, Math.min(75, upDiscPct));
+        this.buildDiscountPct = Math.max(0, Math.min(75, buildDiscPct));
+    }
+
+    public int getEffectiveBuildCost() {
+        return buildDiscountPct <= 0 ? BUILD_STORAGE_COST
+                : Math.max(4, BUILD_STORAGE_COST * (100 - buildDiscountPct) / 100);
+    }
+
+    public int getEffectiveUpgradeCost(byte currentLevel) {
+        int base = getUpgradeMarbleCost(currentLevel);
+        return upgradeDiscountPct <= 0 ? base
+                : Math.max(4, base * (100 - upgradeDiscountPct) / 100);
     }
 
     public static int getBuildMarbleCost() {
@@ -85,13 +108,14 @@ public final class StorageManager implements java.io.Serializable {
         if (!canBuildStorage(g, wx, wy)) {
             return -1;
         }
-        if (!g.canAffordBlueprint(getBuildMarbleCost(), getBuildBasaltCost())) {
+        int cost = getEffectiveBuildCost();
+        if (!g.canAffordBlueprint(cost, cost)) {
             return -1;
         }
         int slot = addStorageBuilding(g.world, wx, wy);
         built[slot] = false;
-        marbleNeed[slot] = (short) getBuildMarbleCost();
-        basaltNeed[slot] = (short) getBuildBasaltCost();
+        marbleNeed[slot] = (short) cost;
+        basaltNeed[slot] = (short) cost;
         workNeed[slot] = BUILD_STORAGE_WORK_TICKS;
         return slot;
     }
@@ -120,7 +144,7 @@ public final class StorageManager implements java.io.Serializable {
     public int buildProgressPercent(int slot) {
         checkSlot(slot);
         if (built[slot]) return 100;
-        int total = BUILD_STORAGE_COST * 2 + BUILD_STORAGE_WORK_TICKS;
+        int total = getEffectiveBuildCost() * 2 + BUILD_STORAGE_WORK_TICKS;
         int left = marbleNeed[slot] + basaltNeed[slot] + workNeed[slot];
         return Math.max(0, Math.min(99, 100 * (total - left) / Math.max(1, total)));
     }
@@ -179,8 +203,8 @@ public final class StorageManager implements java.io.Serializable {
         if (currentLvl >= STORAGE_MAX_LEVEL) {
             return false;
         }
-        int marbleCost = getUpgradeMarbleCost(currentLvl);
-        int basaltCost = getUpgradeBasaltCost(currentLvl);
+        int marbleCost = getEffectiveUpgradeCost(currentLvl);
+        int basaltCost = getEffectiveUpgradeCost(currentLvl);
         if (!consumeResourcesAcrossAll(RESOURCE_MARBLE, marbleCost, RESOURCE_BASALT, basaltCost)) {
             return false;
         }
@@ -206,15 +230,16 @@ public final class StorageManager implements java.io.Serializable {
         int refundMarble;
         int refundBasalt;
         if (wasBuilt) {
-            int invested = BUILD_STORAGE_COST;
+            int invested = getEffectiveBuildCost();
             for (byte l = 1; l < lvl; l++) {
-                invested += getUpgradeMarbleCost(l);
+                invested += getEffectiveUpgradeCost(l);
             }
             refundMarble = invested / 2;
             refundBasalt = invested / 2;
         } else {
-            refundMarble = BUILD_STORAGE_COST - marbleNeed[slot];
-            refundBasalt = BUILD_STORAGE_COST - basaltNeed[slot];
+            int buildCost = getEffectiveBuildCost();
+            refundMarble = Math.max(0, buildCost - marbleNeed[slot]);
+            refundBasalt = Math.max(0, buildCost - basaltNeed[slot]);
         }
 
         int baseIdx = slot * MAX_ITEM_TYPES;
@@ -288,7 +313,7 @@ public final class StorageManager implements java.io.Serializable {
         if (!built[slot]) {
             return 0;
         }
-        return getCapacityForLevel(levels[slot]);
+        return getCapacityForLevel(levels[slot]) * (100 + capacityBonusPct) / 100;
     }
 
     public int getRemainingSpace(int slot) {

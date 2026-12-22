@@ -7,7 +7,7 @@ public final class DivineDemand implements java.io.Serializable {
     private static final long serialVersionUID = 1L;
     public static final int ASCENSION = 6;
     public static final int MAX_WRATH = 100;
-    public static final int WRATH_INTERVAL_TICKS = 200; // 20 TPS'de 10 saniye
+    public static final int WRATH_INTERVAL_TICKS = 300; // 20 TPS'de 15 saniye (75 sn acil kurtarma penceresi)
     public static final int WRATH_PER_STRIKE = 20;
     public static final int LORD_KORHAN = 0, LORD_TASATA = 1, LORD_MORYA = 2;
     public static final String[] NAMES = {"Korhan", "Taşata", "Morya"};
@@ -24,6 +24,20 @@ public final class DivineDemand implements java.io.Serializable {
     };
     public static final String[] GIFTS = {"", "İşleme ve tarım", "Döküm kanalları",
             "Raylı vagonlar", "Çift hasat", "Güçlü taşıyıcılar", "Yükseliş"};
+    public static final String[] BASE_UNLOCKS = {"", "İşleme ve tarım", "Döküm kanalları",
+            "Raylı vagonlar", "", "", "Yükseliş"};
+
+    public static String nextRewardLabel(int completedLevel) {
+        return switch (completedLevel) {
+            case 0 -> "İşleme + 1 Lütuf Kartı";
+            case 1 -> "Döküm Kanalları + 1 Lütuf";
+            case 2 -> "Raylı Vagon + 1 Lütuf";
+            case 3, 4 -> "3 Karttan 1 Lütuf Seçimi";
+            case 5 -> "Büyük Yükseliş (Zafer)";
+            default -> "Yeni bölge";
+        };
+    }
+
     private static final byte[][] GOODS = {
         {RESOURCE_COPPER, ITEM_REFINED_COPPER, RESOURCE_COAL, RESOURCE_TIN, RESOURCE_IRON, RESOURCE_RAMTIN},
         {RESOURCE_MARBLE, ITEM_BASALT_BLOCK, RESOURCE_COAL, RESOURCE_TIN, RESOURCE_BRAMIT, RESOURCE_RAMTIN},
@@ -42,6 +56,11 @@ public final class DivineDemand implements java.io.Serializable {
     public int forcedSacrifices;
     public int structureQuota;
     public int builtStructures;
+    public int blessingMask;
+    public byte[] chosenBlessings = new byte[Blessings.MAX_CHOSEN];
+    public int chosenBlessingCount;
+    public byte[] pendingChoices = new byte[Blessings.CHOICES_PER_CYCLE];
+    public int pendingChoiceCount;
 
     public static String introTitle(int lord) {
         return switch (lord) {
@@ -167,7 +186,14 @@ public final class DivineDemand implements java.io.Serializable {
     }
 
     public static int patienceDurationForLevel(int level) {
-        return 3600 + Math.min(Math.max(0, level), 5) * 1200;
+        return switch (Math.max(0, Math.min(level, 5))) {
+            case 0 -> 3600;   // 3:00
+            case 1 -> 6000;   // 5:00
+            case 2 -> 7800;   // 6:30
+            case 3 -> 9000;   // 7:30
+            case 4 -> 10800;  // 9:00
+            default -> 13200; // 11:00 (toplam: 42:00 dk)
+        };
     }
 
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
@@ -188,6 +214,115 @@ public final class DivineDemand implements java.io.Serializable {
         if (forcedSacrifices < 0) forcedSacrifices = 0;
         structureQuota = Math.max(0, structureQuota);
         builtStructures = Math.max(0, builtStructures);
+        if (chosenBlessings == null) {
+            chosenBlessings = new byte[Blessings.MAX_CHOSEN];
+            chosenBlessingCount = 0;
+        } else if (chosenBlessings.length != Blessings.MAX_CHOSEN) {
+            chosenBlessings = java.util.Arrays.copyOf(chosenBlessings, Blessings.MAX_CHOSEN);
+        }
+        if (pendingChoices == null) {
+            pendingChoices = new byte[Blessings.CHOICES_PER_CYCLE];
+            pendingChoiceCount = 0;
+        } else if (pendingChoices.length != Blessings.CHOICES_PER_CYCLE) {
+            pendingChoices = java.util.Arrays.copyOf(pendingChoices, Blessings.CHOICES_PER_CYCLE);
+        }
+        chosenBlessingCount = Math.max(0, Math.min(chosenBlessings.length, chosenBlessingCount));
+        pendingChoiceCount = Math.max(0, Math.min(pendingChoices.length, pendingChoiceCount));
+        int rebuiltMask = 0;
+        for (int i = 0; i < chosenBlessingCount; i++) {
+            byte id = chosenBlessings[i];
+            if (Blessings.isValid(id)) rebuiltMask |= (1 << id);
+        }
+        blessingMask = rebuiltMask;
+    }
+
+    public boolean hasBlessing(byte id) {
+        return Blessings.isValid(id) && (blessingMask & (1 << id)) != 0;
+    }
+
+    public boolean hasPendingBlessingChoice() {
+        return pendingChoiceCount > 0;
+    }
+
+    public int getPendingChoiceCount() {
+        return pendingChoiceCount;
+    }
+
+    public byte getPendingChoice(int index) {
+        return (index >= 0 && index < pendingChoiceCount) ? pendingChoices[index] : -1;
+    }
+
+    public int getChosenBlessingCount() {
+        return chosenBlessingCount;
+    }
+
+    public byte getChosenBlessing(int index) {
+        return (index >= 0 && index < chosenBlessingCount) ? chosenBlessings[index] : -1;
+    }
+
+    public void offerBlessingChoices(java.util.Random rng, int completedLevel) {
+        if (completedLevel < 1 || completedLevel >= ASCENSION) {
+            pendingChoiceCount = 0;
+            return;
+        }
+        int pickedCount = 0;
+        int pickedMask = 0;
+        byte[] pool = new byte[Blessings.COUNT];
+
+        // Her stratejik yoldan (Sanayi, Lojistik, Koloni & Ritüel) 1'er kart seç
+        for (int path = 0; path < Blessings.CHOICES_PER_CYCLE && pickedCount < Blessings.CHOICES_PER_CYCLE; path++) {
+            int poolLen = 0;
+            for (byte id = 0; id < Blessings.COUNT; id++) {
+                if (Blessings.PATH[id] == path
+                        && !hasBlessing(id)
+                        && (pickedMask & (1 << id)) == 0
+                        && Blessings.MIN_CYCLE[id] <= completedLevel) {
+                    pool[poolLen++] = id;
+                }
+            }
+            if (poolLen > 0) {
+                byte chosen = pool[rng.nextInt(poolLen)];
+                pendingChoices[pickedCount++] = chosen;
+                pickedMask |= (1 << chosen);
+            }
+        }
+
+        // Bir yol tükendiyse kalan slotları diğer uygun kartlardan tamamla
+        while (pickedCount < Blessings.CHOICES_PER_CYCLE) {
+            int poolLen = 0;
+            for (byte id = 0; id < Blessings.COUNT; id++) {
+                if (!hasBlessing(id)
+                        && (pickedMask & (1 << id)) == 0
+                        && Blessings.MIN_CYCLE[id] <= completedLevel) {
+                    pool[poolLen++] = id;
+                }
+            }
+            if (poolLen == 0) break;
+            byte chosen = pool[rng.nextInt(poolLen)];
+            pendingChoices[pickedCount++] = chosen;
+            pickedMask |= (1 << chosen);
+        }
+        pendingChoiceCount = pickedCount;
+    }
+
+    public boolean chooseBlessing(byte id) {
+        if (pendingChoiceCount <= 0 || !Blessings.isValid(id) || hasBlessing(id)) {
+            return false;
+        }
+        boolean offered = false;
+        for (int i = 0; i < pendingChoiceCount; i++) {
+            if (pendingChoices[i] == id) {
+                offered = true;
+                break;
+            }
+        }
+        if (!offered || chosenBlessingCount >= chosenBlessings.length) {
+            return false;
+        }
+        blessingMask |= (1 << id);
+        chosenBlessings[chosenBlessingCount++] = id;
+        pendingChoiceCount = 0;
+        return true;
     }
 
     public DivineDemand(int lord, CentralAltar altar) {
@@ -199,29 +334,114 @@ public final class DivineDemand implements java.io.Serializable {
     public int level() { return altar.getCompletedDemandCycles(); }
 
     public void refresh() {
-        int n = level();
+        int n = Math.min(Math.max(0, level()), ASCENSION - 1);
         java.util.Arrays.fill(quota, 0);
-        if (lord == LORD_TASATA && n >= 1) {
-            quota[GOODS[lord][Math.min(n, ASCENSION - 1)]] = 6 + 3 * n;
-            quota[ITEM_BASALT_BLOCK] = 6 * n;
-            if (n >= 2) quota[RESOURCE_MARBLE] = 12 * n;
-            structureQuota = 1 + n;
+        structureQuota = 0;
+        sacrifices = 0;
+        if (lord == LORD_KORHAN) {
+            switch (n) {
+                case 0 -> quota[RESOURCE_COPPER] = 40;
+                case 1 -> {
+                    quota[ITEM_REFINED_COPPER] = 40;
+                    quota[RESOURCE_BASALT] = 55;
+                }
+                case 2 -> {
+                    quota[RESOURCE_COAL] = 80;
+                    quota[ITEM_REFINED_COPPER] = 75;
+                }
+                case 3 -> {
+                    quota[ITEM_BRONZE] = 72;
+                    quota[RESOURCE_TIN] = 85;
+                    quota[RESOURCE_BASALT] = 120;
+                }
+                case 4 -> {
+                    quota[ITEM_STEEL] = 84;
+                    quota[RESOURCE_IRON] = 120;
+                    quota[RESOURCE_BASALT] = 160;
+                }
+                default -> {
+                    quota[ITEM_ANCIENT_ALLOY] = 76;
+                    quota[RESOURCE_RAMTIN] = 140;
+                    quota[RESOURCE_BASALT] = 210;
+                }
+            }
+        } else if (lord == LORD_TASATA) {
+            switch (n) {
+                case 0 -> quota[RESOURCE_MARBLE] = 40;
+                case 1 -> {
+                    quota[ITEM_BASALT_BLOCK] = 54;
+                    quota[RESOURCE_MARBLE] = 70;
+                    structureQuota = 3;
+                }
+                case 2 -> {
+                    quota[RESOURCE_COAL] = 80;
+                    quota[ITEM_BASALT_BLOCK] = 105;
+                    quota[RESOURCE_MARBLE] = 125;
+                    structureQuota = 5;
+                }
+                case 3 -> {
+                    quota[RESOURCE_TIN] = 105;
+                    quota[ITEM_BASALT_BLOCK] = 165;
+                    quota[RESOURCE_MARBLE] = 185;
+                    structureQuota = 7;
+                }
+                case 4 -> {
+                    quota[RESOURCE_BRAMIT] = 135;
+                    quota[ITEM_BASALT_BLOCK] = 225;
+                    quota[RESOURCE_MARBLE] = 250;
+                    structureQuota = 10;
+                }
+                default -> {
+                    quota[RESOURCE_RAMTIN] = 165;
+                    quota[ITEM_BASALT_BLOCK] = 300;
+                    quota[RESOURCE_MARBLE] = 320;
+                    structureQuota = 14;
+                }
+            }
         } else {
-            quota[GOODS[lord][Math.min(n, ASCENSION - 1)]] = n == 0 ? 20 : 4 + 2 * n;
-            if (n >= 2) quota[SPECIALTY[lord]] = 4 * n;
-            if (n >= 3) quota[lord == 1 ? RESOURCE_MARBLE : RESOURCE_BASALT] = 10 * n;
-            structureQuota = 0;
+            switch (n) {
+                case 0 -> quota[RESOURCE_WILD_MUSHROOM] = 40;
+                case 1 -> {
+                    quota[ITEM_MUSHROOM_LIQUOR] = 110;
+                    quota[RESOURCE_WILD_MUSHROOM] = 120;
+                    sacrifices = 1;
+                }
+                case 2 -> {
+                    quota[RESOURCE_COAL] = 175;
+                    quota[ITEM_MUSHROOM_LIQUOR] = 220;
+                    quota[ITEM_SALVE] = 70;
+                    sacrifices = 2;
+                }
+                case 3 -> {
+                    quota[RESOURCE_TIN] = 240;
+                    quota[ITEM_MUSHROOM_LIQUOR] = 340;
+                    quota[RESOURCE_BASALT] = 270;
+                    sacrifices = 2;
+                }
+                case 4 -> {
+                    quota[RESOURCE_BRAMIT] = 310;
+                    quota[ITEM_MUSHROOM_LIQUOR] = 460;
+                    quota[ITEM_SALVE] = 125;
+                    sacrifices = 3;
+                }
+                default -> {
+                    quota[RESOURCE_RAMTIN] = 380;
+                    quota[ITEM_MUSHROOM_LIQUOR] = 620;
+                    quota[RESOURCE_BASALT] = 420;
+                    sacrifices = 4;
+                }
+            }
         }
-        sacrifices = lord == LORD_MORYA && n >= 1 ? 1 + n / 3 : 0;
         forcedSacrifices = 0;
         wrathStrikes = 0;
         wrathCooldownTicks = 0;
-        maxPatienceTicks = patienceDurationForLevel(n);
+        int basePatience = patienceDurationForLevel(n);
+        maxPatienceTicks = hasBlessing(Blessings.LORD_FAVOR) ? (basePatience * 125 / 100) : basePatience;
         patienceTicks = maxPatienceTicks;
     }
 
     public void onCycleCompleted() {
-        wrath = Math.max(0, wrath - 35);
+        wrath = Math.max(0, wrath - (hasBlessing(Blessings.LORD_FAVOR) ? 55 : 35));
         refresh();
     }
 
