@@ -493,11 +493,20 @@ public final class Routes implements java.io.Serializable {
         return false;
     }
 
+    private byte pickMineOreForStorage(Game g, int m, int dstSlot) {
+        byte ore = g.nextOre(m);
+        if (ore == RESOURCE_NONE && dstSlot >= 0
+                && g.store.getRemainingSpace(dstSlot) > Math.max(16, g.store.getCapacity(dstSlot) / 5)) {
+            ore = g.mines.getMostAbundantReserveType(m);
+        }
+        return ore;
+    }
+
     private boolean canLoadFromEndpoint(Game g, int srcKind, int sx, int sy, int dstKind, int dx, int dy) {
         if (srcKind == END_MINE && dstKind == END_STORAGE) {
             int m = g.mines.getMineSlotAt(sx, sy);
             int dstSlot = g.store.getStorageSlotAt(dx, dy);
-            return m >= 0 && dstSlot >= 0 && g.store.getRemainingSpace(dstSlot) > 0 && g.nextOre(m) != RESOURCE_NONE;
+            return m >= 0 && dstSlot >= 0 && g.store.getRemainingSpace(dstSlot) > 0 && pickMineOreForStorage(g, m, dstSlot) != RESOURCE_NONE;
         }
         if (srcKind == END_MINE && dstKind == END_SITE) {
             int m = g.mines.getMineSlotAt(sx, sy);
@@ -622,7 +631,7 @@ public final class Routes implements java.io.Serializable {
             int m = g.mines.getMineSlotAt(sx, sy);
             int dstSlot = g.store.getStorageSlotAt(dx, dy);
             if (m < 0 || dstSlot < 0 || g.store.getRemainingSpace(dstSlot) <= 0) return;
-            byte ore = g.nextOre(m);
+            byte ore = pickMineOreForStorage(g, m, dstSlot);
             if (ore == RESOURCE_NONE) return;
             int taken = g.mines.withdrawReserve(m, ore, Math.min(cap, g.store.getRemainingSpace(dstSlot)));
             if (taken > 0) {
@@ -754,6 +763,50 @@ public final class Routes implements java.io.Serializable {
         return 0;
     }
 
+    public String diagnosticHint(Game g, int i) {
+        if (i < 0 || i >= LIMIT || mode[i] == 0 || pathX[i] == null || pathX[i].length < 2) return "";
+        int st = state[i];
+        if (st == STATE_WAIT_CREW) {
+            return "Eksik ekip: " + Math.max(0, CREW - crewAssigned[i]) + " lokomotifçi daha ata.";
+        }
+        if (st == STATE_WAIT_FUEL) {
+            return "Yakıt yok! İmbik kurup 'Yakıt' (4 Mantar → 2 Yakıt) üret.";
+        }
+        if (st == STATE_TO_DEST) return "Yüklü olarak hedefe ilerliyor.";
+        if (st == STATE_UNLOADING) return "Hedefe yük boşaltılıyor.";
+        if (st == STATE_RETURNING) return "Vagon başlangıç noktasına fiziksel dönüyor.";
+        int end = pathX[i].length - 1;
+        int sx = pathX[i][0], sy = pathY[i][0];
+        int dx = pathX[i][end], dy = pathY[i][end];
+        int srcKind = endpointKindAt(g, sx, sy);
+        int dstKind = endpointKindAt(g, dx, dy);
+        if (srcKind == END_MINE) {
+            int m = g.mines.getMineSlotAt(sx, sy);
+            if (m >= 0 && g.mines.getTotalReserveInMine(m) <= 0) {
+                return "Maden rezervi boş: Tünele madenci ata.";
+            }
+        }
+        if (dstKind == END_STORAGE) {
+            int dstSlot = g.store.getStorageSlotAt(dx, dy);
+            if (dstSlot >= 0 && g.store.getRemainingSpace(dstSlot) <= 0) {
+                return "Hedef depo dolu: Depoyu yükselt veya yeni depo kur.";
+            }
+        }
+        if (srcKind == END_SITE) {
+            int site = g.sites.at(sx, sy);
+            if (site >= 0 && g.sites.outBuf[site] <= 0) {
+                return "Kaynak yapıda henüz hazır ürün yok.";
+            }
+        }
+        if (dstKind == END_SITE) {
+            int site = g.sites.at(dx, dy);
+            if (site >= 0 && g.sites.paused[site]) {
+                return "Hedef yapı duraklatılmış.";
+            }
+        }
+        return "Kaynakta taşınacak ürün bekleniyor.";
+    }
+
     // --- 20 TPS DURUM MAKİNESİ ---
 
     void tick(Game g) {
@@ -822,11 +875,11 @@ public final class Routes implements java.io.Serializable {
 
             switch (state[i]) {
                 case STATE_IDLE -> {
-                    if (!canLoadFromEndpoint(g, srcKind, sx, sy, dstKind, dx, dy)) break;
                     if (fuel[i] <= 0f && !refuelTrain(g, i, sx, sy, dx, dy)) {
                         state[i] = STATE_WAIT_FUEL;
                         break;
                     }
+                    if (!canLoadFromEndpoint(g, srcKind, sx, sy, dstKind, dx, dy)) break;
                     loadCargo(g, i, srcKind, sx, sy, dstKind, dx, dy, TRAIN_CAP);
                     if (amount[i] > 0) {
                         returning[i] = false;

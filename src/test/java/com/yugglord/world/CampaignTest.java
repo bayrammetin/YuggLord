@@ -393,11 +393,18 @@ public class CampaignTest {
         check(g.routes.state[line] == Routes.STATE_WAIT_CREW && g.routes.crewAssigned[line] == 0,
                 "Rail reports waiting for crew");
 
-        // 5) 3 lokomotifçi ata, yakıt yokken STATE_WAIT_FUEL
+        // 5) 3 lokomotifçi ata, yakıt yokken anında STATE_WAIT_FUEL
         for (int k = 0; k < 3; k++) assign(g, JOB_DRIVER);
         run(g, 20);
         check(g.routes.crewAssigned[line] == Routes.CREW, "Live crew assigned to rail");
         check(g.routes.state[line] == Routes.STATE_WAIT_FUEL, "Rail waits for fuel when empty");
+        check(g.routes.diagnosticHint(g, line).contains("İmbik"), "Fuel hint tells player to brew fuel at Still");
+
+        // 5b) Depoda başlangıç stoku (80 bakır) olsa bile yer varsa Maden -> Depo rayı cevheri taşımalı
+        int stockCopperNow = g.store.getStoredAmount(0, RESOURCE_COPPER);
+        if (stockCopperNow < 80) g.store.deposit(0, RESOURCE_COPPER, 80 - stockCopperNow);
+        run(g, 40);
+        check(g.mines.getReserveAmount(m, RESOURCE_COPPER) > 0, "Mine accumulated copper reserve while stock is at 80");
 
         // 6) Yakıt yükle -> sefer, canlı yakıt tüketimi, normal ve eski kayıt (legacy GameSave) uyumluluğu
         g.store.deposit(0, ITEM_FUEL, 3);

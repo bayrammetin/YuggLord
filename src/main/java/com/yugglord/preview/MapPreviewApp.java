@@ -860,7 +860,7 @@ public final class MapPreviewApp extends Playfield {
                     :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && Sites.works(g.sites.type[selected])?358:322);
             case ANIMAL -> 228;
             case MOUNTS -> 492;
-            case ROUTE -> 344;
+            case ROUTE -> 392;
             default -> 180;
         };
         int width=392;
@@ -1257,30 +1257,34 @@ public final class MapPreviewApp extends Playfield {
         label(r.endpointLabel(g,r.startX(i),r.startY(i))+"  →  "+r.endpointLabel(g,r.endX(i),r.endY(i)),x,y+28,SMALL,TEXT);
         int st=r.state[i];
         int stCol=(st==Routes.STATE_WAIT_CREW || st==Routes.STATE_WAIT_FUEL)?RED:(st==Routes.STATE_RETURNING?BLUE:MINT);
-        label("Durum: "+Routes.STATE_NAMES[st],x,y+58,SMALL,stCol);
+        label("Durum: "+Routes.STATE_NAMES[st],x,y+56,SMALL,stCol);
         String cargo=r.amount[i]==0?"Boş":(getResourceDisplayName(r.item[i])+" × "+r.amount[i]);
-        label("Yük: "+cargo+"   •   Ulaşan: "+r.delivered[i],x,y+84,SMALL,GOLD);
-        int btnY=y+178;
+        label("Yük: "+cargo+"   •   Ulaşan: "+r.delivered[i],x,y+80,SMALL,GOLD);
+        String hint=r.diagnosticHint(g,i);
+        skin.drawInsetSlot(batch,h,x-2,y+106,356,42);
+        labelWrapped(hint,x+8,y+112,336,16,SMALL,stCol==RED?GOLD:MUTED);
+        int btnY=y+218;
         if(rail){
-            label("Lokomotifçi: "+r.crewAssigned[i]+" / "+Routes.CREW+"  (Havuz: "+g.people.getJobCount(JOB_DRIVER)+")",x,y+118,SMALL,r.crewAssigned[i]<Routes.CREW?RED:BLUE);
-            if(button("+ Lokomotifçi",x+232,y+112,118,28,MINT) && !g.people.assignIdleWorkerToJob(JOB_DRIVER))
+            label("Lokomotifçi: "+r.crewAssigned[i]+" / "+Routes.CREW+"  (Havuz: "+g.people.getJobCount(JOB_DRIVER)+")",x,y+160,SMALL,r.crewAssigned[i]<Routes.CREW?RED:BLUE);
+            if(button("–",x+228,y+154,28,28,TEXT))g.people.unassignWorkerFromJob(JOB_DRIVER);
+            if(button("+ Lokomotifçi",x+260,y+154,92,28,MINT) && !g.people.assignIdleWorkerToJob(JOB_DRIVER))
                 flash("Boşta Yugg yok");
             int fp=r.fuelPercent(i);
-            label("Yakıt: %"+fp+"   •   Stok: "+g.store.getTotalStoredAcrossAll(ITEM_FUEL)+"   •   Harcanan: "+r.fuelConsumed[i],x,y+148,SMALL,fp<=10?RED:TEXT);
-            bar(x,y+172,350,fp,100,fp>35?MINT:(fp>10?GOLD:RED));
-            btnY=y+192;
+            label("Biyoyakıt: %"+fp+"  •  Stok: "+g.store.getTotalStoredAcrossAll(ITEM_FUEL)+" (İmbik)",x,y+190,SMALL,fp<=10?RED:TEXT);
+            bar(x,y+214,352,fp,100,fp>35?MINT:(fp>10?GOLD:RED));
+            btnY=y+236;
         }else{
             boolean trLock=g.demand.level()<Routes.TRAIN+1;
             int ub=Routes.upgradeBasaltCost(steps),uc=Routes.upgradeCopperCost(steps);
             String upTxt=trLock?"3. sunu gerekli • Ray":"Raya yükselt ("+ub+" bazalt, "+uc+" bakır)";
-            if(button(upTxt,x,y+128,350,34,trLock?MUTED:GOLD)){
+            if(button(upTxt,x,y+166,352,34,trLock?MUTED:GOLD)){
                 if(trLock)flash("Önce 3. sunuyu tamamla");
                 else if(!r.upgradeLine(g,i))flash("Yeterli bazalt ve bakır yok");
                 else flash("Hat raya yükseltildi");
             }
-            btnY=y+178;
+            btnY=y+218;
         }
-        if(button("Hattı sök (+%50 iade)",x,btnY+32,350,34,RED)){
+        if(button("Hattı sök (+%50 iade)",x,btnY+30,352,34,RED)){
             if(r.demolishLine(g,i)){
                 flash("Hat söküldü • Yük ve %50 malzeme iade edildi");
                 open(0);
@@ -1299,7 +1303,7 @@ public final class MapPreviewApp extends Playfield {
                 "Cüruf için atık sahası, likör ve yakıt için imbik kur.",
                 "03    Derin madenler","C ile mağarayı bul. Tünele madenci ata.",
                 "Kömür S2, kalay S3, demir S4, Bramit S5, Ramtin S6.",
-                "Kanal/Ray çizilir; rayda 3 lokomotifçi ve yakıt gerekir.",
+                "Kanal/Ray çizilir; rayda 3 lokomotifçi ve İmbik'ten Yakıt gerekir.",
                 "04    Harita","WASD   Kamera     •     Tekerlek   Yakınlaştır",
                 "M   Makro     H   Katman     G   Izgara     N   Yeni bölge",
                 "Boşluk   Duraklat     F5   Kaydet     Esc   Menü"};
