@@ -27,12 +27,14 @@ Tüm dokular oyunun karanlık fantezi izometrik/3-4 piksel sanat temasına uygun
 | **Koloni & İşleme Yapıları (7)** | `house.png`, `temple.png`, `smelter.png`, `mason.png`, `dump.png`, `farm.png`, `still.png` | `80 × 80` izometrik konut, tapınak, dökümhane, taş atölyesi, atık sahası, mantar bağı ve imbik |
 | **Birimler, Fauna & Vagon** | `yugg_walk_24x24.png`, `beetle0..1.png`, `lizard0..1.png`, `wagon.png` | `96 × 24` (4 kare) Yugg yürüyüş şeridi; `64 × 64` 2'şer kare taş böceği ve kaya kertenkelesi; `64 × 64` raylı maden vagonu |
 | **Cevher, Malzeme & İksirler (17)** | `marble_24`, `copper_24`, `basalt_24`, `mushroom_24`, `coal_24`, `tin_24`, `iron_24`, `slag_24`, `bramit_24`, `ramtin_24`, `ingot_24`, `block_24`, `extract_24`, `liquor_24`, `salve_24`, `fuel_24`, `meat_24` | Yüzey kaynakları (`24 × 24`), derin cevherler, külçe/blok, imbik iksirleri ve et (`40 × 40`) |
+| **Açılış Sinematiği & Ana Menü** | `intro_sky.png`, `intro_ridge.png`, `intro_valley.png`, `intro_ledge.png`, `intro_sprites.png`, `logo_yugg_lord.png` | `1000 × 562` nearest-neighbor 16-bit hilal aylı gökyüzü, karanlık dağ sırtları geçişi, vadi sahnesi, ön plan kaya katmanı, vagon/fauna/obsidyen buton atlası (`512 × 256`) ve taş-bronz başlık (`378 × 220`) |
 
-Proje kökünden JDK 21 ile çalıştırılabilen ses üreticisi:
+Proje kökünden JDK 21 ile çalıştırılabilen ses üreticileri:
 
 | Komut | Ürettiği dosyalar |
 |---|---|
 | `java tools/Chimes.java` | [Sesler](sound) içinde düğme için `tap.wav`, inşaat için `stone.wav`, sunu için `offering.wav` ve yükseliş için `ascent.wav` |
+| `java tools/IntroMusic.java` | Açılış inişi ve ana menü döngüsü için senkronize uzak vurmalı davul (`intro_drums.wav`) ve tam gövdeli ritmik-melodik vurmalı (`intro_melody.wav`) katmanları |
 
 *(Not: Eski geçici geometrik doku üreticisi [PixelArt.java](../tools/PixelArt.java) arşiv amaçlı durmaktadır; çalıştırılırsa el çizimi tematik PNG dokuların üzerine yazacağı için çalıştırılmamalıdır.)*
 

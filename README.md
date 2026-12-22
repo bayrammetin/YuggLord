@@ -12,7 +12,7 @@ Yugg Lord, dağlık bir dünyada geçen karanlık fantezi temalı 2D izometrik/�
 .\run_preview.bat
 ```
 
-İlk çalıştırmada Maven, LibGDX 1.13.1 ve masaüstü bağımlılıklarını indirir. Betik oyunu derleyip Lord seçim ekranını açar.
+İlk çalıştırmada Maven, LibGDX 1.13.1 ve masaüstü bağımlılıklarını indirir. Oyun hilal aylı gece gökyüzünden karanlık dağ sırtları, altın sunak ve dökümhaneler üzerinden inen 16-bit açılış sinematiğiyle başlar ve canlı ana menüye (**Yeni Oyun**, **Devam Et**, **Ayarlar**) yerleşir. İniş sırasında **Space**, **Enter**, **Esc** veya sol tık ile doğrudan ana menüye geçebilirsin.
 
 **Hazır Windows paketin varsa** arşivin tamamını yazma iznin olan bir klasöre çıkar ve `YuggLord.exe` dosyasını aç. `app` ve `runtime` klasörlerini uygulamanın yanında tut. Paket kendi Java çalışma zamanını içerir. Git deposunda kaynak dosyaları ve paketleme betiği bulunur.
 
@@ -54,8 +54,9 @@ Her sunu komşu bir bölgeyi açar. Dördüncü sunu çift hasat, beşinci sunu 
 
 | PowerShell komutu | Sonuç |
 |---|---|
-| `.\run_tests.bat ci` | Grafik penceresi açmadan altı test grubunu çalıştırır. JDK 21 yeterlidir. |
-| `.\run_preview.bat --check` | LibGDX ile altı görüntü üretir. `build/view0.png` ile `build/view5.png` arasındaki dosyalar görsel inceleme içindir. |
+| `.\run_tests.bat ci` | Grafik penceresi açmadan altı test grubunu çalıştırır. LibGDX bağımlılıkları indirilmişse ekran sınıflarını da derler. JDK 21 yeterlidir. |
+| `.\run_preview.bat --check` | LibGDX ile altı oyun içi görüntü üretir (`build/view0.png` – `build/view5.png`). |
+| `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |
 | `.\package_windows.ps1` | JDK 21 içindeki `jpackage` ile `build/windows/YuggLord/YuggLord.exe` ve çalışma dosyalarını üretir. |
 
 Paketleme betiği mevcut oyun klasörünün üzerine yazmaz. Yeni bir çıktı için `.\package_windows.ps1 -Destination build\yeni` kullan.

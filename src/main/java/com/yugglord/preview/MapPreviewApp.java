@@ -29,6 +29,9 @@ public final class MapPreviewApp extends Playfield {
     private String notice="";
     private float lifetime;
     private int capture=-1;
+    private boolean checkIntro,introActive;
+    private int introCapture;
+    private IntroScreen intro;
     private boolean resume,muted;
     private final com.badlogic.gdx.audio.Sound[] sounds=new com.badlogic.gdx.audio.Sound[4];
 
@@ -46,9 +49,11 @@ public final class MapPreviewApp extends Playfield {
         cfg.setForegroundFPS(60);
         cfg.setWindowIcon("assets/textures/altar_golden_128.png");
         MapPreviewApp app=new MapPreviewApp();
-        if(args.length>0 && args[0].equals("--check")){
-            app.capture=0;
-            cfg.setInitialVisible(false);
+        if(args.length>0){
+            switch(args[0]){
+                case "--check" -> {app.capture=0;cfg.setInitialVisible(false);}
+                case "--intro-check" -> {app.checkIntro=true;cfg.setInitialVisible(false);}
+            }
         }
         new Lwjgl3Application(app,cfg);
     }
@@ -59,7 +64,7 @@ public final class MapPreviewApp extends Playfield {
         g=new Game(0);
         String[] names={"tap","stone","offering","ascent"};
         for(int i=0;i<names.length;i++) sounds[i]=Gdx.audio.newSound(Gdx.files.internal("assets/sound/"+names[i]+".wav"));
-        muted=capture>=0;
+        muted=capture>=0 || checkIntro;
         engine.registerSystem(t->{
             if(win)return;
             int n=g.demand.level();
@@ -71,10 +76,21 @@ public final class MapPreviewApp extends Playfield {
         });
         Gdx.input.setInputProcessor(new InputAdapter(){
             @Override public boolean scrolled(float x,float y){
-                if(!menu && !win)zoom(tile*(float)Math.pow(1.18,-y));
+                if(!introActive && !menu && !win)zoom(tile*(float)Math.pow(1.18,-y));
                 return true;
             }
         });
+        if(capture<0){
+            intro=new IntroScreen(art,batch,!checkIntro,new IntroScreen.Listener(){
+                @Override public void onTap(){cue(0);}
+                @Override public boolean isMuted(){return muted;}
+                @Override public void setMuted(boolean m){muted=m;}
+                @Override public boolean isGridEnabled(){return grid;}
+                @Override public void setGridEnabled(boolean e){grid=e;}
+            });
+            introActive=true;
+            intro.show();
+        }
     }
 
     private void start(Game next){
@@ -103,9 +119,39 @@ public final class MapPreviewApp extends Playfield {
     }
 
     @Override public void dispose(){
+        if(intro!=null){
+            intro.hide();
+            intro.dispose();
+            intro=null;
+        }
         for(var sound:sounds)if(sound!=null)sound.dispose();
         batch.dispose();
         art.texture.dispose();
+    }
+
+    @Override public void resize(int width,int height){
+        if(intro!=null)intro.resize(width,height);
+    }
+
+    @Override public void pause(){
+        if(introActive && intro!=null)intro.pause();
+    }
+
+    @Override public void resume(){
+        if(introActive && intro!=null)intro.resume();
+    }
+
+    private void leaveIntro(){
+        if(!introActive)return;
+        introActive=false;
+        if(intro!=null)intro.hide();
+        Gdx.gl.glViewport(0,0,Gdx.graphics.getBackBufferWidth(),Gdx.graphics.getBackBufferHeight());
+    }
+
+    private void returnToIntroMenu(){
+        if(intro==null)return;
+        introActive=true;
+        intro.openAtMenu();
     }
     private boolean key(int code){return Gdx.input.isKeyJustPressed(code);}
     private boolean held(int code){return Gdx.input.isKeyPressed(code);}
@@ -185,6 +231,27 @@ public final class MapPreviewApp extends Playfield {
     @Override public void render(){
         float dt=Math.min(.2f,Gdx.graphics.getDeltaTime());
         if(Gdx.graphics.getWidth()<1 || Gdx.graphics.getHeight()<1)return;
+        if(introActive && intro!=null){
+            if(checkIntro){
+                float[] times={1.0f,5.8f,9.0f,15.0f};
+                intro.renderAt(times[introCapture]);
+                captureImage("intro"+introCapture+".png");
+                if(++introCapture==times.length)Gdx.app.exit();
+            }else{
+                intro.render(dt);
+                int act=intro.pollAction();
+                if(act==IntroScreen.ACTION_NEW_GAME){
+                    leaveIntro();
+                    menu=true;
+                }else if(act==IntroScreen.ACTION_CONTINUE){
+                    leaveIntro();
+                    if(resume)menu=false;
+                    else if(Files.isRegularFile(SAVE))load();
+                    else{menu=true;flash("Kayıt bulunamadı • Yeni oyun için bir Lord seç");}
+                }
+            }
+            return;
+        }
         lifetime-=dt;
         clicked=Gdx.input.isButtonJustPressed(Input.Buttons.LEFT);
         if(!menu && !win){
@@ -203,10 +270,14 @@ public final class MapPreviewApp extends Playfield {
         if(capture>=0)captureFrame();
     }
 
-    private void captureFrame(){
+    private void captureImage(String filename){
         Pixmap frame=Pixmap.createFromFrameBuffer(0,0,Gdx.graphics.getBackBufferWidth(),Gdx.graphics.getBackBufferHeight());
-        PixmapIO.writePNG(Gdx.files.local("build/view"+capture+".png"),frame,6,true);
+        PixmapIO.writePNG(Gdx.files.local("build/"+filename),frame,6,true);
         frame.dispose();
+    }
+
+    private void captureFrame(){
+        captureImage("view"+capture+".png");
         switch(capture++){
             case 0 -> {start(new Game(1));open(WORK);}
             case 1 -> {open(BUILD);grid=true;}
@@ -252,6 +323,7 @@ public final class MapPreviewApp extends Playfield {
         boolean saved=Files.isRegularFile(SAVE);
         if(saved && button("Kaydı yükle",mid+(resume?6:-88),top+584,176,37,MINT))load();
         if(resume && (button("Oyuna dön",mid-(saved?182:88),top+584,176,37,GOLD)||key(ESCAPE)))menu=false;
+        else if(!resume && intro!=null && (button("Ana menü",mid+(saved?-182:-88),top+584,176,37,MUTED)||key(ESCAPE)))returnToIntroMenu();
     }
 
     private void victory(){
