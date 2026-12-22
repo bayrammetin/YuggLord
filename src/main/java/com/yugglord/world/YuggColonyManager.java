@@ -39,7 +39,7 @@ public final class YuggColonyManager implements java.io.Serializable {
     public static final byte STATE_TAME_FEED_PICKUP = 18;    // Evcilleştirme için Depodan 6 mantar almaya gidiyor
     public static final byte STATE_TAME_WALK = 19;           // 6 mantarla hayvanın yanına yürüyüp evcilleştiriyor
 
-    private static final byte BUILD_NONE = 0, BUILD_SITE = 1, BUILD_STORAGE = 2, BUILD_MINE = 3;
+    private static final byte BUILD_NONE = 0, BUILD_SITE = 1, BUILD_STORAGE = 2, BUILD_MINE = 3, BUILD_ROUTE = 4;
     private static final int PATH_STRIDE = 24;
 
     public static final byte CALM = 0, PANIC = 1, FIGHT = 2, MAD = 3;
@@ -580,6 +580,7 @@ public final class YuggColonyManager implements java.io.Serializable {
             case BUILD_SITE -> (slot >= 0 && slot < g.sites.size && !g.sites.built[slot]) ? g.sites.workNeed[slot] : 0;
             case BUILD_STORAGE -> (slot >= 0 && slot < g.store.getStorageCount() && !g.store.isStorageBuilt(slot)) ? g.store.workNeed[slot] : 0;
             case BUILD_MINE -> (slot >= 0 && slot < g.mines.getMineCount() && !g.mines.isMineBuilt(slot)) ? g.mines.workNeed[slot] : 0;
+            case BUILD_ROUTE -> (slot >= 0 && slot < Routes.LIMIT && g.routes.mode[slot] != 0 && !g.routes.isBuilt(slot)) ? g.routes.buildWork[slot] : 0;
             default -> 0;
         };
     }
@@ -589,6 +590,7 @@ public final class YuggColonyManager implements java.io.Serializable {
             case BUILD_SITE -> g.sites.x[slot];
             case BUILD_STORAGE -> g.store.getStorageWorldX(slot);
             case BUILD_MINE -> g.mines.getMineWorldX(slot);
+            case BUILD_ROUTE -> g.routes.buildFrontierX(slot);
             default -> 32;
         };
     }
@@ -598,6 +600,7 @@ public final class YuggColonyManager implements java.io.Serializable {
             case BUILD_SITE -> g.sites.y[slot];
             case BUILD_STORAGE -> g.store.getStorageWorldY(slot);
             case BUILD_MINE -> g.mines.getMineWorldY(slot);
+            case BUILD_ROUTE -> g.routes.buildFrontierY(slot);
             default -> 32;
         };
     }
@@ -643,6 +646,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                     g.emit(WorldEvents.EVT_BUILD_COMPLETE, blueprintX(g, kind, slot) + 0.5f, blueprintY(g, kind, slot) + 0.5f, RESOURCE_NONE, 0, kind);
                 }
             }
+            case BUILD_ROUTE -> g.routes.advanceBuildWork(g, slot, step);
         }
     }
 
@@ -720,6 +724,13 @@ public final class YuggColonyManager implements java.io.Serializable {
             int d2 = dx * dx + dy * dy;
             if (d2 < bestDistSq) { bestDistSq = d2; bestKind = BUILD_MINE; bestSlot = m; }
         }
+        for (int r = 0; r < Routes.LIMIT; r++) {
+            if (g.routes.mode[r] == 0 || g.routes.isBuilt(r)) continue;
+            if (!canContributeToBlueprint(g, BUILD_ROUTE, r, i)) continue;
+            int dx = g.routes.buildFrontierX(r) - wx, dy = g.routes.buildFrontierY(r) - wy;
+            int d2 = dx * dx + dy * dy;
+            if (d2 < bestDistSq) { bestDistSq = d2; bestKind = BUILD_ROUTE; bestSlot = r; }
+        }
 
         return bestKind != BUILD_NONE && tryClaimSpecificBlueprint(g, i, bestKind, bestSlot);
     }
@@ -730,16 +741,17 @@ public final class YuggColonyManager implements java.io.Serializable {
         if (unclaimedBlueprintNeed(g, kind, slot, RESOURCE_BASALT, i) > 0
                 && g.store.getTotalStoredAcrossAll(RESOURCE_BASALT) > 0) return true;
         if (blueprintWorkLeft(g, kind, slot) <= 0) return false;
-        // Tüm malzemeler teslim edildiyse veya yoldaysa en fazla 2 çekiç ustası şantiyede hazır bekleyip inşa edebilir
+        // Tüm malzemeler teslim edildiyse veya yoldaysa en fazla 2 çekiç ustası (hatlarda 3) şantiyede inşa edebilir
         if (unclaimedBlueprintNeed(g, kind, slot, RESOURCE_MARBLE, i) == 0
                 && unclaimedBlueprintNeed(g, kind, slot, RESOURCE_BASALT, i) == 0) {
+            int maxWorkers = (kind == BUILD_ROUTE) ? 3 : 2;
             int workersOnSite = 0;
             for (int j = 0; j < yuggCount; j++) {
                 if (j != i && states[j] == STATE_BUILD_WORK && buildKind[j] == kind && buildSlot[j] == slot) {
                     workersOnSite++;
                 }
             }
-            return workersOnSite < 2;
+            return workersOnSite < maxWorkers;
         }
         return false;
     }

@@ -23,19 +23,26 @@ public final class Routes implements java.io.Serializable {
     public int[] fuelConsumed = new int[LIMIT];
     public byte[] crewAssigned = new byte[LIMIT];
 
+    // Fiziksel Yugg hat inşası durumu (kare kare iskele -> tamamlanmış hat)
+    public boolean[] built = new boolean[LIMIT];
+    public short[] buildWork = new short[LIMIT];
+    public short[] buildTotal = new short[LIMIT];
+    public boolean[] buildFromEnd = new boolean[LIMIT];
+
     public static final int CHANNEL = 1, TRAIN = 2, CREW = 3;
     public static final int DEPOT_X = 35, DEPOT_Y = 32;
     public static final int END_NONE = 0, END_MINE = 1, END_STORAGE = 2, END_SITE = 3;
 
     public static final byte STATE_IDLE = 0, STATE_WAIT_CREW = 1, STATE_WAIT_FUEL = 2,
-            STATE_TO_DEST = 3, STATE_UNLOADING = 4, STATE_RETURNING = 5;
+            STATE_TO_DEST = 3, STATE_UNLOADING = 4, STATE_RETURNING = 5, STATE_BUILDING = 6;
     public static final String[] STATE_NAMES = {
         "Hazır",
         "Lokomotifçi bekliyor",
         "Yakıt bekliyor",
         "Seferde (gidiş)",
         "Boşaltıyor",
-        "Fiziksel dönüşte"
+        "Fiziksel dönüşte",
+        "İnşa ediliyor"
     };
 
     public static final float FUEL_PER_ITEM = 100f;
@@ -56,6 +63,18 @@ public final class Routes implements java.io.Serializable {
         if (fuel == null || fuel.length != LIMIT) fuel = new float[LIMIT];
         if (fuelConsumed == null || fuelConsumed.length != LIMIT) fuelConsumed = new int[LIMIT];
         if (crewAssigned == null || crewAssigned.length != LIMIT) crewAssigned = new byte[LIMIT];
+        if (built == null || built.length != LIMIT) {
+            built = new boolean[LIMIT];
+            buildWork = new short[LIMIT];
+            buildTotal = new short[LIMIT];
+            buildFromEnd = new boolean[LIMIT];
+            for (int i = 0; i < LIMIT; i++) {
+                if (mode[i] != 0) built[i] = true;
+            }
+        }
+        if (buildWork == null || buildWork.length != LIMIT) buildWork = new short[LIMIT];
+        if (buildTotal == null || buildTotal.length != LIMIT) buildTotal = new short[LIMIT];
+        if (buildFromEnd == null || buildFromEnd.length != LIMIT) buildFromEnd = new boolean[LIMIT];
 
         // Eski kayıtlardan yüklenen aktif hatları yeni durum makinesine güvenle taşı
         for (int i = 0; i < LIMIT; i++) {
@@ -91,6 +110,75 @@ public final class Routes implements java.io.Serializable {
     public int startY(int i) { return pathY[i][0]; }
     public int endX(int i) { return pathX[i][pathX[i].length - 1]; }
     public int endY(int i) { return pathY[i][pathY[i].length - 1]; }
+    public int tileX(int i, int k) { return pathX[i][k]; }
+    public int tileY(int i, int k) { return pathY[i][k]; }
+
+    public boolean isBuilt(int i) {
+        return i >= 0 && i < LIMIT && mode[i] != 0 && built[i];
+    }
+
+    public int buildProgressPercent(int i) {
+        if (i < 0 || i >= LIMIT || mode[i] == 0) return 0;
+        if (built[i]) return 100;
+        int total = Math.max(1, buildTotal[i]);
+        int done = Math.max(0, total - buildWork[i]);
+        return Math.min(99, done * 100 / total);
+    }
+
+    public int builtTileCount(int i) {
+        if (i < 0 || i >= LIMIT || pathX[i] == null || pathX[i].length == 0) return 0;
+        int n = pathX[i].length;
+        if (built[i]) return n;
+        int total = Math.max(1, buildTotal[i]);
+        int done = Math.max(0, total - buildWork[i]);
+        return Math.min(n, done * n / total);
+    }
+
+    public boolean isTileBuilt(int i, int pathIdx) {
+        if (i < 0 || i >= LIMIT || pathX[i] == null) return false;
+        if (built[i]) return true;
+        int n = pathX[i].length;
+        int cnt = builtTileCount(i);
+        if (cnt <= 0) return false;
+        return buildFromEnd[i] ? (pathIdx >= n - cnt) : (pathIdx < cnt);
+    }
+
+    private int buildFrontierIdx(int i) {
+        int n = pathX[i].length;
+        int cnt = Math.max(0, Math.min(n - 1, builtTileCount(i)));
+        return buildFromEnd[i] ? (n - 1 - cnt) : cnt;
+    }
+
+    public int buildFrontierX(int i) {
+        if (i < 0 || i >= LIMIT || pathX[i] == null || pathX[i].length == 0) return DEPOT_X;
+        return pathX[i][buildFrontierIdx(i)];
+    }
+
+    public int buildFrontierY(int i) {
+        if (i < 0 || i >= LIMIT || pathY[i] == null || pathY[i].length == 0) return DEPOT_Y;
+        return pathY[i][buildFrontierIdx(i)];
+    }
+
+    public void advanceBuildWork(Game g, int slot, int step) {
+        if (slot < 0 || slot >= LIMIT || mode[slot] == 0 || built[slot]) return;
+        buildWork[slot] = (short) Math.max(0, buildWork[slot] - Math.max(1, step));
+        if (buildWork[slot] <= 0) {
+            int fx = buildFrontierX(slot), fy = buildFrontierY(slot);
+            built[slot] = true;
+            buildWork[slot] = 0;
+            state[slot] = STATE_IDLE;
+            if (g != null) {
+                g.emit(WorldEvents.EVT_BUILD_COMPLETE, fx + 0.5f, fy + 0.5f, RESOURCE_NONE, 0, mode[slot]);
+            }
+        }
+    }
+
+    public void completeBuild(int slot) {
+        if (slot < 0 || slot >= LIMIT || mode[slot] == 0) return;
+        built[slot] = true;
+        buildWork[slot] = 0;
+        if (state[slot] == STATE_BUILDING) state[slot] = STATE_IDLE;
+    }
 
     public int targetStorageSlot(Game g, int i) {
         if (i < 0 || i >= LIMIT || mode[i] == 0 || pathX[i] == null || pathX[i].length == 0) return -1;
@@ -131,6 +219,11 @@ public final class Routes implements java.io.Serializable {
         }
         for (int i = 0; i < LIMIT; i++) {
             if (mode[i] == 0 || pathX[i] == null || pathX[i].length < 2) continue;
+            if (!built[i]) {
+                state[i] = STATE_BUILDING;
+                crewAssigned[i] = 0;
+                continue;
+            }
             int end = pathX[i].length - 1;
             if ((pathX[i][0] == wx && pathY[i][0] == wy) || (pathX[i][end] == wx && pathY[i][end] == wy)) return i;
         }
@@ -141,6 +234,11 @@ public final class Routes implements java.io.Serializable {
         int count = 0;
         for (int i = 0; i < LIMIT; i++) {
             if (mode[i] == 0 || pathX[i] == null || pathX[i].length < 2) continue;
+            if (!built[i]) {
+                state[i] = STATE_BUILDING;
+                crewAssigned[i] = 0;
+                continue;
+            }
             int end = pathX[i].length - 1;
             if ((pathX[i][0] == wx && pathY[i][0] == wy) || (pathX[i][end] == wx && pathY[i][end] == wy)) count++;
         }
@@ -151,6 +249,11 @@ public final class Routes implements java.io.Serializable {
         int sum = 0;
         for (int i = 0; i < LIMIT; i++) {
             if (mode[i] == 0 || pathX[i] == null || pathX[i].length < 2) continue;
+            if (!built[i]) {
+                state[i] = STATE_BUILDING;
+                crewAssigned[i] = 0;
+                continue;
+            }
             int end = pathX[i].length - 1;
             if ((pathX[i][0] == wx && pathY[i][0] == wy) || (pathX[i][end] == wx && pathY[i][end] == wy)) {
                 sum += delivered[i];
@@ -340,11 +443,26 @@ public final class Routes implements java.io.Serializable {
         delivered[slot] = 0;
         item[slot] = RESOURCE_NONE;
         position[slot] = 0f;
-        state[slot] = STATE_IDLE;
+        state[slot] = STATE_BUILDING;
         returning[slot] = false;
         fuel[slot] = 0f;
         fuelConsumed[slot] = 0;
         crewAssigned[slot] = 0;
+        short totalWork = (short) Math.max(12, steps * 4);
+        built[slot] = false;
+        buildTotal[slot] = totalWork;
+        buildWork[slot] = totalWork;
+        int startKind = endpointKindAt(g, pathX[slot][0], pathY[slot][0]);
+        int endKind = endpointKindAt(g, pathX[slot][draftLen - 1], pathY[slot][draftLen - 1]);
+        if (endKind == END_STORAGE && startKind != END_STORAGE) {
+            buildFromEnd[slot] = true;
+        } else if (startKind == END_STORAGE && endKind != END_STORAGE) {
+            buildFromEnd[slot] = false;
+        } else {
+            int sd = Math.abs(pathX[slot][0] - 32) + Math.abs(pathY[slot][0] - 32);
+            int ed = Math.abs(pathX[slot][draftLen - 1] - 32) + Math.abs(pathY[slot][draftLen - 1] - 32);
+            buildFromEnd[slot] = ed < sd;
+        }
         cancelDraw();
         g.emit(WorldEvents.EVT_SPEND, endX(slot) + 0.5f, endY(slot) + 0.5f, RESOURCE_BASALT, bc, 0);
         g.emit(WorldEvents.EVT_SPEND, endX(slot) + 0.5f, endY(slot) + 0.5f, RESOURCE_COPPER, cc, 0);
@@ -368,7 +486,7 @@ public final class Routes implements java.io.Serializable {
     // --- YÜKSELTME VE SÖKME ---
 
     public boolean upgradeLine(Game g, int slot) {
-        if (slot < 0 || slot >= LIMIT || mode[slot] != CHANNEL || pathX[slot] == null || pathX[slot].length < 2) {
+        if (slot < 0 || slot >= LIMIT || mode[slot] != CHANNEL || !built[slot] || pathX[slot] == null || pathX[slot].length < 2) {
             return false;
         }
         if (g.demand.level() < TRAIN + 1) return false;
@@ -401,8 +519,9 @@ public final class Routes implements java.io.Serializable {
             int dropY = Math.round(wy(slot, position[slot]));
             g.store.depositNearest(dropX, dropY, item[slot], amount[slot]);
         }
-        int rb = basaltCost(kind, steps) / 2;
-        int rc = copperCost(kind, steps) / 2;
+        boolean wasBuilt = built[slot];
+        int rb = wasBuilt ? basaltCost(kind, steps) / 2 : basaltCost(kind, steps);
+        int rc = wasBuilt ? copperCost(kind, steps) / 2 : copperCost(kind, steps);
         clearSlot(slot);
         if (rb > 0) {
             g.store.depositNearest(refundX, refundY, RESOURCE_BASALT, rb);
@@ -445,6 +564,10 @@ public final class Routes implements java.io.Serializable {
         fuel[i] = 0f;
         fuelConsumed[i] = 0;
         crewAssigned[i] = 0;
+        built[i] = false;
+        buildWork[i] = 0;
+        buildTotal[i] = 0;
+        buildFromEnd[i] = false;
     }
 
     // --- EKİP VE YAKIT TAKİBİ ---
@@ -485,6 +608,11 @@ public final class Routes implements java.io.Serializable {
     private boolean hasReverseRoute(int sx, int sy, int dx, int dy) {
         for (int i = 0; i < LIMIT; i++) {
             if (mode[i] == 0 || pathX[i] == null || pathX[i].length < 2) continue;
+            if (!built[i]) {
+                state[i] = STATE_BUILDING;
+                crewAssigned[i] = 0;
+                continue;
+            }
             int end = pathX[i].length - 1;
             if (pathX[i][0] == sx && pathY[i][0] == sy && pathX[i][end] == dx && pathY[i][end] == dy) {
                 return true;
@@ -766,6 +894,9 @@ public final class Routes implements java.io.Serializable {
     public String diagnosticHint(Game g, int i) {
         if (i < 0 || i >= LIMIT || mode[i] == 0 || pathX[i] == null || pathX[i].length < 2) return "";
         int st = state[i];
+        if (st == STATE_BUILDING || !built[i]) {
+            return "Yugg'lar hattı kare kare inşa ediyor (%" + buildProgressPercent(i) + ").";
+        }
         if (st == STATE_WAIT_CREW) {
             return "Eksik ekip: " + Math.max(0, CREW - crewAssigned[i]) + " lokomotifçi daha ata.";
         }
@@ -819,6 +950,11 @@ public final class Routes implements java.io.Serializable {
         int availableDrivers = g.people.getJobCount(JOB_DRIVER);
         for (int i = 0; i < LIMIT; i++) {
             if (mode[i] == 0 || pathX[i] == null || pathX[i].length < 2) continue;
+            if (!built[i]) {
+                state[i] = STATE_BUILDING;
+                crewAssigned[i] = 0;
+                continue;
+            }
             int end = pathX[i].length - 1;
             int sx = pathX[i][0], sy = pathY[i][0];
             int dx = pathX[i][end], dy = pathY[i][end];

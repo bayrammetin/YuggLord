@@ -20,6 +20,7 @@ final class Art {
             dirts = new TextureRegion[3], stones = new TextureRegion[3],
             foliage = new TextureRegion[7], stoneInner = new TextureRegion[4];
     final TextureRegion[][] stoneEdges = new TextureRegion[2][16];
+    final TextureRegion[] railTiles = new TextureRegion[16], channelTiles = new TextureRegion[16];
     final TextureRegion white, dirt, stone, cave, altar, wagon, glow, smokePuff, spark;
     final TextureRegion[][] glyphs = new TextureRegion[4][9000];
     final int[][] advances = new int[4][9000];
@@ -89,6 +90,12 @@ final class Art {
         for(int v=0;v<2;v++) for(int m=1;m<16;m++)
             stoneEdges[v][m] = add(edgeSheet.getSubimage((m%8)*64,(v*2+m/8)*64,64,64),64,64);
         for(int i=0;i<4;i++) stoneInner[i] = add(edgeSheet.getSubimage(i*64,256,64,64),64,64);
+        BufferedImage railSheet = load("rail_tiles");
+        BufferedImage chanSheet = load("channel_tiles");
+        for(int m=1;m<16;m++){
+            railTiles[m] = add(railSheet.getSubimage(m*32,0,32,32),32,32);
+            channelTiles[m] = add(chanSheet.getSubimage(m*32,0,32,32),32,32);
+        }
         cave = add("cave_transparent");
         altar = add("altar_golden_128");
         wagon = add("wagon");

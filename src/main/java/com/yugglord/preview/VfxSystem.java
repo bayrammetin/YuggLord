@@ -499,6 +499,23 @@ final class VfxSystem {
             }
         }
 
+        // Hareket eden tren vagonlarından buhar/duman çıkışı
+        Routes routes = g.routes;
+        for (int i = 0; i < Routes.LIMIT; i++) {
+            if (!routes.isBuilt(i) || routes.mode[i] != Routes.TRAIN) continue;
+            byte rs = routes.state[i];
+            if (rs != Routes.STATE_TO_DEST && rs != Routes.STATE_RETURNING) continue;
+            float rx = routes.wx(i, routes.position[i]) + 0.5f;
+            float ry = routes.wy(i, routes.position[i]) + 0.5f;
+            if (rx < minX || rx > maxX || ry < minY || ry > maxY) continue;
+            if (rand01() < 0.45f) {
+                spawn(rx + range(-0.08f, 0.08f), ry - 0.18f,
+                        range(-0.18f, 0.18f), range(-0.85f, -0.45f), -0.1f,
+                        range(0.65f, 1.05f), 0.18f, 0.52f,
+                        0.48f, rand01() < 0.5f ? 0x8d95a3 : COLOR_SMOKE, SHAPE_SMOKE, true);
+            }
+        }
+
         // Merkezi Altın Sunak çevresinde hafif mistik/altın parıltı
         if (32 >= minX && 32 <= maxX && 31 >= minY && 31 <= maxY && rand01() < 0.38f) {
             boolean miracle = g.isMiracleActive();

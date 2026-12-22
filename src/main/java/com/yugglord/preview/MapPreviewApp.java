@@ -270,7 +270,7 @@ public final class MapPreviewApp extends Playfield {
             cue(1);
             selected=slot;
             open(ROUTE);
-            flash((kind==Routes.TRAIN?"Ray hattı":"Döküm kanalı")+" kuruldu");
+            flash((kind==Routes.TRAIN?"Ray hattı":"Döküm kanalı")+" şantiyesi kuruldu • Yugg'lar inşa ediyor");
         }else{
             flash("Yeterli bazalt ve bakır yok");
         }
@@ -430,13 +430,18 @@ public final class MapPreviewApp extends Playfield {
                 g.demand.refresh();
                 for(int j=0;j<260 && !g.mines.isMineBuilt(0);j++)g.tick();
                 layDemoRail(g.mines.getMineWorldX(0),g.mines.getMineWorldY(0),g.store.getStorageWorldX(0),g.store.getStorageWorldY(0));
+                for(int j=0;j<240 && !g.routes.isBuilt(0);j++)g.tick();
+                focus(g.routes.buildFrontierX(0),g.routes.buildFrontierY(0));tile=43;mode=0;selected=0;open(ROUTE);
+            }
+            case 4 -> {
                 g.store.deposit(0,ITEM_FUEL,5);
                 for(int j=0;j<3;j++)g.people.assignIdleWorkerToJob(JOB_DRIVER);
                 for(int j=0;j<4;j++)g.people.assignIdleWorkerToMineTunnel(g.mines,0,0);
                 for(int j=0;j<850;j++)g.tick();
-                focus(32,32);tile=13;mode=2;open(0);
+                focus(Math.round(g.routes.wx(0,g.routes.position[0])),Math.round(g.routes.wy(0,g.routes.position[0])));
+                tile=43;mode=0;selected=0;open(ROUTE);
             }
-            case 4 -> {tile=43;grid=false;mode=0;open(HELP);}
+            case 5 -> {tile=43;grid=false;mode=0;open(HELP);}
             default -> Gdx.app.exit();
         }
     }
@@ -1255,9 +1260,24 @@ public final class MapPreviewApp extends Playfield {
         int steps=r.length(i);
         label((rail?"Ray Hattı #":"Döküm Kanalı #")+(i+1)+"   •   "+steps+" kare",x,y,BODY,rail?GOLD:MINT);
         label(r.endpointLabel(g,r.startX(i),r.startY(i))+"  →  "+r.endpointLabel(g,r.endX(i),r.endY(i)),x,y+28,SMALL,TEXT);
+        boolean builtLine=r.isBuilt(i);
         int st=r.state[i];
-        int stCol=(st==Routes.STATE_WAIT_CREW || st==Routes.STATE_WAIT_FUEL)?RED:(st==Routes.STATE_RETURNING?BLUE:MINT);
+        int stCol=!builtLine?GOLD:((st==Routes.STATE_WAIT_CREW || st==Routes.STATE_WAIT_FUEL)?RED:(st==Routes.STATE_RETURNING?BLUE:MINT));
         label("Durum: "+Routes.STATE_NAMES[st],x,y+56,SMALL,stCol);
+        if(!builtLine){
+            int pct=r.buildProgressPercent(i);
+            label("İnşa ilerlemesi: %"+pct+"  ("+r.builtTileCount(i)+" / "+(steps+1)+" kare)",x,y+80,SMALL,GOLD);
+            bar(x,y+106,352,pct,100,GOLD);
+            skin.drawInsetSlot(batch,h,x-2,y+126,356,42);
+            labelWrapped(r.diagnosticHint(g,i),x+8,y+132,336,16,SMALL,MUTED);
+            if(button("İnşayı iptal et (+%100 iade)",x,y+192,352,34,RED)){
+                if(r.demolishLine(g,i)){
+                    flash("Hat inşası iptal edildi • %100 malzeme iade edildi");
+                    open(0);
+                }
+            }
+            return;
+        }
         String cargo=r.amount[i]==0?"Boş":(getResourceDisplayName(r.item[i])+" × "+r.amount[i]);
         label("Yük: "+cargo+"   •   Ulaşan: "+r.delivered[i],x,y+80,SMALL,GOLD);
         String hint=r.diagnosticHint(g,i);
@@ -1265,9 +1285,9 @@ public final class MapPreviewApp extends Playfield {
         labelWrapped(hint,x+8,y+112,336,16,SMALL,stCol==RED?GOLD:MUTED);
         int btnY=y+218;
         if(rail){
-            label("Lokomotifçi: "+r.crewAssigned[i]+" / "+Routes.CREW+"  (Havuz: "+g.people.getJobCount(JOB_DRIVER)+")",x,y+160,SMALL,r.crewAssigned[i]<Routes.CREW?RED:BLUE);
-            if(button("–",x+228,y+154,28,28,TEXT))g.people.unassignWorkerFromJob(JOB_DRIVER);
-            if(button("+ Lokomotifçi",x+260,y+154,92,28,MINT) && !g.people.assignIdleWorkerToJob(JOB_DRIVER))
+            label("Ekip: "+r.crewAssigned[i]+" / "+Routes.CREW+"  (Havuz: "+g.people.getJobCount(JOB_DRIVER)+")",x,y+160,SMALL,r.crewAssigned[i]<Routes.CREW?RED:BLUE);
+            if(button("–",x+208,y+154,28,28,TEXT))g.people.unassignWorkerFromJob(JOB_DRIVER);
+            if(button("+ Lokomotifçi",x+240,y+154,112,28,MINT) && !g.people.assignIdleWorkerToJob(JOB_DRIVER))
                 flash("Boşta Yugg yok");
             int fp=r.fuelPercent(i);
             label("Biyoyakıt: %"+fp+"  •  Stok: "+g.store.getTotalStoredAcrossAll(ITEM_FUEL)+" (İmbik)",x,y+190,SMALL,fp<=10?RED:TEXT);

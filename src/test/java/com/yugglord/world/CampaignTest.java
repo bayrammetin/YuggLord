@@ -367,11 +367,21 @@ public class CampaignTest {
         check(!g.routes.isDrawing(), "cancelDraw clears draft");
         check(!g.routes.canLayIntermediate(g, 32, 32), "Altar blocked for intermediate track");
 
-        // 3) Manuel döküm kanalı döşe ve kaynak transferini doğrula
+        // 3) Manuel döküm kanalı şantiye olarak döşenir -> Yugg'lar fiziksel inşa eder -> kaynak transferi başlar
         int basaltBefore = g.store.getTotalStoredAcrossAll(RESOURCE_BASALT);
         int copperBefore = g.store.getTotalStoredAcrossAll(RESOURCE_COPPER);
+        int cancelSlot = layManualRoute(g, Routes.CHANNEL, mx, my, sx, sy);
+        check(!g.routes.isBuilt(cancelSlot) && g.routes.state[cancelSlot] == Routes.STATE_BUILDING,
+                "Route starts as unbuilt blueprint");
+        check(g.routes.demolishLine(g, cancelSlot), "Cancel unbuilt route");
+        check(g.store.getTotalStoredAcrossAll(RESOURCE_BASALT) == basaltBefore
+                && g.store.getTotalStoredAcrossAll(RESOURCE_COPPER) == copperBefore,
+                "Cancelling unbuilt route refunds 100% basalt and copper");
+
         int line = layManualRoute(g, Routes.CHANNEL, mx, my, sx, sy);
         int steps = g.routes.length(line);
+        check(!g.routes.isBuilt(line) && g.routes.state[line] == Routes.STATE_BUILDING,
+                "Manual channel starts in STATE_BUILDING");
         check(g.store.getTotalStoredAcrossAll(RESOURCE_BASALT) == basaltBefore - Routes.basaltCost(Routes.CHANNEL, steps),
                 "Basalt deducted by manual route length");
         check(g.store.getTotalStoredAcrossAll(RESOURCE_COPPER) == copperBefore - Routes.copperCost(Routes.CHANNEL, steps),
@@ -382,7 +392,8 @@ public class CampaignTest {
             check(dx + dy == 1, "Adjacent grid steps");
         }
         g.people.assignIdleWorkerToMineTunnel(g.mines, m, 0);
-        run(g, 700);
+        run(g, 900);
+        check(g.routes.isBuilt(line), "Yuggs physically constructed the channel route");
         int moved = g.routes.delivered[line];
         check(moved > 0, "Channel transfer");
 
@@ -440,11 +451,13 @@ public class CampaignTest {
             int lLine = layManualRoute(legacy, Routes.TRAIN,
                     legacy.mines.getMineWorldX(lm), legacy.mines.getMineWorldY(lm),
                     legacy.store.getStorageWorldX(0), legacy.store.getStorageWorldY(0));
+            legacy.routes.completeBuild(lLine);
             legacy.store.deposit(0, ITEM_FUEL, 2);
             legacy.people.assignIdleWorkerToMineTunnel(legacy.mines, lm, 0);
             for (int k = 0; k < 3; k++) assign(legacy, JOB_DRIVER);
             run(legacy, 300);
-            for (String fName : new String[]{"state", "returning", "fuel", "fuelConsumed", "crewAssigned"}) {
+            for (String fName : new String[]{"state", "returning", "fuel", "fuelConsumed", "crewAssigned",
+                    "built", "buildWork", "buildTotal", "buildFromEnd"}) {
                 var field = Routes.class.getDeclaredField(fName);
                 field.setAccessible(true);
                 field.set(legacy.routes, null);
@@ -453,7 +466,8 @@ public class CampaignTest {
             Game migrated = GameSave.read(legacyPath);
             check(migrated.routes.state != null && migrated.routes.returning != null
                     && migrated.routes.fuel != null && migrated.routes.fuelConsumed != null
-                    && migrated.routes.crewAssigned != null, "Legacy save initialized 2.2 arrays");
+                    && migrated.routes.crewAssigned != null && migrated.routes.built != null
+                    && migrated.routes.isBuilt(lLine), "Legacy save initialized 2.2 + build arrays");
             if (migrated.routes.amount[lLine] > 0) {
                 check(migrated.routes.state[lLine] == Routes.STATE_TO_DEST && migrated.routes.fuel[lLine] > 0f,
                         "Legacy in-flight train migrated to STATE_TO_DEST with fuel");
@@ -530,7 +544,8 @@ public class CampaignTest {
         int fromFoundry = layManualRoute(g, Routes.CHANNEL, fx, fy, sx, sy);
         assign(g, JOB_CRAFTER);
         int refinedBefore = g.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER);
-        run(g, 700);
+        run(g, 900);
+        check(g.routes.isBuilt(toFoundry) && g.routes.isBuilt(fromFoundry), "Foundry channels physically built");
         check(g.routes.delivered[toFoundry] > 0, "Storage→Foundry channel fed inputs/fuel");
         check(g.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER) > refinedBefore,
                 "Foundry smelted refined copper from channel-fed inputs");

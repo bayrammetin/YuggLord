@@ -396,33 +396,62 @@ class Playfield extends ApplicationAdapter {
         }
     }
 
+    private static int neighborMask(int ax, int ay, int bx, int by) {
+        if (by == ay - 1) return 1;
+        if (bx == ax + 1) return 2;
+        if (by == ay + 1) return 4;
+        if (bx == ax - 1) return 8;
+        return 0;
+    }
+
     private void drawRoutes(){
         Routes r=g.routes;
         for(int i=0;i<Routes.LIMIT;i++)if(r.mode[i]!=0 && r.length(i)>0){
             boolean rail=r.mode[i]==Routes.TRAIN;
+            boolean builtLine=r.isBuilt(i);
             int lenTiles=r.length(i);
+            TextureRegion[] sheet=rail?art.railTiles:art.channelTiles;
             boolean onTrack=false;
-            for(int d=0;d<lenTiles;d++){
-                int ax=(int)r.wx(i,d),ay=(int)r.wy(i,d);
+            for(int k=0;k<=lenTiles;k++){
+                int ax=r.tileX(i,k),ay=r.tileY(i,k);
                 if(tx==ax && ty==ay)onTrack=true;
-                float x=ax+.5f,y=ay+.5f,dx=r.wx(i,d+1)+.5f-x,dy=r.wy(i,d+1)+.5f-y;
-                int a=sx(x+Math.min(dx,0)),b=sy(y+Math.min(dy,0)),len=(int)tile+1;
-                int half=Math.max(2,(int)(tile*.21));
-                boolean hor=dx!=0;
-                box(a-(hor?0:half),b-(hor?half:0),hor?len:half*2,hor?half*2:len,INK);
-                for(int side=-1;side<=1;side+=2){
-                    int o=side*half*2/3;
-                    box(a+(hor?0:o),b+(hor?o:0),hor?len:2,hor?2:len,rail?MUTED:0xba733b);
-                }
-                if(tile>18){
-                    for(int k=0;k<4;k++){
-                        float f=.62f-.05f*k;
-                        for(int s=-1;s<=1;s+=2)box(sx(x+dx*f+dy*k*s*.038f),sy(y+dy*f+dx*k*s*.038f),2,2,GOLD);
+                int m=0;
+                if(k>0)m|=neighborMask(ax,ay,r.tileX(i,k-1),r.tileY(i,k-1));
+                if(k<lenTiles)m|=neighborMask(ax,ay,r.tileX(i,k+1),r.tileY(i,k+1));
+                int px=sx(ax),py=sy(ay),tw=sx(ax+1)-px,th=sy(ay+1)-py;
+                boolean tileDone=r.isTileBuilt(i,k);
+                if(tile>=10 && m>0){
+                    if(tileDone) sprite(sheet[m],px,py,tw,th,0xffffff,1f);
+                    else {
+                        sprite(sheet[m],px,py,tw,th,0xe8b870,.42f);
+                        if(tile>=20){
+                            int st=Math.max(2,tw/12);
+                            fill(px+2,py+2,st,st,GOLD,.75f);
+                            fill(px+tw-st-2,py+2,st,st,GOLD,.75f);
+                            fill(px+2,py+th-st-2,st,st,GOLD,.75f);
+                            fill(px+tw-st-2,py+th-st-2,st,st,GOLD,.75f);
+                        }
                     }
+                }else{
+                    fill(px,py,Math.max(2,tw),Math.max(2,th),tileDone?(rail?0x8e9db3:0xc98a4b):0xd8a868,tileDone?.95f:.45f);
                 }
-                if(mode==2)spot(x,y,2,TINT[2],r.amount[i]>0?.8f:.2f);
+                if(mode==2 && k<lenTiles)spot(ax+.5f,ay+.5f,1.8f,TINT[2],r.amount[i]>0?.75f:.22f);
             }
-            if(tx==r.endX(i) && ty==r.endY(i))onTrack=true;
+            if(!builtLine){
+                int fx=r.buildFrontierX(i),fy=r.buildFrontierY(i);
+                int pct=r.buildProgressPercent(i);
+                int bw=Math.max(18,Math.round(tile*.85f)),bx=sx(fx+.5f)-bw/2,by=sy(fy+.88f);
+                if(tile>=16){
+                    box(bx,by,bw,5,INK);
+                    box(bx,by,bw*pct/100,5,GOLD);
+                }
+                if(tile>=18)tag("İNŞA %"+pct,sx(fx+.5f),sy(fy-.45f)-18,GOLD);
+                if(onTrack && g.mines.getMineSlotAt(tx,ty)<0 && g.store.getStorageSlotAt(tx,ty)<0 && g.sites.at(tx,ty)<0){
+                    inspection=(rail?"Ray hattı şantiyesi":"Döküm kanalı şantiyesi")+" #"+(i+1)+"  •  %"+pct;
+                    details="Yugg'lar kare kare inşa ediyor   •   Tıkla: Detay / İptal";
+                }
+                continue;
+            }
             float x=r.wx(i,r.position[i])+.5f,y=r.wy(i,r.position[i])+.5f;
             if(rail){
                 unit(art.wagon,x,y,.88f);
@@ -451,15 +480,16 @@ class Playfield extends ApplicationAdapter {
         if(r.isDrawing()){
             boolean rail=r.draftKind()==Routes.TRAIN;
             int col=rail?GOLD:MINT;
+            TextureRegion[] sheet=rail?art.railTiles:art.channelTiles;
             int n=r.draftLength();
-            for(int k=0;k<n-1;k++){
-                int ax=r.draftTileX(k),ay=r.draftTileY(k),bx=r.draftTileX(k+1),by=r.draftTileY(k+1);
-                float x=ax+.5f,y=ay+.5f,dx=bx-ax,dy=by-ay;
-                int a=sx(x+Math.min(dx,0)),b=sy(y+Math.min(dy,0)),len=(int)tile+1;
-                int half=Math.max(3,(int)(tile*.2));
-                boolean hor=dx!=0;
-                fill(a-(hor?0:half),b-(hor?half:0),hor?len:half*2,hor?half*2:len,INK,.85f);
-                fill(a-(hor?0:half-2),b-(hor?half-2:0),hor?len:Math.max(2,(half-2)*2),hor?Math.max(2,(half-2)*2):len,col,.8f);
+            for(int k=0;k<n;k++){
+                int ax=r.draftTileX(k),ay=r.draftTileY(k);
+                int m=0;
+                if(k>0)m|=neighborMask(ax,ay,r.draftTileX(k-1),r.draftTileY(k-1));
+                if(k<n-1)m|=neighborMask(ax,ay,r.draftTileX(k+1),r.draftTileY(k+1));
+                int px=sx(ax),py=sy(ay),tw=sx(ax+1)-px,th=sy(ay+1)-py;
+                if(tile>=10 && m>0) sprite(sheet[m],px,py,tw,th,col,.82f);
+                else fill(px,py,Math.max(3,tw),Math.max(3,th),col,.7f);
             }
             int hx=r.draftTileX(n-1),hy=r.draftTileY(n-1);
             int tw=Math.max(4,(int)tile);
