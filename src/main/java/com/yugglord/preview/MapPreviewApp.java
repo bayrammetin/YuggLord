@@ -402,22 +402,21 @@ public final class MapPreviewApp extends Playfield {
         int[] color={RED,GOLD,0xd6a4ff};
         String[] notes={"Bakır ve savaş metalleri","Mermer ve bazalt bloklar","Mantar likörü ve kurbanlar"};
         for(int i=0;i<3;i++){
-            int x=mid-471+i*322,y=top+133;
-            boolean hot=hover(x,y,298,386);
-            card(x,y,298,386);
+            int x=mid-471+i*322,y=top+126;
+            boolean hot=hover(x,y,298,404);
+            card(x,y,298,404);
             icon(art.lords[i],x+8,y+8,282);
             box(x+8,y+289,282,2,color[i]);
-            center(DivineDemand.NAMES[i],x+149,y+300,HEADER,color[i]);
-            center(DivineDemand.TITLES[i],x+149,y+333,BODY,TEXT);
-            center(notes[i],x+149,y+360,SMALL,MUTED);
-            if(hot)frame(x,y,298,386,color[i]);
-            if(hit(x,y,298,386))start(new Game(i));
+            center(DivineDemand.NAMES[i],x+149,y+299,HEADER,color[i]);
+            center(DivineDemand.TITLES[i],x+149,y+330,BODY,TEXT);
+            center(notes[i],x+149,y+355,SMALL,MUTED);
+            center(DivineDemand.SHORT_TRAITS[i],x+149,y+377,SMALL,color[i]);
+            if(hot)frame(x,y,298,404,color[i]);
+            if(hit(x,y,298,404))start(new Game(i));
         }
         center("Altı sunuyu tamamla ve dağın hâkimi ol.",mid,top+543,BODY,TEXT);
-        boolean saved=Files.isRegularFile(SAVE);
-        if(saved && button("Kaydı yükle",mid+(resume?6:-88),top+584,176,37,MINT))load();
-        if(resume && (button("Oyuna dön",mid-(saved?182:88),top+584,176,37,GOLD)||key(ESCAPE)))menu=false;
-        else if(!resume && intro!=null && (button("Ana menü",mid+(saved?-182:-88),top+584,176,37,MUTED)||key(ESCAPE)))returnToIntroMenu();
+        if(resume && (button("Oyuna dön",mid-88,top+584,176,37,GOLD)||key(ESCAPE)))menu=false;
+        else if(!resume && intro!=null && (button("Ana menü",mid-88,top+584,176,37,MUTED)||key(ESCAPE)))returnToIntroMenu();
     }
 
     private void victory(){
@@ -519,12 +518,33 @@ public final class MapPreviewApp extends Playfield {
                 tag(name+" ("+steps+" kare • "+bc+" bazalt, "+cc+" bakır)   •   Hedef binaya bağla • Backspace geri al • Sağ tık iptal",w/2,75,kind==Routes.TRAIN?GOLD:MINT);
             }
         }else if(placing>=0)tag((placing==PLACE_STORAGE?"Depo":Sites.NAMES[placing])+"   •   Boş kare seç    /    Sağ tık iptal",w/2,75,MINT);
+        else if(g.hasActiveLordEvent())lordEventCard();
         else if(g.time<g.newsUntil)tag(g.news,w/2,75,GOLD);
         if(!overPanel && my>58 && my<h-72 && mx<w-294){
             tag(inspection+"   •   "+tx+", "+ty,w/2,h-99,TEXT);
             if(!details.isEmpty())tag(details,w/2,h-122,BLUE);
         }
         if(debug)tag(Gdx.graphics.getFramesPerSecond()+" FPS    "+g.time+" tik    Bölge "+(tx>>6)+", "+(ty>>6),w/2,130,MINT);
+    }
+
+    private void lordEventCard(){
+        int cw=520,ch=96;
+        int x=w/2-cw/2,y=66;
+        int accent=switch(g.eventTone){
+            case Game.EVENT_TONE_RED -> RED;
+            case Game.EVENT_TONE_RITUAL -> 0xd6a4ff;
+            default -> GOLD;
+        };
+        card(x,y,cw,ch);
+        frame(x,y,cw,ch,accent);
+        box(x,y,4,ch,accent);
+        icon(art.lords[g.demand.lord],x+14,y+14,68);
+        label(g.eventTitle,x+96,y+12,BODY,accent);
+        label(g.eventBody,x+96,y+39,SMALL,TEXT);
+        if(!g.eventEffect.isEmpty())label(g.eventEffect,x+96,y+64,SMALL,MUTED);
+        if(button("×",x+cw-34,y+8,26,24,accent))g.dismissLordEvent();
+        else if(hit(x,y,cw,ch))g.dismissLordEvent();
+        if(hover(x,y,cw,ch))clicked=false;
     }
 
     private void demand(){
@@ -534,19 +554,28 @@ public final class MapPreviewApp extends Playfield {
         CentralAltar altar=g.world.getCentralAltar();
         int rows=0;
         for(int q:d.quota)if(q>0)rows++;
-        int height=223+rows*46+(d.sacrifices>0?44:0)+(d.wrath>0?82:46);
+        boolean showSacBtn=d.sacrifices>0 || d.lord==DivineDemand.LORD_MORYA;
+        boolean showStruct=d.structureQuota>0;
+        boolean showMiracle=g.isMiracleActive();
+        int height=244+rows*46+(showStruct?42:0)+(showSacBtn?44:0)+(d.wrath>0?82:46)+(showMiracle?36:0);
         card(x,y,268,height);
         icon(art.lords[d.lord],x+14,y+16,60);
-        label(DivineDemand.NAMES[d.lord],x+89,y+17,HEADER,GOLD);
-        label("Sunu "+(n+1)+"     •     %"+d.percent(),x+89,y+52,SMALL,MUTED);
-        int a=y+94;
+        label(DivineDemand.NAMES[d.lord],x+89,y+14,HEADER,GOLD);
+        label("Sunu "+(n+1)+"     •     %"+d.percent(),x+89,y+47,SMALL,MUTED);
+        label(DivineDemand.SHORT_TRAITS[d.lord],x+16,y+80,SMALL,d.lord==DivineDemand.LORD_MORYA?0xd6a4ff:(d.lord==DivineDemand.LORD_KORHAN?RED:GOLD));
+        int a=y+106;
         boolean overdue=d.isOverdue();
         int pPct=d.patiencePercent();
-        String pLabel=overdue?"SÜRE DOLDU":("Sabır   "+formatTime(d.patienceSecondsLeft()));
-        int pCol=overdue?RED:(pPct>30?MINT:GOLD);
+        String pLabel=overdue?"SÜRE DOLDU":(showMiracle?("Sabır durdu  "+formatTime(d.patienceSecondsLeft())):("Sabır   "+formatTime(d.patienceSecondsLeft())));
+        int pCol=overdue?RED:(showMiracle?0xd6a4ff:(pPct>30?MINT:GOLD));
         label(pLabel,x+16,a,SMALL,pCol);
         bar(x+16,a+23,236,overdue?100:pPct,100,pCol);
         a+=42;
+        if(showMiracle){
+            label("Kan Mucizesi   "+g.miracleSecondsLeft()+" sn",x+16,a,SMALL,0xd6a4ff);
+            bar(x+16,a+21,236,g.miracleTicks,Game.MIRACLE_DURATION_TICKS,0xd6a4ff);
+            a+=36;
+        }
         if(d.wrath>0){
             label("Lord Öfkesi   %"+d.wrath,x+16,a,SMALL,RED);
             bar(x+16,a+21,236,d.wrath,DivineDemand.MAX_WRATH,RED);
@@ -559,8 +588,19 @@ public final class MapPreviewApp extends Playfield {
             bar(x+48,a+23,198,altar.getCurrentOfferedAmount(k),d.quota[k],MINT);
             a+=46;
         }
-        if(d.sacrifices>0){
-            if(button("Kurban sun    "+altar.getCurrentCycleSacrifices()+" / "+d.sacrifices,x+16,a,236,32,RED)
+        if(showStruct){
+            int curStruct=Math.min(d.builtStructures,d.structureQuota);
+            label("Anıt / Yapı Kotası",x+16,a,SMALL,GOLD);
+            label(curStruct+" / "+d.structureQuota,x+190,a,SMALL,curStruct>=d.structureQuota?MINT:GOLD);
+            bar(x+16,a+23,236,curStruct,d.structureQuota,curStruct>=d.structureQuota?MINT:GOLD);
+            a+=42;
+        }
+        if(showSacBtn){
+            String sacText=d.sacrifices>0
+                    ?("Kurban sun    "+altar.getCurrentCycleSacrifices()+" / "+d.sacrifices)
+                    :"Kan Mucizesi (1 Kurban)";
+            int sacCol=d.sacrifices>0?RED:0xd6a4ff;
+            if(button(sacText,x+16,a,236,32,sacCol)
                     && !g.sacrifice())flash("Kota dolu veya boşta Yugg yok");
             a+=44;
         }

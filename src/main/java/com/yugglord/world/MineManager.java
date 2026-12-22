@@ -482,9 +482,11 @@ public final class MineManager implements java.io.Serializable {
      * Yugg'lar üretim yapar; içeride Yugg yoksa üretim yapılmaz.
      * Çıkan cevherler madenin kendi iç rezervinde (internalReserves) birikir.
      */
-    public void updateTick() { updateTick(null); }
+    public void updateTick() { updateTick(null, -1, false); }
 
-    void updateTick(int[] downtime) {
+    void updateTick(int[] downtime) { updateTick(downtime, -1, false); }
+
+    void updateTick(int[] downtime, int lord, boolean miracleActive) {
         for (int m = 0; m < mineCount; m++) {
             if (!built[m] || (downtime != null && downtime[m] > 0)) continue;
             int openTunnels = unlockedTunnelCounts[m];
@@ -501,8 +503,15 @@ public final class MineManager implements java.io.Serializable {
                     continue;
                 }
 
-                // İçerideki Yugg sayısı kadar iş ilerlemesi ekle
-                tunnelWorkProgress[flatIdx] += activeInside;
+                // İçerideki Yugg sayısı kadar iş ilerlemesi ekle (+Korhan verimi, +Morya Kan Mucizesi)
+                int workGain = activeInside;
+                if (lord == DivineDemand.LORD_KORHAN) {
+                    workGain += Math.max(1, activeInside / 2);
+                }
+                if (miracleActive) {
+                    workGain += Math.max(1, activeInside / 2);
+                }
+                tunnelWorkProgress[flatIdx] += workGain;
                 if (tunnelWorkProgress[flatIdx] >= WORK_TICKS_PER_ORE_UNIT) {
                     int producedUnits = tunnelWorkProgress[flatIdx] / WORK_TICKS_PER_ORE_UNIT;
                     tunnelWorkProgress[flatIdx] %= WORK_TICKS_PER_ORE_UNIT;

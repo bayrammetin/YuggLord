@@ -56,7 +56,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **3.1 — Sunu Süresi, Lord Öfkesi ve Kaybetme Riski (Fail State):**
   - Her İlahi Sunu için **süre / sabır göstergesi** eklenmesi. Kota zamanında dolmazsa Lord'un öfkesinin artması (korku dalgası, maden sarsıntıları, üretim cezaları veya zorunlu kurban talebi).
   - İtaat tamamen çöktüğünde veya Lord sabrı tükendiğinde koloni dağılması ve gerçek bir **Yenilgi (Game Over)** ekranı (mevcut `yuggCount > 3` ölümsüzlük korumasının kaldırılması).
-- [ ] **3.2 — Korhan, Taşata ve Morya'nın Özgül Mekanikleri:**
+- [x] **3.2 — Korhan, Taşata ve Morya'nın Özgül Mekanikleri:**
   - 3 Lord'un yalnızca istedikleri malzeme listesiyle değil, oynanış tarzıyla ayrışması:
     - **Korhan (Savaş Lordu):** Ağır metal/alaşım odaklı; dökümhane hızı ve maden verimi yüksek ama cüruf ve kaza riski ağır.
     - **Taşata (Anıt Lordu):** Mimari, mermer/bazalt blok ve büyük anıt yapıları odaklı; yüksek itaat/barınma kapasitesi ama devasa yapı kotası.

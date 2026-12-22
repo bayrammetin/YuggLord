@@ -114,9 +114,28 @@ public final class Sites implements java.io.Serializable {
         return prod == ITEM_ANCIENT_ALLOY ? 2 : 1;
     }
 
+    public static int slagPerSmelt(int lord) {
+        return lord == DivineDemand.LORD_KORHAN ? 2 : 1;
+    }
+
     public static int outputCount(int t, byte prod, int demandLevel) {
-        if (t == FARM) return demandLevel >= 4 ? 12 : 6;
+        return outputCount(t, prod, demandLevel, -1);
+    }
+
+    public static int outputCount(int t, byte prod, int demandLevel, int lord) {
+        if (t == FARM) {
+            int base = demandLevel >= 4 ? 12 : 6;
+            return lord == DivineDemand.LORD_MORYA ? (base * 3 / 2) : base;
+        }
+        if (t == CUTTER && lord == DivineDemand.LORD_TASATA) return 3;
+        if (t == STILL && lord == DivineDemand.LORD_MORYA) return 3;
         return works(t) ? 2 : 0;
+    }
+
+    public int monumentScore() {
+        int total = count[SHRINE]; // Tapınaklar 2 anıt puanı sayılır
+        for (int c : count) total += c;
+        return total;
     }
 
     public static int requiredLevel(int t, byte prod) {

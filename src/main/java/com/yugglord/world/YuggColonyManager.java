@@ -59,6 +59,7 @@ public final class YuggColonyManager implements java.io.Serializable {
     // Engel sakınmalı A* yol bulma (Pathfinder) ve Yugg başına sıkıştırılmış waypoint dizileri (SoA / Zero-GC)
     private transient Pathfinder pathfinder;
     private transient WorldGrid activeWorld;
+    private transient float speedMultiplier = 1f;
     private final short[] wpX = new short[MAX_YUGGS * PATH_STRIDE];
     private final short[] wpY = new short[MAX_YUGGS * PATH_STRIDE];
     private final byte[] wpLen = new byte[MAX_YUGGS];
@@ -159,10 +160,20 @@ public final class YuggColonyManager implements java.io.Serializable {
      * Artık uzaktan sihirli yemek yeme, olduğu yerde donarak uyuma veya uzaktan merhem ışınlama YOKTUR;
      * acıkan Yugg Depoya yürür, yorulan Yugg Konuta/barınağa gidip uyur, korkan Yugg Tapınağa veya Depoya gider.
      */
+    private static short craftDurationTicks(Game g, int siteType) {
+        if (g != null && g.demand.lord == DivineDemand.LORD_KORHAN && siteType == Sites.FOUNDRY) return 24;
+        if (g != null && g.demand.lord == DivineDemand.LORD_MORYA && siteType == Sites.STILL) return 28;
+        return 40;
+    }
+
     void needs(Game g) {
         int loyalty = 0;
         g.danger = 0;
-        int faith = Math.min(10, g.sites.count[Sites.SHRINE] * 5);
+        boolean isTasata = g.demand.lord == DivineDemand.LORD_TASATA;
+        boolean isMorya = g.demand.lord == DivineDemand.LORD_MORYA;
+        int faith = isTasata ? Math.min(16, g.sites.count[Sites.SHRINE] * 8) : Math.min(10, g.sites.count[Sites.SHRINE] * 5);
+        int monumentObedience = isTasata ? (8 + Math.min(10, g.sites.monumentScore())) : 0;
+        int ambientDread = isMorya ? 2 : 0;
         for (int i = yuggCount-1; i >= 0; i--) {
             boolean housed = i < g.beds();
             hunger[i] = clamp(hunger[i] + 1);
@@ -184,9 +195,10 @@ public final class YuggColonyManager implements java.io.Serializable {
                     targetRef[i] = -1;
                 }
             }
-            fear[i] = clamp(fear[i] + (hunger[i] > 70 ? 5 : -3) + (housed ? 0 : 2) - faith);
+            fear[i] = clamp(fear[i] + (hunger[i] > 70 ? 5 : -3) + (housed ? 0 : 2) + ambientDread - faith);
             satisfaction[i] = clamp(100 - hunger[i]/2 - (100-energy[i])/4 - (housed ? 0 : 30));
-            obedience[i] = clamp(30 + satisfaction[i]*7/10 - fear[i]*2/3 + faith*3);
+            int fearPenalty = isMorya ? (fear[i] * 4 / 5) : (fear[i] * 2 / 3);
+            obedience[i] = clamp(30 + satisfaction[i]*7/10 - fearPenalty + faith*3 + monumentObedience);
             mood[i] = obedience[i] >= 40 ? CALM : obedience[i] >= 25 ? PANIC : obedience[i] >= 10 ? FIGHT : MAD;
             if (mood[i] == FIGHT && yuggCount > 1) {
                 int victim = (i+1)%yuggCount;
@@ -224,7 +236,9 @@ public final class YuggColonyManager implements java.io.Serializable {
                 ridingBeetle[i] = false;
             }
         }
+        this.speedMultiplier = g.isMiracleActive() ? 1.5f : 1.0f;
         update(g.world, g.store, g.mines, g.time, g);
+        this.speedMultiplier = 1.0f;
         for (int i = 0; i < yuggCount; i++) {
             int m = assignedMount[i];
             if (m >= 0 && m < g.fauna.mounts && g.fauna.mountRider[m] == i && g.fauna.mountBoarded[m]) {
@@ -264,7 +278,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 byte prod = s.product[b];
                 if (s.outBuf[b] > 0 && g.store.getTotalRemainingSpaceAcrossAll() > 0) {
                     station[i] = b;
-                    timerTicks[i] = 40;
+                    timerTicks[i] = craftDurationTicks(g, t);
                     break;
                 }
                 if (g.store.getTotalStoredAcrossAll(prod) + s.outBuf[b] >= g.stockLimit(prod)) continue;
@@ -290,7 +304,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 if (resB != RESOURCE_NONE && missingB > 0 && !g.store.hasEnoughAcrossAll(resB, missingB)) continue;
                 if (resA == RESOURCE_NONE && g.store.getTotalRemainingSpaceAcrossAll() < 1) continue;
                 station[i] = b;
-                timerTicks[i] = 40;
+                timerTicks[i] = craftDurationTicks(g, t);
                 break;
             }
             if (station[i] < 0) return false;
@@ -368,7 +382,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 carriedItemAmount[i] = 0;
                 carriedItemType[i] = RESOURCE_NONE;
                 if (s.fuelBuf[b] >= needFuel) s.noFuel[b] = false;
-                timerTicks[i] = 40;
+                timerTicks[i] = craftDurationTicks(g, t);
             }
             return true;
         }
@@ -484,17 +498,18 @@ public final class YuggColonyManager implements java.io.Serializable {
         targetTileY[i] = s.y[b];
         if (moveTowardsTarget(i)) {
             if (g.demand.wrath >= 40 && g.time % 2 == 0) return true;
-            if (--timerTicks[i] <= 0) {
+            timerTicks[i] -= (short) (g.isMiracleActive() ? 2 : 1);
+            if (timerTicks[i] <= 0) {
                 if (s.inA[b] < needA || s.inB[b] < needB || s.fuelBuf[b] < needFuel) {
-                    timerTicks[i] = 40;
+                    timerTicks[i] = craftDurationTicks(g, t);
                     return true;
                 }
                 if (needA > 0) s.inA[b] -= (short) needA;
                 if (needB > 0) s.inB[b] -= (short) needB;
                 if (needFuel > 0) s.fuelBuf[b] -= (short) needFuel;
                 s.noFuel[b] = false;
-                s.outBuf[b] += (short) Sites.outputCount(t, prod, g.demand.level());
-                if (t == Sites.FOUNDRY) s.slag[b]++;
+                s.outBuf[b] += (short) Sites.outputCount(t, prod, g.demand.level(), g.demand.lord);
+                if (t == Sites.FOUNDRY) s.slag[b] = Math.min(Sites.SLAG_LIMIT, s.slag[b] + Sites.slagPerSmelt(g.demand.lord));
                 int take = Math.min(s.outBuf[b], capacity(i, g));
                 carriedItemType[i] = prod;
                 carriedItemAmount[i] = (short) take;
@@ -1865,6 +1880,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         float speed = (mounted[i] && !ridingBeetle[i])
                 ? (MOVE_SPEED_TILES_PER_TICK * 1.45f)
                 : MOVE_SPEED_TILES_PER_TICK;
+        if (speedMultiplier > 0f) speed *= speedMultiplier;
         int gx = targetTileX[i];
         int gy = targetTileY[i];
         WorldGrid world = this.activeWorld;

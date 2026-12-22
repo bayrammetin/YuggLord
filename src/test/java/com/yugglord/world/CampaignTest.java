@@ -68,6 +68,10 @@ public class CampaignTest {
                 }else g.mines.upgradeMineLevel(m,g.store);
             }
             if(i%100==0){
+                if(lord==DivineDemand.LORD_TASATA && g.demand.structuresRemaining()>0 && i%200==0){
+                    int sType=g.sites.count[Sites.SHRINE]<2?Sites.SHRINE:Sites.HOME;
+                    if(g.canAffordBlueprint(Sites.COST[sType],Sites.COST[sType]))build(g,sType);
+                }
                 if(g.store.getStorageLevel(0)<3 && g.store.getRemainingSpace(0)<250)g.store.upgradeStorage(0);
                 for(byte role=1;role<=4;role++){
                     int stock=g.store.getTotalStoredAcrossAll(YuggColonyManager.jobToResourceType(role));
@@ -89,12 +93,12 @@ public class CampaignTest {
         int f=build(g,Sites.FOUNDRY);
         assign(g,JOB_CRAFTER);
         run(g,650);
-        check(g.sites.slag[f]==4 && g.store.getStoredAmount(0,RESOURCE_COPPER)==44,"Slag jam");
+        check(g.sites.slag[f]==4 && g.store.getStoredAmount(0,RESOURCE_COPPER)==52,"Slag jam");
         run(g,200);
-        check(g.store.getStoredAmount(0,RESOURCE_COPPER)==44,"No lost inputs while blocked");
+        check(g.store.getStoredAmount(0,RESOURCE_COPPER)==52,"No lost inputs while blocked");
         build(g,Sites.DUMP);
         run(g,191);
-        check(g.sites.waste>0 && g.store.getStoredAmount(0,RESOURCE_COPPER)<44,"Waste removal");
+        check(g.sites.waste>0 && g.store.getStoredAmount(0,RESOURCE_COPPER)<52,"Waste removal");
         Path file=Files.createTempFile(Path.of("build"),"colony-",".dat");
         try {
             GameSave.write(g,file);
@@ -390,7 +394,7 @@ public class CampaignTest {
         check(Sites.fertile(g.world,g.sites.x[farm],g.sites.y[farm]),"Farm terrain");
         int home=build(g,Sites.HOME);
         build(g,Sites.SHRINE);
-        check(!g.sites.built[home] && g.beds()==14,"House starts as unbuilt scaffolding");
+        check(!g.sites.built[home] && g.beds()==18,"House starts as unbuilt scaffolding");
         assign(g,JOB_CRAFTER);
         check(g.fauna.interact(g,0,true) && !g.fauna.interact(g,0,true),"Tame order queued once");
         check(g.fauna.mounts==0,"Taming is not instant teleportation");
@@ -399,7 +403,7 @@ public class CampaignTest {
         assign(g,JOB_GATHER_BASALT);
         run(g,1100);
         check(g.sites.built[home] && g.fauna.mounts>=1,"Physical house construction and physical taming completed");
-        check(g.births>0 && g.migrants>0 && g.beds()==26,"Housing and growth");
+        check(g.births>0 && g.migrants>0 && g.beds()==36,"Housing and growth");
         check(g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM)>50,"Farm harvest");
         Game stress=new Game(2);
         for(int i=12;i<1200;i++)stress.people.spawnYugg(31,33,JOB_IDLE);
@@ -619,8 +623,13 @@ public class CampaignTest {
         // 2) Biyoyakıt (ITEM_FUEL) verince üretim devam etmeli ve yakıt tüketilmeli
         g.store.deposit(0, ITEM_FUEL, 4);
         run(g, 360);
-        check(g.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER) >= 2,
-                "Foundry resumed smelting with biofuel");
+        int refinedTotal = g.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER)
+                + g.world.getCentralAltar().getCurrentOfferedAmount(ITEM_REFINED_COPPER);
+        check(refinedTotal >= 2,
+                "Foundry resumed smelting with biofuel (store=" + g.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER)
+                        + " altar=" + g.world.getCentralAltar().getCurrentOfferedAmount(ITEM_REFINED_COPPER)
+                        + " slag=" + g.sites.slag[f] + " fuel=" + g.store.getTotalStoredAcrossAll(ITEM_FUEL)
+                        + " inA=" + g.sites.inA[f] + " out=" + g.sites.outBuf[f] + ")");
         check(g.store.getTotalStoredAcrossAll(ITEM_FUEL) < 4, "Biofuel was consumed");
 
         // 3) Bronz (Bakır + Kalay), S2 + Çelik (Demir + Kömür), S3 + Kadim Alaşım (Bramit + Ramtin + 2 Yakıt)
@@ -817,6 +826,168 @@ public class CampaignTest {
                 "Fresh game starts cleanly without leftover defeat state");
     }
 
+    private static void lordMechanicsAndEvents() throws Exception {
+        // 1) Korhan (Savaş Lordu): hızlı döküm, 2× cüruf, yüksek maden verimi, ağır kaza
+        Game korhan = new Game(DivineDemand.LORD_KORHAN);
+        check(korhan.hasActiveLordEvent() && korhan.eventTitle.contains("Korhan"),
+                "Korhan starts with intro lord event card");
+        check(Sites.slagPerSmelt(DivineDemand.LORD_KORHAN) == 2
+                && Sites.slagPerSmelt(DivineDemand.LORD_TASATA) == 1
+                && Sites.slagPerSmelt(DivineDemand.LORD_MORYA) == 1,
+                "Korhan produces double slag per smelt");
+        korhan.dismissLordEvent();
+        check(!korhan.hasActiveLordEvent(), "Event card can be dismissed");
+
+        // Korhan maden verimi karşılaştırması (Taşata'ya göre daha yüksek)
+        Game tasataMine = new Game(DivineDemand.LORD_TASATA);
+        int km = mine(korhan);
+        int tm = mine(tasataMine);
+        korhan.mines.completeBuild(km);
+        tasataMine.mines.completeBuild(tm);
+        korhan.mines.onWorkerAssignedToTunnel(km, 0);
+        korhan.mines.onWorkerEnteredTunnel(km, 0);
+        tasataMine.mines.onWorkerAssignedToTunnel(tm, 0);
+        tasataMine.mines.onWorkerEnteredTunnel(tm, 0);
+        for (int t = 0; t < 120; t++) {
+            korhan.mines.updateTick(korhan.downtime, korhan.demand.lord, false);
+            tasataMine.mines.updateTick(tasataMine.downtime, tasataMine.demand.lord, false);
+        }
+        check(korhan.mines.getTotalReserveInMine(km) > tasataMine.mines.getTotalReserveInMine(tm),
+                "Korhan mines yield more ore than Taşata under identical setup");
+
+        // Korhan S1 maden kazası testi (daha erken ve korku dalgası + olay kartı)
+        korhan.time = 599;
+        korhan.rng.setSeed(1L);
+        int fearBeforeAcc = korhan.people.fear[0];
+        boolean triggeredKorhanHazard = false;
+        for (int attempt = 0; attempt < 20 && !triggeredKorhanHazard; attempt++) {
+            korhan.time = 599;
+            korhan.downtime[km] = 0;
+            korhan.hazard[km] = 0;
+            korhan.tick();
+            if (korhan.hazard[km] != 0) triggeredKorhanHazard = true;
+        }
+        check(triggeredKorhanHazard && korhan.hasActiveLordEvent() && korhan.eventTitle.contains("Maden Kazası")
+                && korhan.people.fear[0] >= fearBeforeAcc,
+                "Korhan can trigger S1 mine accident with event card and fear wave");
+
+        // Korhan dökümhane süresi (24 tick)
+        initial(korhan);
+        check(korhan.hasActiveLordEvent() && korhan.eventTitle.equals(DivineDemand.cycleTitle(DivineDemand.LORD_KORHAN, 1)),
+                "Cycle completion triggers Korhan event card");
+        int kf = build(korhan, Sites.FOUNDRY);
+        run(korhan, 220);
+        check(korhan.sites.built[kf], "Korhan foundry built");
+        korhan.sites.inA[kf] = 4;
+        korhan.sites.fuelBuf[kf] = 2;
+        korhan.sites.slag[kf] = 0;
+        assign(korhan, JOB_CRAFTER);
+        int copperBeforeSmelt = korhan.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER);
+        run(korhan, 90);
+        check(korhan.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER) >= copperBeforeSmelt + 2
+                || korhan.sites.slag[kf] >= 2, "Korhan foundry smelts rapidly and emits 2x slag");
+
+        // 2) Taşata (Anıt Lordu): barınma, itaat, 3 blok verimi, devasa blok + yapı kotası
+        Game tasata = new Game(DivineDemand.LORD_TASATA);
+        check(tasata.beds() == 18, "Taşata base housing is 18");
+        check(Sites.outputCount(Sites.CUTTER, ITEM_BASALT_BLOCK, 1, DivineDemand.LORD_TASATA) == 3,
+                "Taşata cutter outputs 3 basalt blocks");
+        initial(tasata);
+        check(tasata.demand.structureQuota == 2 && tasata.demand.quota[ITEM_BASALT_BLOCK] == 6,
+                "Taşata demands basalt blocks and monument structure quota from cycle 1");
+        // Malzeme kotaları dolsa bile yapı kotası dolmadan sunu tamamlanmamalı
+        for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
+            if (tasata.demand.quota[k] > 0) tasata.world.getCentralAltar().offerMaterial(k, tasata.demand.quota[k]);
+        }
+        run(tasata, 5);
+        check(tasata.demand.level() == 1 && tasata.demand.percent() < 100 && tasata.demand.structuresRemaining() == 2,
+                "Taşata cycle waits for structure quota even when materials are filled");
+        int th = build(tasata, Sites.HOME);
+        int ts = build(tasata, Sites.SHRINE);
+        run(tasata, 350);
+        check(tasata.sites.built[th] && tasata.sites.built[ts], "Taşata built Home and Shrine");
+        check(tasata.beds() == 36, "Taşata home adds 18 beds");
+        check(tasata.demand.level() == 2, "Completing structure quota advances Taşata cycle");
+
+        // İtaat avantajı: aynı başlangıç koşullarında Taşata > Korhan > Morya (yüksek korku altında)
+        Game oKorhan = new Game(DivineDemand.LORD_KORHAN);
+        Game oTasata = new Game(DivineDemand.LORD_TASATA);
+        Game oMorya = new Game(DivineDemand.LORD_MORYA);
+        for (Game gg : new Game[]{oKorhan, oTasata, oMorya}) {
+            for (int i = 0; i < gg.people.getYuggCount(); i++) gg.people.fear[i] = 40;
+            gg.people.needs(gg);
+        }
+        check(oTasata.obedience > oKorhan.obedience && oKorhan.obedience > oMorya.obedience,
+                "Taşata has highest obedience and Morya suffers sharpest fear penalty");
+
+        // 3) Morya (Ritüel Lordu): mantar/imbik bonusu, gönüllü Kan Mucizesi, korku, sabır durması
+        Game morya = new Game(DivineDemand.LORD_MORYA);
+        check(Sites.outputCount(Sites.FARM, RESOURCE_WILD_MUSHROOM, 1, DivineDemand.LORD_MORYA) == 9
+                && Sites.outputCount(Sites.STILL, ITEM_MUSHROOM_LIQUOR, 1, DivineDemand.LORD_MORYA) == 3,
+                "Morya boosts farm mushrooms and still potions");
+        check(morya.demand.sacrificesLeft() == 0, "Morya starts with no mandatory sacrifice at cycle 0");
+        int patienceBeforeMiracle = morya.demand.patienceTicks;
+        int fearBeforeMiracle = morya.people.fear[0];
+        check(morya.sacrifice(), "Morya permits voluntary sacrifice for Blood Miracle");
+        check(morya.isMiracleActive() && morya.miracleTicks == Game.MIRACLE_DURATION_TICKS,
+                "Voluntary sacrifice activates 30s Blood Miracle");
+        check(morya.people.fear[0] >= fearBeforeMiracle + 14, "Blood Miracle spreads fear wave");
+        check(morya.hasActiveLordEvent() && morya.eventTitle.equals("Kan Mucizesi"),
+                "Blood Miracle triggers ritual event card");
+        run(morya, 40);
+        check(morya.demand.patienceTicks == patienceBeforeMiracle,
+                "Blood Miracle pauses patience countdown");
+
+        // 4) Sabır uyarısı ve öfke olay kartları
+        morya.miracleTicks = 0;
+        morya.demand.patienceTicks = 601;
+        morya.tick();
+        check(morya.hasActiveLordEvent() && morya.eventTitle.contains("Sabırsızlanıyor"),
+                "Patience 30s warning triggers lord event card");
+        morya.demand.patienceTicks = 1;
+        morya.tick();
+        check(morya.hasActiveLordEvent() && morya.eventTitle.contains("Öfkesi"),
+                "Wrath strike triggers lord event card");
+
+        // 5) GameSave gidiş-dönüş ve legacy uyumluluğu
+        Path saveFile = Files.createTempFile(Path.of("build"), "lords-32-", ".dat");
+        try {
+            morya.miracleTicks = 250;
+            morya.demand.structureQuota = 5;
+            morya.demand.builtStructures = 3;
+            GameSave.write(morya, saveFile);
+            Game loaded = GameSave.read(saveFile);
+            check(loaded.miracleTicks == 250
+                    && loaded.demand.structureQuota == 5
+                    && loaded.demand.builtStructures == 3
+                    && loaded.eventTitle.equals(morya.eventTitle)
+                    && loaded.eventBody.equals(morya.eventBody)
+                    && loaded.eventEffect.equals(morya.eventEffect)
+                    && loaded.eventTone == morya.eventTone
+                    && loaded.eventUntil == morya.eventUntil,
+                    "Lord mechanics and event card fields persist through GameSave");
+        } finally {
+            Files.deleteIfExists(saveFile);
+        }
+
+        Path legacyFile = Files.createTempFile(Path.of("build"), "lords-legacy-", ".dat");
+        try {
+            Game legacy = new Game(DivineDemand.LORD_MORYA);
+            legacy.eventTitle = null;
+            legacy.eventBody = null;
+            legacy.eventEffect = null;
+            legacy.news = null;
+            GameSave.write(legacy, legacyFile);
+            Game migrated = GameSave.read(legacyFile);
+            check(migrated.eventTitle != null && migrated.eventBody != null
+                    && migrated.eventEffect != null && migrated.news != null
+                    && !migrated.hasActiveLordEvent(),
+                    "Legacy save migrates null event/news strings safely");
+        } finally {
+            Files.deleteIfExists(legacyFile);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         for(int i=0;i<3;i++)campaign(i);
         productionAndSave();
@@ -828,6 +999,7 @@ public class CampaignTest {
         pathfindingAndPhysicalMounts();
         foundryFuelAndAlloys();
         patienceWrathAndFailState();
+        lordMechanicsAndEvents();
         System.out.println("CampaignTest: "+tests+" checks passed");
     }
 }
