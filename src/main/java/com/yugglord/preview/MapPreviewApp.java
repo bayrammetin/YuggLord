@@ -73,6 +73,7 @@ public final class MapPreviewApp extends Playfield {
                 resume=false;
                 open(0);
                 cue(1);
+                vfx.addShake(0.85f);
                 return;
             }
             if(n!=g.demand.level()){
@@ -105,6 +106,9 @@ public final class MapPreviewApp extends Playfield {
         selected=0;
         notice="";
         lifetime=0;
+        vfx.clear();
+        shakePxX=0;
+        shakePxY=0;
         focus(32,32);
         menu=false;
         resume=!next.gameOver;
@@ -351,6 +355,16 @@ public final class MapPreviewApp extends Playfield {
             if(!menu && capture<0)engine.update(dt);
         }
         layout();
+        vfx.consumeEvents(g,capture<0 && !menu);
+        int left=(int)Math.floor(cx-w*.5/tile)-2, top=(int)Math.floor(cy-h*.5/tile)-2;
+        int endX=left+(int)(w/tile)+5, endY=top+(int)(h/tile)+5;
+        boolean simRunning=!menu && !win && !g.gameOver && !g.demand.hasPendingBlessingChoice()
+                && !engine.getClock().isPaused() && capture<0;
+        if(capture<0 && !menu){
+            vfx.update(g,dt,left,top,endX,endY,simRunning);
+        }
+        shakePxX=(menu || capture>=0)?0f:vfx.shakeX();
+        shakePxY=(menu || capture>=0)?0f:vfx.shakeY();
         ScreenUtils.clear(.033f,.047f,.078f,1f);
         batch.begin();
         renderWorld(menu?-1:placing);
@@ -745,6 +759,7 @@ public final class MapPreviewApp extends Playfield {
                 Chunk c=g.world.getChunk(tx>>6,ty>>6);
                 short amount=c.mineSurfaceResource(tx&63,ty&63,(short)Math.min(5,space));
                 g.store.depositNearest(tx,ty,res,amount);
+                g.events().push(WorldEvents.EVT_HARVEST,tx+.5f,ty+.5f,res,amount,1);
                 flash("+"+amount+" "+getResourceDisplayName(res));
             }
         }
@@ -929,6 +944,11 @@ public final class MapPreviewApp extends Playfield {
             int upCost=s.getEffectiveUpgradeCost(lvl);
             if(button("S"+(lvl+1)+" Yükselt  •  "+upCost+" + "+upCost,x,rowY,214,29,MINT)){
                 if(!s.upgradeStorage(slot))flash("Yükseltme için "+upCost+" mermer ve "+upCost+" bazalt gerekli");
+                else {
+                    float sxPos=s.getStorageWorldX(slot)+.5f,syPos=s.getStorageWorldY(slot)+.5f;
+                    g.events().push(WorldEvents.EVT_SPEND,sxPos,syPos,RESOURCE_MARBLE,upCost,0);
+                    g.events().push(WorldEvents.EVT_SPEND,sxPos,syPos,RESOURCE_BASALT,upCost,0);
+                }
             }
         }else{
             label("Maksimum seviye (S3)",x,rowY+5,SMALL,GOLD);
@@ -951,7 +971,11 @@ public final class MapPreviewApp extends Playfield {
             label(getResourceDisplayName(i),a+28,b+3,SMALL,TEXT);
             String amount=s.getStorageCount()>1?(n+"/"+all):(""+n);
             label(amount,a+169-width(amount,SMALL),b+3,SMALL,n>0?GOLD:MUTED);
-            if(n>0 && hit(a,b,170,27)){s.withdraw(slot,i,10);flash("Stok azaltıldı");}
+            if(n>0 && hit(a,b,170,27)){
+                int taken=s.withdraw(slot,i,10);
+                if(taken>0)g.events().push(WorldEvents.EVT_SPEND,s.getStorageWorldX(slot)+.5f,s.getStorageWorldY(slot)+.5f,i,taken,0);
+                flash("Stok azaltıldı");
+            }
             j++;
         }
         if(isBuilt){
@@ -1072,10 +1096,24 @@ public final class MapPreviewApp extends Playfield {
                 m.setTunnelResource(i,dropdown,getAvailableResourceAt(level,k));
             dropdown=-1;clicked=false;
         }
-        if(level<6 && button("S"+(level+1)+"    "+m.getEffectiveUpgradeBasaltCost(level)+" bazalt  "+m.getEffectiveUpgradeCopperCost(level)+" bakır",x,y,173,30,GOLD)
-                && !m.upgradeMineLevel(i,g.store))flash("Yeterli bazalt ve bakır yok");
-        if(n<m.getMaxTunnelCount(i) && button("+ Tünel   "+m.getEffectiveUnlockTunnelCost(n)+" bakır / mermer",x+178,y,172,30,BLUE)
-                && !m.unlockNewTunnel(i,g.store))flash("Yeterli mermer ve bakır yok");
+        if(level<6 && button("S"+(level+1)+"    "+m.getEffectiveUpgradeBasaltCost(level)+" bazalt  "+m.getEffectiveUpgradeCopperCost(level)+" bakır",x,y,173,30,GOLD)){
+            int bc=m.getEffectiveUpgradeBasaltCost(level),cc=m.getEffectiveUpgradeCopperCost(level);
+            if(!m.upgradeMineLevel(i,g.store))flash("Yeterli bazalt ve bakır yok");
+            else {
+                float mxp=m.getMineWorldX(i)+.5f,myp=m.getMineWorldY(i)+.5f;
+                g.events().push(WorldEvents.EVT_SPEND,mxp,myp,RESOURCE_BASALT,bc,0);
+                g.events().push(WorldEvents.EVT_SPEND,mxp,myp,RESOURCE_COPPER,cc,0);
+            }
+        }
+        if(n<m.getMaxTunnelCount(i) && button("+ Tünel   "+m.getEffectiveUnlockTunnelCost(n)+" bakır / mermer",x+178,y,172,30,BLUE)){
+            int tc=m.getEffectiveUnlockTunnelCost(n);
+            if(!m.unlockNewTunnel(i,g.store))flash("Yeterli mermer ve bakır yok");
+            else {
+                float mxp=m.getMineWorldX(i)+.5f,myp=m.getMineWorldY(i)+.5f;
+                g.events().push(WorldEvents.EVT_SPEND,mxp,myp,RESOURCE_COPPER,tc,0);
+                g.events().push(WorldEvents.EVT_SPEND,mxp,myp,RESOURCE_MARBLE,tc,0);
+            }
+        }
         for(int j=0;j<n;j++){
             int a=y+42+j*33;
             label(""+(j+1),x+7,a+5,SMALL,MUTED);

@@ -346,6 +346,8 @@ public final class Routes implements java.io.Serializable {
         fuelConsumed[slot] = 0;
         crewAssigned[slot] = 0;
         cancelDraw();
+        g.emit(WorldEvents.EVT_SPEND, endX(slot) + 0.5f, endY(slot) + 0.5f, RESOURCE_BASALT, bc, 0);
+        g.emit(WorldEvents.EVT_SPEND, endX(slot) + 0.5f, endY(slot) + 0.5f, RESOURCE_COPPER, cc, 0);
         return slot;
     }
 
@@ -371,8 +373,9 @@ public final class Routes implements java.io.Serializable {
         }
         if (g.demand.level() < TRAIN + 1) return false;
         int steps = length(slot);
-        if (!g.store.consumeResourcesAcrossAll(RESOURCE_BASALT, upgradeBasaltCost(steps),
-                RESOURCE_COPPER, upgradeCopperCost(steps))) {
+        int ub = upgradeBasaltCost(steps);
+        int uc = upgradeCopperCost(steps);
+        if (!g.store.consumeResourcesAcrossAll(RESOURCE_BASALT, ub, RESOURCE_COPPER, uc)) {
             return false;
         }
         mode[slot] = TRAIN;
@@ -382,6 +385,8 @@ public final class Routes implements java.io.Serializable {
         state[slot] = amount[slot] > 0
                 ? (position[slot] >= steps ? STATE_UNLOADING : STATE_TO_DEST)
                 : STATE_IDLE;
+        g.emit(WorldEvents.EVT_SPEND, startX(slot) + 0.5f, startY(slot) + 0.5f, RESOURCE_BASALT, ub, 0);
+        g.emit(WorldEvents.EVT_SPEND, startX(slot) + 0.5f, startY(slot) + 0.5f, RESOURCE_COPPER, uc, 0);
         return true;
     }
 
@@ -399,8 +404,14 @@ public final class Routes implements java.io.Serializable {
         int rb = basaltCost(kind, steps) / 2;
         int rc = copperCost(kind, steps) / 2;
         clearSlot(slot);
-        if (rb > 0) g.store.depositNearest(refundX, refundY, RESOURCE_BASALT, rb);
-        if (rc > 0) g.store.depositNearest(refundX, refundY, RESOURCE_COPPER, rc);
+        if (rb > 0) {
+            g.store.depositNearest(refundX, refundY, RESOURCE_BASALT, rb);
+            g.emit(WorldEvents.EVT_DELIVERY, refundX + 0.5f, refundY + 0.5f, RESOURCE_BASALT, rb, 0);
+        }
+        if (rc > 0) {
+            g.store.depositNearest(refundX, refundY, RESOURCE_COPPER, rc);
+            g.emit(WorldEvents.EVT_DELIVERY, refundX + 0.5f, refundY + 0.5f, RESOURCE_COPPER, rc, 0);
+        }
         return true;
     }
 
@@ -781,6 +792,9 @@ public final class Routes implements java.io.Serializable {
                 if (position[i] >= end) {
                     state[i] = STATE_UNLOADING;
                     int unloaded = unloadCargo(g, dstKind, dx, dy, item[i], amount[i]);
+                    if (unloaded > 0) {
+                        g.emit(WorldEvents.EVT_DELIVERY, dx + 0.5f, dy + 0.5f, item[i], unloaded, 1);
+                    }
                     amount[i] -= unloaded;
                     delivered[i] += unloaded;
                     if (amount[i] == 0) {
@@ -843,6 +857,9 @@ public final class Routes implements java.io.Serializable {
                 }
                 case STATE_UNLOADING -> {
                     int unloaded = unloadCargo(g, dstKind, dx, dy, item[i], amount[i]);
+                    if (unloaded > 0) {
+                        g.emit(WorldEvents.EVT_DELIVERY, dx + 0.5f, dy + 0.5f, item[i], unloaded, 1);
+                    }
                     amount[i] -= unloaded;
                     delivered[i] += unloaded;
                     if (amount[i] == 0) {

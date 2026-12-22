@@ -207,10 +207,14 @@ public final class Sites implements java.io.Serializable {
         if (siteIdx < 0 || siteIdx >= size || !built[siteIdx] || type[siteIdx] != FOUNDRY) return false;
         byte cur = level[siteIdx];
         if (cur >= FOUNDRY_MAX_LEVEL) return false;
-        if (!g.store.consumeResourcesAcrossAll(RESOURCE_MARBLE, upgradeMarbleCost(cur), RESOURCE_BASALT, upgradeBasaltCost(cur))) {
+        int marbleCost = upgradeMarbleCost(cur);
+        int basaltCost = upgradeBasaltCost(cur);
+        if (!g.store.consumeResourcesAcrossAll(RESOURCE_MARBLE, marbleCost, RESOURCE_BASALT, basaltCost)) {
             return false;
         }
         level[siteIdx] = (byte) (cur + 1);
+        g.emit(WorldEvents.EVT_SPEND, x[siteIdx] + 0.5f, y[siteIdx] + 0.5f, RESOURCE_MARBLE, marbleCost, 0);
+        g.emit(WorldEvents.EVT_SPEND, x[siteIdx] + 0.5f, y[siteIdx] + 0.5f, RESOURCE_BASALT, basaltCost, 0);
         return true;
     }
 
@@ -376,8 +380,14 @@ public final class Sites implements java.io.Serializable {
         if (bufB > 0 && oldB != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldB, bufB);
         if (bufFuel > 0) g.store.depositNearest(wx, wy, RESOURCE_COAL, bufFuel);
         if (bufOut > 0 && oldProd != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldProd, bufOut);
-        if (refundMarble > 0) g.store.depositNearest(wx, wy, RESOURCE_MARBLE, refundMarble);
-        if (refundBasalt > 0) g.store.depositNearest(wx, wy, RESOURCE_BASALT, refundBasalt);
+        if (refundMarble > 0) {
+            g.store.depositNearest(wx, wy, RESOURCE_MARBLE, refundMarble);
+            g.emit(WorldEvents.EVT_DELIVERY, wx + 0.5f, wy + 0.5f, RESOURCE_MARBLE, refundMarble, 0);
+        }
+        if (refundBasalt > 0) {
+            g.store.depositNearest(wx, wy, RESOURCE_BASALT, refundBasalt);
+            g.emit(WorldEvents.EVT_DELIVERY, wx + 0.5f, wy + 0.5f, RESOURCE_BASALT, refundBasalt, 0);
+        }
         g.people.onSiteDemolished(siteIdx, last);
         g.routes.onEndpointDemolished(g, wx, wy);
         return true;

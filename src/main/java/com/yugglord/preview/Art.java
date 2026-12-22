@@ -20,7 +20,7 @@ final class Art {
             dirts = new TextureRegion[3], stones = new TextureRegion[3],
             foliage = new TextureRegion[7], stoneInner = new TextureRegion[4];
     final TextureRegion[][] stoneEdges = new TextureRegion[2][16];
-    final TextureRegion white, dirt, stone, cave, altar, wagon, glow;
+    final TextureRegion white, dirt, stone, cave, altar, wagon, glow, smokePuff, spark;
     final TextureRegion[][] glyphs = new TextureRegion[4][9000];
     final int[][] advances = new int[4][9000];
     final Texture texture;
@@ -118,6 +118,28 @@ final class Art {
             halo.setRGB(i,j,((int)(255*a*a)<<24)|0xffffff);
         }
         glow = add(halo,128,128);
+        BufferedImage puffImg = new BufferedImage(24,24,BufferedImage.TYPE_INT_ARGB);
+        for(int j=0;j<24;j++) for(int i=0;i<24;i++){
+            double a0=Math.max(0,1-Math.hypot(i-11.5,j-11.5)/9.5);
+            double a1=Math.max(0,1-Math.hypot(i-8.0,j-13.0)/6.8)*0.7;
+            double a2=Math.max(0,1-Math.hypot(i-15.5,j-12.5)/6.4)*0.65;
+            double a3=Math.max(0,1-Math.hypot(i-12.5,j-8.2)/6.2)*0.6;
+            double a=Math.min(1,Math.max(Math.max(a0,a1),Math.max(a2,a3)));
+            a=a*a;
+            puffImg.setRGB(i,j,((int)(255*a)<<24)|0xffffff);
+        }
+        smokePuff = add(puffImg,24,24);
+        BufferedImage sparkImg = new BufferedImage(16,16,BufferedImage.TYPE_INT_ARGB);
+        for(int j=0;j<16;j++) for(int i=0;i<16;i++){
+            double dx=Math.abs(i-7.5),dy=Math.abs(j-7.5);
+            double core=Math.max(0,1-Math.hypot(dx,dy)/4.2);
+            double star=Math.max(0,1-(dx+dy)/7.4);
+            double rayX=Math.max(0,1-dy/1.9)*Math.max(0,1-dx/7.5)*0.85;
+            double rayY=Math.max(0,1-dx/1.9)*Math.max(0,1-dy/7.5)*0.85;
+            double a=Math.min(1,Math.max(Math.max(core*core,star*star*0.75),Math.max(rayX,rayY)));
+            sparkImg.setRGB(i,j,((int)(255*a)<<24)|0xffffff);
+        }
+        spark = add(sparkImg,16,16);
         pen.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         makeFont(SMALL,new Font("Segoe UI",Font.BOLD,13));
         makeFont(BODY,new Font("Segoe UI",Font.BOLD,16));

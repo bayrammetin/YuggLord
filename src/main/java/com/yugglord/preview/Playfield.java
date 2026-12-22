@@ -22,6 +22,8 @@ class Playfield extends ApplicationAdapter {
     Game g;
     boolean grid=false,debug=false;
     String inspection="", details="";
+    final VfxSystem vfx=new VfxSystem();
+    float shakePxX, shakePxY;
     private final Matrix4 matrix=new Matrix4();
 
     void layout(){
@@ -55,24 +57,26 @@ class Playfield extends ApplicationAdapter {
         for(int i=0;i<s.length();i++)line+=art.advances[font][s.charAt(i)];
         return line;
     }
-    void label(String s,int x,int y,int font,int color){
+    void label(String s,int x,int y,int font,int color){labelAlpha(s,x,y,font,color,1f);}
+    void labelAlpha(String s,int x,int y,int font,int color,float alpha){
         for(int i=0;i<s.length();i++){
             char c=s.charAt(i);
             TextureRegion r=art.glyphs[font][c];
             if(r==null) continue;
-            sprite(r,x-2,y,r.getRegionWidth(),r.getRegionHeight(),color,1);
+            sprite(r,x-2,y,r.getRegionWidth(),r.getRegionHeight(),color,alpha);
             x+=art.advances[font][c];
         }
     }
     void center(String s,int x,int y,int font,int color){label(s,x-width(s,font)/2,y,font,color);}
+    void centerAlpha(String s,int x,int y,int font,int color,float alpha){labelAlpha(s,x-width(s,font)/2,y,font,color,alpha);}
     void tag(String s,int x,int y,int color){
         int half=width(s,SMALL)/2+6;
         fill(x-half,y,half*2,20,INK,.93f);
         center(s,x,y+1,SMALL,color);
     }
 
-    int sx(float x){return Math.round(w*.5f+(x-cx)*tile);}
-    int sy(float y){return Math.round(h*.5f+(y-cy)*tile);}
+    int sx(float x){return Math.round(w*.5f+(x-cx)*tile+shakePxX);}
+    int sy(float y){return Math.round(h*.5f+(y-cy)*tile+shakePxY);}
     void unit(TextureRegion r,float x,float y,float scale){
         int size=Math.max(4,Math.round(tile*scale));
         icon(r,sx(x)-size/2,sy(y)-size/2,size);
@@ -287,6 +291,8 @@ class Playfield extends ApplicationAdapter {
         unit(art.altar,32.5f,31.05f,4);
         if(tx==32 && ty==32)inspection="Altın sunak";
         drawPeople(false);
+        vfx.renderParticles(this);
+        vfx.renderFloats(this);
         if(placing==PLACE_STORAGE){
             unit(art.stores[1],tx+.5f,ty+.45f,1.5f);
             frame(sx(tx),sy(ty),(int)tile,(int)tile,g.store.canBuildStorage(g,tx,ty)?MINT:RED);

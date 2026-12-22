@@ -224,10 +224,15 @@ public final class YuggColonyManager implements java.io.Serializable {
                 int victim = (i+1)%yuggCount;
                 energy[victim] = clamp(energy[victim]-12);
                 g.raids++;
+                if (g.time % 40 == 0) {
+                    g.emit(WorldEvents.EVT_FIGHT_OR_FLEE, tilePosX[i], tilePosY[i], RESOURCE_NONE, 0, 0);
+                }
             }
             if (mood[i] == MAD && g.time % 200 == 0 && g.rng.nextInt(5) == 0) {
+                float fx = tilePosX[i], fy = tilePosY[i];
                 remove(g, i);
                 g.fled++;
+                g.emit(WorldEvents.EVT_FIGHT_OR_FLEE, fx, fy, RESOURCE_NONE, 0, 1);
                 continue;
             }
             if (mood[i] != CALM) g.danger++;
@@ -531,7 +536,11 @@ public final class YuggColonyManager implements java.io.Serializable {
                 if (needB > 0) s.inB[b] -= (short) needB;
                 if (needFuel > 0) s.fuelBuf[b] -= (short) needFuel;
                 s.noFuel[b] = false;
-                s.outBuf[b] += (short) Sites.outputCount(t, prod, g);
+                int produced = Sites.outputCount(t, prod, g);
+                s.outBuf[b] += (short) produced;
+                if (produced > 0) {
+                    g.emit(WorldEvents.EVT_CRAFT_DONE, s.x[b] + 0.5f, s.y[b] + 0.5f, prod, produced, t);
+                }
                 if (t == Sites.FOUNDRY) s.slag[b] = Math.min(slagLimit, s.slag[b] + s.nextSmeltSlag(g));
                 int take = Math.min(s.outBuf[b], capacity(i, g));
                 carriedItemType[i] = prod;
@@ -617,18 +626,21 @@ public final class YuggColonyManager implements java.io.Serializable {
                 if (g.sites.workNeed[slot] > 0) g.sites.workNeed[slot] = (short) Math.max(0, g.sites.workNeed[slot] - step);
                 if (g.sites.marbleNeed[slot] == 0 && g.sites.basaltNeed[slot] == 0 && g.sites.workNeed[slot] <= 0) {
                     g.sites.completeBuild(slot);
+                    g.emit(WorldEvents.EVT_BUILD_COMPLETE, blueprintX(g, kind, slot) + 0.5f, blueprintY(g, kind, slot) + 0.5f, RESOURCE_NONE, 0, kind);
                 }
             }
             case BUILD_STORAGE -> {
                 if (g.store.workNeed[slot] > 0) g.store.workNeed[slot] = (short) Math.max(0, g.store.workNeed[slot] - step);
                 if (g.store.marbleNeed[slot] == 0 && g.store.basaltNeed[slot] == 0 && g.store.workNeed[slot] <= 0) {
                     g.store.completeBuild(slot);
+                    g.emit(WorldEvents.EVT_BUILD_COMPLETE, blueprintX(g, kind, slot) + 0.5f, blueprintY(g, kind, slot) + 0.5f, RESOURCE_NONE, 0, kind);
                 }
             }
             case BUILD_MINE -> {
                 if (g.mines.workNeed[slot] > 0) g.mines.workNeed[slot] = (short) Math.max(0, g.mines.workNeed[slot] - step);
                 if (g.mines.marbleNeed[slot] == 0 && g.mines.basaltNeed[slot] == 0 && g.mines.workNeed[slot] <= 0) {
                     g.mines.completeBuild(slot);
+                    g.emit(WorldEvents.EVT_BUILD_COMPLETE, blueprintX(g, kind, slot) + 0.5f, blueprintY(g, kind, slot) + 0.5f, RESOURCE_NONE, 0, kind);
                 }
             }
         }
@@ -791,6 +803,9 @@ public final class YuggColonyManager implements java.io.Serializable {
             if (moveTowardsTarget(i)) {
                 short used = (short) Math.min(neededNow, carriedItemAmount[i]);
                 deliverBlueprintMaterial(g, kind, slot, res, used);
+                if (used > 0) {
+                    g.emit(WorldEvents.EVT_SPEND, blueprintX(g, kind, slot) + 0.5f, blueprintY(g, kind, slot) + 0.5f, res, used, 0);
+                }
                 carriedItemAmount[i] -= used;
                 if (carriedItemAmount[i] <= 0) {
                     carriedItemAmount[i] = 0;
@@ -1039,6 +1054,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                         carriedItemType[i] = RESOURCE_NONE;
                     }
                     g.fauna.completeTame(a);
+                    g.emit(WorldEvents.EVT_SPEND, g.fauna.x[a] + 0.5f, g.fauna.y[a] + 0.5f, RESOURCE_WILD_MUSHROOM, 6, 0);
                     targetRef[i] = -1;
                     states[i] = carriedItemAmount[i] > 0 ? STATE_WALK_TO_STORAGE_DROP : STATE_IDLE_WANDER;
                 }
@@ -1623,6 +1639,10 @@ public final class YuggColonyManager implements java.io.Serializable {
 
                     if (moveTowardsTarget(i)) {
                         int stored = storageManager.deposit(storageSlot, carriedItemType[i], carriedItemAmount[i]);
+                        if (game != null && stored > 0) {
+                            game.emit(WorldEvents.EVT_DELIVERY, storageManager.getStorageWorldX(storageSlot) + 0.5f,
+                                    storageManager.getStorageWorldY(storageSlot) + 0.5f, carriedItemType[i], stored, 0);
+                        }
                         carriedItemAmount[i] -= (short) stored;
                         if (carriedItemAmount[i] <= 0) {
                             carriedItemAmount[i] = 0;
@@ -1751,6 +1771,9 @@ public final class YuggColonyManager implements java.io.Serializable {
                 if (chunk != null) {
                     short mined = chunk.mineSurfaceResource(lx, ly, capacity(i, game));
                     if (mined > 0) {
+                        if (game != null) {
+                            game.emit(WorldEvents.EVT_HARVEST, targetTileX[i] + 0.5f, targetTileY[i] + 0.5f, desiredResource, mined, 0);
+                        }
                         carriedItemType[i] = desiredResource;
                         carriedItemAmount[i] = mined;
                         states[i] = STATE_WALK_TO_STORAGE_DROP;
@@ -1778,6 +1801,9 @@ public final class YuggColonyManager implements java.io.Serializable {
             if (moveTowardsTarget(i)) {
                 int offered = game == null ? carriedItemAmount[i] : Math.min(game.demand.remaining(carriedItemType[i]), carriedItemAmount[i]);
                 altar.offerMaterial(carriedItemType[i], offered);
+                if (game != null && offered > 0) {
+                    game.emit(WorldEvents.EVT_ALTAR_OFFER, altar.worldX + 0.5f, altar.worldY + 0.1f, carriedItemType[i], offered, 0);
+                }
                 carriedItemAmount[i] -= (short) offered;
                 if (carriedItemAmount[i] > 0) return;
                 carriedItemType[i] = RESOURCE_NONE;

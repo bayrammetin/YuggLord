@@ -291,8 +291,14 @@ public final class StorageManager implements java.io.Serializable {
             }
         }
 
-        if (refundMarble > 0) depositNearest(wx, wy, RESOURCE_MARBLE, refundMarble);
-        if (refundBasalt > 0) depositNearest(wx, wy, RESOURCE_BASALT, refundBasalt);
+        if (refundMarble > 0) {
+            depositNearest(wx, wy, RESOURCE_MARBLE, refundMarble);
+            g.emit(WorldEvents.EVT_DELIVERY, wx + 0.5f, wy + 0.5f, RESOURCE_MARBLE, refundMarble, 0);
+        }
+        if (refundBasalt > 0) {
+            depositNearest(wx, wy, RESOURCE_BASALT, refundBasalt);
+            g.emit(WorldEvents.EVT_DELIVERY, wx + 0.5f, wy + 0.5f, RESOURCE_BASALT, refundBasalt, 0);
+        }
 
         g.people.onStorageDemolished(slot, last);
         g.routes.onStorageDemolished(g, wx, wy);

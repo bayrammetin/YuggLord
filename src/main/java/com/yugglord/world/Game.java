@@ -51,6 +51,7 @@ public final class Game implements Serializable {
                         DivineDemand.accidentQuote(demand.lord),
                         "Maden " + (m + 1) + " • " + (downtime[m] / 20) + " sn durdu" + (korhan ? " • Korku +8" : ""),
                         EVENT_TONE_RED, LORD_EVENT_DURATION_TICKS);
+                emit(WorldEvents.EVT_MINE_HAZARD, mx + 0.5f, my + 0.5f, RESOURCE_NONE, downtime[m] / 20, hazard[m]);
             }
         }
     }
@@ -107,6 +108,16 @@ public final class Game implements Serializable {
     public byte eventTone;
     public long eventUntil;
     public int newestX, newestY;
+    private transient WorldEvents events;
+
+    public WorldEvents events() {
+        if (events == null) events = new WorldEvents();
+        return events;
+    }
+
+    void emit(byte kind, float x, float y, byte item, int amount, int extra) {
+        events().push(kind, x, y, item, amount, extra);
+    }
 
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
@@ -142,6 +153,7 @@ public final class Game implements Serializable {
             miracleTicks = Math.max(miracleTicks, 400);
         }
         announce("Lütuf seçildi: " + Blessings.NAME[blessingId] + " • " + Blessings.SHORT_EFFECT[blessingId]);
+        emit(WorldEvents.EVT_ALTAR_OFFER, 32.5f, 31.05f, RESOURCE_NONE, 0, 1);
         return true;
     }
 
@@ -218,6 +230,8 @@ public final class Game implements Serializable {
             if (chosen >= 0) {
                 hazard[chosen] = (byte) (1 + rng.nextInt(3));
                 downtime[chosen] = Math.max(downtime[chosen], 120);
+                emit(WorldEvents.EVT_MINE_HAZARD, mines.getMineWorldX(chosen) + 0.5f,
+                        mines.getMineWorldY(chosen) + 0.5f, RESOURCE_NONE, downtime[chosen] / 20, hazard[chosen]);
             }
         }
         boolean demandedSacrifice = false;
@@ -232,6 +246,7 @@ public final class Game implements Serializable {
                 DivineDemand.wrathQuote(demand.lord),
                 demandedSacrifice ? "Zorunlu kurban istendi • Korku dalgası" : "Korku dalgası ve maden sarsıntısı",
                 EVENT_TONE_RED, LORD_EVENT_DURATION_TICKS);
+        emit(WorldEvents.EVT_LORD_WRATH, 32.5f, 31.4f, RESOURCE_NONE, demand.wrath, 0);
         if (demand.wrath >= DivineDemand.MAX_WRATH) {
             triggerDefeat(DEFEAT_LORD_WRATH);
         }
@@ -296,6 +311,7 @@ public final class Game implements Serializable {
                 DivineDemand.introBody(lord),
                 DivineDemand.introEffect(lord),
                 EVENT_TONE_GOLD, LORD_EVENT_DURATION_TICKS);
+        events().clear();
     }
 
     public void announce(String s) { news = s; newsUntil = time + 180; }
@@ -343,6 +359,7 @@ public final class Game implements Serializable {
                 || people.getYuggCount() == 0 || !people.sacrifice(this)) return false;
         world.getCentralAltar().sacrificeYuggs(1);
         deaths++;
+        emit(WorldEvents.EVT_SACRIFICE, 32.5f, 31.2f, RESOURCE_NONE, 1, voluntaryMiracle ? 1 : 0);
         if (demand.wrath > 0) {
             demand.wrath = Math.max(0, demand.wrath - (demand.hasBlessing(Blessings.LORD_FAVOR) ? 20 : 10));
         }
@@ -387,7 +404,7 @@ public final class Game implements Serializable {
         geology();
         boolean wrathMineSlow = demand.wrath >= 40 && time % 2 != 0;
         if (!wrathMineSlow && (time % 4 == 0 || obedience >= 60 || (obedience >= 30 && time % 2 == 0))) {
-            mines.updateTick(downtime, demand.lord, isMiracleActive(), time, demand.hasBlessing(Blessings.DEEP_DRILLS));
+            mines.updateTick(downtime, demand.lord, isMiracleActive(), time, demand.hasBlessing(Blessings.DEEP_DRILLS), this);
         }
         routes.tick(this);
         fauna.tick(this);
@@ -420,6 +437,7 @@ public final class Game implements Serializable {
                     DivineDemand.cycleBody(demand.lord, n),
                     "Bölge (" + newestX + ", " + newestY + ") açıldı • " + gift,
                     EVENT_TONE_GOLD, LORD_EVENT_DURATION_TICKS);
+            emit(WorldEvents.EVT_CYCLE_COMPLETE, 32.5f, 31.05f, RESOURCE_NONE, n, 0);
         }
     }
 }

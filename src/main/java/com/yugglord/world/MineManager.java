@@ -383,10 +383,20 @@ public final class MineManager implements java.io.Serializable {
         workNeed[last] = 0;
 
         g.onMineSwapRemoved(mineSlot, last);
-        if (refundMarble > 0) g.store.depositNearest(wx, wy, RESOURCE_MARBLE, refundMarble);
-        if (refundBasalt > 0) g.store.depositNearest(wx, wy, RESOURCE_BASALT, refundBasalt);
+        if (refundMarble > 0) {
+            g.store.depositNearest(wx, wy, RESOURCE_MARBLE, refundMarble);
+            g.emit(WorldEvents.EVT_DELIVERY, wx + 0.5f, wy + 0.5f, RESOURCE_MARBLE, refundMarble, 0);
+        }
+        if (refundBasalt > 0) {
+            g.store.depositNearest(wx, wy, RESOURCE_BASALT, refundBasalt);
+            g.emit(WorldEvents.EVT_DELIVERY, wx + 0.5f, wy + 0.5f, RESOURCE_BASALT, refundBasalt, 0);
+        }
         if (copperInvested > 0) {
-            g.store.depositNearest(wx, wy, RESOURCE_COPPER, copperInvested / 2);
+            int refundCopper = copperInvested / 2;
+            g.store.depositNearest(wx, wy, RESOURCE_COPPER, refundCopper);
+            if (refundCopper > 0) {
+                g.emit(WorldEvents.EVT_DELIVERY, wx + 0.5f, wy + 0.5f, RESOURCE_COPPER, refundCopper, 0);
+            }
         }
         return true;
     }
@@ -536,6 +546,10 @@ public final class MineManager implements java.io.Serializable {
     }
 
     void updateTick(int[] downtime, int lord, boolean miracleActive, long time, boolean deepDrills) {
+        updateTick(downtime, lord, miracleActive, time, deepDrills, null);
+    }
+
+    void updateTick(int[] downtime, int lord, boolean miracleActive, long time, boolean deepDrills, Game game) {
         for (int m = 0; m < mineCount; m++) {
             if (!built[m] || (downtime != null && downtime[m] > 0)) continue;
             int openTunnels = unlockedTunnelCounts[m];
@@ -571,6 +585,9 @@ public final class MineManager implements java.io.Serializable {
 
                     internalReserves[m * MAX_ITEM_TYPES + oreType] += producedUnits;
                     totalReserveStored[m] += producedUnits;
+                    if (game != null && producedUnits > 0) {
+                        game.emit(WorldEvents.EVT_MINE_PRODUCE, worldX[m] + 0.5f, worldY[m] + 0.5f, oreType, producedUnits, m);
+                    }
                 }
             }
         }

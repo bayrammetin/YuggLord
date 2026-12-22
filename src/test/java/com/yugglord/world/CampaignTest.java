@@ -1345,6 +1345,90 @@ public class CampaignTest {
         }
     }
 
+    private static boolean hasEvent(WorldEvents ev, byte kind) {
+        for (int i = 0; i < ev.size(); i++) {
+            if (ev.kind(i) == kind) return true;
+        }
+        return false;
+    }
+
+    private static void testWorldEventsAndSerialization() throws Exception {
+        // 1) Ring buffer üst limiti (CAPACITY) taşma olmadan korunmalı
+        WorldEvents buf = new WorldEvents();
+        for (int i = 0; i < 320; i++) {
+            buf.push(WorldEvents.EVT_DELIVERY, i, i + 0.5f, RESOURCE_COPPER, i, 0);
+        }
+        check(buf.size() == WorldEvents.CAPACITY, "WorldEvents bounded at CAPACITY");
+        check(buf.amount(0) == 320 - WorldEvents.CAPACITY && buf.amount(buf.size() - 1) == 319,
+                "WorldEvents keeps newest events in FIFO order");
+        buf.clear();
+        check(buf.isEmpty() && buf.size() == 0, "WorldEvents clears cleanly");
+
+        // 2) Gerçek oyun akışında olaylar tetiklenmeli (sunu, döngü, teslimat, harcama, üretim, kurban, öfke/kaza)
+        Game g = new Game(DivineDemand.LORD_KORHAN);
+        check(g.events().isEmpty(), "Initial deposits do not emit frame-0 events");
+        assign(g, JOB_HAUL_TO_ALTAR);
+        assign(g, JOB_HAUL_TO_ALTAR);
+        boolean sawOffer = false, sawCycle = false;
+        for (int t = 0; t < 420 && g.demand.level() == 0; t++) {
+            g.tick();
+            if (hasEvent(g.events(), WorldEvents.EVT_ALTAR_OFFER)) sawOffer = true;
+            if (hasEvent(g.events(), WorldEvents.EVT_CYCLE_COMPLETE)) sawCycle = true;
+        }
+        check(sawOffer && sawCycle, "Altar offer and cycle completion emit events");
+        g.events().clear();
+
+        // Lütuf seçimi ve üretim/teslimat/harcama olayları
+        check(g.chooseBlessing(g.demand.getPendingChoice(0)), "Choose blessing for event check");
+        check(hasEvent(g.events(), WorldEvents.EVT_ALTAR_OFFER), "Blessing choice emits altar burst event");
+        g.events().clear();
+
+        int foundry = build(g, Sites.FOUNDRY);
+        assign(g, JOB_CRAFTER);
+        assign(g, JOB_GATHER_COPPER);
+        boolean sawSpend = false, sawCraft = false, sawDelivery = false;
+        for (int t = 0; t < 1200 && !(sawSpend && sawCraft && sawDelivery); t++) {
+            g.tick();
+            if (hasEvent(g.events(), WorldEvents.EVT_SPEND)) sawSpend = true;
+            if (hasEvent(g.events(), WorldEvents.EVT_CRAFT_DONE)) sawCraft = true;
+            if (hasEvent(g.events(), WorldEvents.EVT_DELIVERY)) sawDelivery = true;
+        }
+        check(sawSpend && sawCraft && sawDelivery,
+                "Construction spend (" + sawSpend + "), craft done (" + sawCraft + ") and delivery (" + sawDelivery + ") emit events");
+        check(g.sites.built[foundry], "Foundry was built during event check");
+        g.events().clear();
+
+        // Kurban + Lord öfkesi / maden kazası olayları
+        g.store.deposit(0, RESOURCE_MARBLE, 20);
+        g.store.deposit(0, RESOURCE_BASALT, 20);
+        int m = mine(g);
+        check(m == 0, "Mine blueprint created");
+        g.mines.completeBuild(m);
+        g.demand.wrath = 40;
+        g.demand.sacrifices = 1;
+        check(g.sacrifice(), "Sacrifice emits event");
+        check(hasEvent(g.events(), WorldEvents.EVT_SACRIFICE), "EVT_SACRIFICE emitted");
+        g.events().clear();
+
+        g.demand.patienceTicks = 1;
+        g.tick();
+        check(hasEvent(g.events(), WorldEvents.EVT_LORD_WRATH) && hasEvent(g.events(), WorldEvents.EVT_MINE_HAZARD),
+                "Wrath strike emits EVT_LORD_WRATH and EVT_MINE_HAZARD");
+
+        // 3) GameSave sonrası transient events() null olmamalı ve kullanılabilir olmalı
+        Path saveFile = Files.createTempFile(Path.of("build"), "events-", ".dat");
+        try {
+            GameSave.write(g, saveFile);
+            Game loaded = GameSave.read(saveFile);
+            check(loaded.events() != null && loaded.events().isEmpty(), "Deserialized game starts with clean WorldEvents");
+            loaded.emit(WorldEvents.EVT_BUILD_COMPLETE, 32.5f, 32.5f, RESOURCE_NONE, 0, 1);
+            check(loaded.events().size() == 1 && loaded.events().kind(0) == WorldEvents.EVT_BUILD_COMPLETE,
+                    "Deserialized game WorldEvents accepts events");
+        } finally {
+            Files.deleteIfExists(saveFile);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         for(int i=0;i<3;i++)campaign(i);
         productionAndSave();
@@ -1358,6 +1442,7 @@ public class CampaignTest {
         patienceWrathAndFailState();
         lordMechanicsAndEvents();
         blessingsAndPacing();
+        testWorldEventsAndSerialization();
         System.out.println("CampaignTest: "+tests+" checks passed");
     }
 }

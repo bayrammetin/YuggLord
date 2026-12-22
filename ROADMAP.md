@@ -71,7 +71,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 ## Aşama 4: Atmosfer, Görsel Cila ve Ses Tasarımı (Game Feel / Juice)
 *Amaç: Statik harita hissini kırıp karanlık fantezi atmosferini her tıklamada ve her üretimde hissettirmek.*
 
-- [ ] **4.1 — Parçacık Efektleri ve Yüzen Bildirimler:**
+- [x] **4.1 — Parçacık Efektleri ve Yüzen Bildirimler:**
   - Dökümhane bacalarından duman ve kıvılcım, taş/maden kazarken toz parçacıkları, sunak sunularında altın parıltısı, kurban ve maden kazalarında kırmızı/duman uyarı efektleri.
   - Kaynak teslimatlarında, harcamalarda ve üretim tamamlandığında kare üzerinde kısa süreli yüzen `+10 Bakır`, `-15 Bazalt` bildirimleri ve kritik anlarda hafif kamera tepkisi.
 - [ ] **4.2 — Yaşayan Dünya Görselliği:**
