@@ -86,6 +86,73 @@ public class UnitAnimatorTest {
         check(swung, "Kaynak toplayan Yugg kazma sallar");
     }
 
+    /** Her toplamada alet tam bir kez, ürün çıkmadan önce ve vuruş karesinde iner. */
+    private static void impactMatchesHarvest() {
+        Game g = new Game(0);
+        g.people.assignIdleWorkerToJob(TileConstants.JOB_GATHER_COPPER);
+        g.people.assignIdleWorkerToJob(TileConstants.JOB_GATHER_MUSHROOM);
+        UnitAnimator a = new UnitAnimator();
+        boolean[] windUp = new boolean[g.people.getYuggCount()];
+        int[] impacts = new int[windUp.length], harvests = new int[windUp.length];
+        int[] sinceImpact = new int[windUp.length];
+        boolean[] carrying = new boolean[windUp.length];
+        for (int f = 0; f < 18000; f++) {
+            if (f % 3 == 0) g.tick();
+            a.update(g, 1f / 60f, 1f);
+            int strikers = 0;
+            for (int i = 0; i < windUp.length; i++) {
+                sinceImpact[i]++;
+                boolean harvesting = g.people.getState(i) == com.yugglord.world.YuggColonyManager.STATE_HARVESTING;
+                if (a.working[i] && a.swingFrame(i) < 2) windUp[i] = true;
+                if (a.working[i] && a.swingFrame(i) == 2 && windUp[i]) {
+                    strikers++;
+                    impacts[i]++;
+                    windUp[i] = false;
+                    sinceImpact[i] = 0;
+                    boolean mushroom = g.people.getJobRole(i) == TileConstants.JOB_GATHER_MUSHROOM;
+                    check(a.workKind[i] == (mushroom ? UnitAnimator.WORK_GATHER : UnitAnimator.WORK_PICK), "Poz mesleğe uymalı");
+                }
+                boolean loaded = !harvesting && g.people.getCarriedItemAmount(i) > 0;
+                if (loaded && !carrying[i] && g.people.getState(i) == com.yugglord.world.YuggColonyManager.STATE_WALK_TO_STORAGE_DROP
+                        && g.people.getJobRole(i) != TileConstants.JOB_IDLE) {
+                    harvests[i]++;
+                    check(sinceImpact[i] <= 24, "Vuruş üründen hemen önce olmalı: " + sinceImpact[i] + " kare");
+                }
+                carrying[i] = loaded;
+            }
+            check(a.impactCount == strikers, "Ses ve toz yalnızca vuruş karesinde çıkmalı, kare " + f);
+        }
+        int total = 0;
+        for (int i = 0; i < impacts.length; i++) {
+            check(impacts[i] == harvests[i] || impacts[i] == harvests[i] + 1, "Her toplamada bir vuruş: " + impacts[i] + " / " + harvests[i]);
+            total += impacts[i];
+        }
+        check(total > 10, "Yeterince toplama izlenmeli: " + total);
+        for (int f = 0; f < 60; f++) {
+            a.update(g, 1f / 60f, 0f);
+            check(a.impactCount == 0, "Duraklatılınca vuruş çıkmamalı");
+        }
+    }
+
+    private static void everyJobHasItsOwnPose() {
+        Game g = new Game(1);
+        for (int i = 0; i < 4; i++) g.people.assignIdleWorkerToJob(TileConstants.JOB_HUNTER);
+        g.fauna.interact(g, 0, false);
+        for (int x = 26; x < 40 && g.sites.size == 0; x++) g.sites.build(g, com.yugglord.world.Sites.SHRINE, x, 37);
+        UnitAnimator a = new UnitAnimator();
+        boolean hammer = false, spear = false;
+        for (int f = 0; f < 7200 && !(hammer && spear); f++) {
+            if (f % 3 == 0) g.tick();
+            a.update(g, 1f / 60f, 1f);
+            for (int i = 0; i < a.impactCount; i++) {
+                hammer |= a.impactKind[i] == UnitAnimator.WORK_HAMMER;
+                spear |= a.impactKind[i] == UnitAnimator.WORK_SPEAR;
+            }
+        }
+        check(hammer, "İnşaatçı çekiç sallar");
+        check(spear, "Avcı mızrak saplar");
+    }
+
     public static void main(String[] args) {
         int[] total = new int[4];
         for (int lord = 0; lord < 3; lord++) {
@@ -97,6 +164,8 @@ public class UnitAnimatorTest {
         for (int d = 0; d < 4; d++) check(total[d] > 100, "Dört yön de kullanılmalı: " + java.util.Arrays.toString(total));
         standsStillWhenPaused();
         harvestersSwing();
+        impactMatchesHarvest();
+        everyJobHasItsOwnPose();
         System.out.println("UnitAnimatorTest: " + tests + " checks passed (sağ, sol, ön, arka: "
                 + java.util.Arrays.toString(total) + ")");
     }

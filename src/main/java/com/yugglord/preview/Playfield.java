@@ -238,7 +238,6 @@ class Playfield extends ApplicationAdapter {
         sprite(r,sx(x)-dw*.5f+offPxX,sy(y)+base*.5f-dh+offPxY,dw,dh,color,alpha);
     }
     private static final float YUGG_SCALE=.90f, ANIMAL_SCALE=.90f;
-    private static final float[] SWING_TIME={.34f,.44f,.70f,1f};
 
     /** Birim karesini ayak tabanından yerleştirir; sola bakan birim aynalanır. */
     private void stand(TextureRegion r,float x,float footY,float scale,boolean mirror,float stretch,float liftPx,float alpha){
@@ -294,10 +293,7 @@ class Playfield extends ApplicationAdapter {
             return;
         }
         if(units.working[i]){
-            float phase=(workAnimTime*1.15f+i*.37f)%1f;
-            int swing=0;
-            while(phase>=SWING_TIME[swing])swing++;
-            stand(art.yuggWork[swing],x+units.workShift[i],foot,YUGG_SCALE,t.lookLeft[i],1f,0f,1f);
+            stand(art.yuggWork[units.workKind[i]][units.swingFrame(i)],x+units.workShift[i],foot,YUGG_SCALE,t.lookLeft[i],1f,0f,1f);
             return;
         }
         x+=units.workShift[i];

@@ -16,6 +16,14 @@ import com.yugglord.world.YuggColonyManager;
  */
 final class UnitAnimator {
     static final byte RIGHT = 0, LEFT = 1, DOWN = 2, UP = 3;
+    /** İş türleri; Art.yuggWork satırlarıyla aynı sırada. */
+    static final byte WORK_PICK = 0, WORK_HAMMER = 1, WORK_GATHER = 2, WORK_SPEAR = 3, WORK_CRAFT = 4;
+    /** Salınımın dört karesinin bittiği anlar: geriye alma, kaldırma, vuruş, toparlanma. */
+    private static final float[] SWING_END = {.22f, .45f, .78f, 1f};
+    private static final float IMPACT = SWING_END[1];
+    /** Süresi simülasyonda belli olmayan işlerin salınımı (sn). */
+    private static final float BUILD_SWING = 0.80f, CRAFT_SWING = 0.95f, LAIR_SWING = 0.75f;
+    private static final float SETTLE_DISTANCE = 0.12f; // İşe bu kadar yaklaşan Yugg adımını bitirmiş sayılır (kare)
 
     private static final float SNAP_DISTANCE = 2.5f;   // Daha büyük sıçrama ışınlanmadır (madenden çıkış, yeni doğum)
     private static final float FOLLOW_RATE = 16f;      // Yugg ve binek konumunun simülasyona yetişme hızı (1/sn)
@@ -106,9 +114,20 @@ final class UnitAnimator {
     final Track mounts = new Track(Fauna.MAX_MOUNTS);
     final boolean[] working = new boolean[YuggColonyManager.MAX_YUGGS];
     final float[] workShift = new float[YuggColonyManager.MAX_YUGGS];
+    final byte[] workKind = new byte[YuggColonyManager.MAX_YUGGS];
+    private final float[] swing = new float[YuggColonyManager.MAX_YUGGS];
+    private final boolean[] struck = new boolean[YuggColonyManager.MAX_YUGGS];
+
+    /** Bu karede aletin indiği yerler; ses ve toz bunlardan üretilir. Her update çağrısında yenilenir. */
+    static final int MAX_IMPACTS = 64;
+    int impactCount;
+    final float[] impactX = new float[MAX_IMPACTS], impactY = new float[MAX_IMPACTS];
+    final byte[] impactKind = new byte[MAX_IMPACTS];
+    /** Toplamada kaynak türü, üretimde yapı türü. */
+    final byte[] impactOn = new byte[MAX_IMPACTS];
 
     void reset() {
-        yuggs.count = fauna.count = mounts.count = 0;
+        yuggs.count = fauna.count = mounts.count = impactCount = 0;
     }
 
     /** @param worldSpeed oyun hızı çarpanı; duraklatıldığında 0 */
@@ -118,12 +137,22 @@ final class UnitAnimator {
         float speed = Math.max(1f, worldSpeed);
         float follow = dt <= 0f ? 1f : 1f - (float) Math.exp(-dt * FOLLOW_RATE * speed);
 
+        impactCount = 0;
         YuggColonyManager p = g.people;
         int n = p.getYuggCount();
         for (int i = 0; i < n; i++) {
             move(yuggs, i, p.getTilePosX(i), p.getTilePosY(i), dt, Float.MAX_VALUE, follow, DOWN);
             if (i >= yuggs.count) workShift[i] = 0f;
-            working[i] = !yuggs.walking(i) && isAtWork(g, i);
+            byte kind = workKind(g, i);
+            if (kind >= 0 && Math.hypot(p.getTilePosX(i) - yuggs.x[i], p.getTilePosY(i) - yuggs.y[i]) < SETTLE_DISTANCE) {
+                yuggs.still[i] = STOP_DELAY;
+            }
+            boolean started = !working[i];
+            working[i] = !yuggs.walking(i) && kind >= 0;
+            if (working[i]) {
+                workKind[i] = kind;
+                swing(g, i, dt * worldSpeed, started, dt <= 0f);
+            }
             float shift = working[i] ? (yuggs.lookLeft[i] ? WORK_SIDE_STEP : -WORK_SIDE_STEP) : 0f;
             workShift[i] += (shift - workShift[i]) * (1f - (float) Math.exp(-dt * 12f * speed));
         }
@@ -149,15 +178,69 @@ final class UnitAnimator {
         else if (dt > 0f) t.advance(i, tx, ty, dt, maxStep, follow);
     }
 
-    /** Yugg şu an elinde kazmayla çalışıyor mu? */
-    private static boolean isAtWork(Game g, int i) {
+    /** Çalışan Yugg'un çizilecek salınım karesi: 0..3. */
+    int swingFrame(int i) {
+        int f = 0;
+        while (f < 3 && swing[i] >= SWING_END[f]) f++;
+        return f;
+    }
+
+    /** Salınımı ilerletir; toplama ve avda kalan süreden okur, böylece alet ürün çıkmadan hemen önce iner. */
+    private void swing(Game g, int i, float seconds, boolean started, boolean still) {
         YuggColonyManager p = g.people;
-        if (p.sleeping[i] || p.mounted[i]) return false;
-        byte state = p.getState(i);
-        if (state == YuggColonyManager.STATE_HARVESTING || state == YuggColonyManager.STATE_BUILD_WORK
-                || state == YuggColonyManager.STATE_LAIR_WORK) return true;
-        if (p.getJobRole(i) != TileConstants.JOB_CRAFTER || p.getCarriedItemAmount(i) > 0) return false;
-        int s = g.sites.at((int) Math.floor(p.getTilePosX(i)), (int) Math.floor(p.getTilePosY(i)));
-        return s >= 0 && g.sites.built[s] && !g.sites.paused[s] && Sites.works(g.sites.type[s]);
+        byte state = p.getState(i), kind = workKind[i];
+        float before = swing[i];
+        if (state == YuggColonyManager.STATE_HARVESTING) {
+            swing[i] = progress(p.getWorkTicksLeft(i), YuggColonyManager.HARVEST_DURATION_TICKS);
+        } else if (state == YuggColonyManager.STATE_HUNT_WALK) {
+            swing[i] = progress(p.getWorkTicksLeft(i), YuggColonyManager.HUNT_DURATION_TICKS);
+        } else if (still) {
+            swing[i] = (i * .37f) % 1f; // Tek karelik ekran görüntüsünde herkes aynı pozda durmasın
+        } else {
+            float period = kind == WORK_HAMMER ? BUILD_SWING : (kind == WORK_CRAFT ? CRAFT_SWING : LAIR_SWING);
+            swing[i] = started ? 0f : (swing[i] + seconds / period) % 1f;
+        }
+        if (started || swing[i] < IMPACT || swing[i] < before) struck[i] = false;
+        if (swing[i] < IMPACT || struck[i] || seconds <= 0f) return;
+        struck[i] = true;
+        if (impactCount == MAX_IMPACTS) return;
+        int n = impactCount++;
+        int tx = (int) Math.floor(p.getTilePosX(i)), ty = (int) Math.floor(p.getTilePosY(i));
+        int site = kind == WORK_CRAFT ? g.sites.at(tx, ty) : -1;
+        impactX[n] = yuggs.x[i] + (yuggs.lookLeft[i] ? -.08f : .08f);
+        impactY[n] = yuggs.y[i] + .20f;
+        impactKind[n] = kind;
+        impactOn[n] = site >= 0 ? (byte) g.sites.type[site] : YuggColonyManager.jobToResourceType(p.getJobRole(i));
+    }
+
+    private static float progress(int left, int total) {
+        return Math.max(0f, Math.min(.999f, 1f - left / (float) total));
+    }
+
+    /** Yugg'un şu an yaptığı iş; çalışmıyorsa -1. */
+    private static byte workKind(Game g, int i) {
+        YuggColonyManager p = g.people;
+        if (p.sleeping[i] || p.mounted[i]) return -1;
+        byte role = p.getJobRole(i);
+        switch (p.getState(i)) {
+            case YuggColonyManager.STATE_HARVESTING -> {
+                return role == TileConstants.JOB_GATHER_MUSHROOM ? WORK_GATHER : WORK_PICK;
+            }
+            case YuggColonyManager.STATE_BUILD_WORK -> {
+                return WORK_HAMMER;
+            }
+            case YuggColonyManager.STATE_LAIR_WORK -> {
+                return p.getCarriedItemAmount(i) > 0 ? WORK_GATHER : WORK_SPEAR; // Yemle yatıştırma veya temizleme
+            }
+            case YuggColonyManager.STATE_HUNT_WALK -> {
+                // Sayaç ancak hayvanın yanına varınca işler
+                return p.getWorkTicksLeft(i) < YuggColonyManager.HUNT_DURATION_TICKS ? WORK_SPEAR : -1;
+            }
+            default -> {
+                if (role != TileConstants.JOB_CRAFTER || p.getCarriedItemAmount(i) > 0) return -1;
+                int s = g.sites.at((int) Math.floor(p.getTilePosX(i)), (int) Math.floor(p.getTilePosY(i)));
+                return s >= 0 && g.sites.built[s] && !g.sites.paused[s] && Sites.works(g.sites.type[s]) ? WORK_CRAFT : -1;
+            }
+        }
     }
 }

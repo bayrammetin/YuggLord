@@ -14,6 +14,7 @@ public final class YuggColonyManager implements java.io.Serializable {
 
     public static final int MAX_YUGGS = 2048;
     public static final short CARRY_CAPACITY_PER_YUGG = 10;
+    public static final short HUNT_DURATION_TICKS = 15;
     public static final short HARVEST_DURATION_TICKS = 10; // 20 TPS'de 0.5 saniye kazım süresi
     public static final float MOVE_SPEED_TILES_PER_TICK = 0.15f; // Saniyede 3 kare yürüme hızı
 
@@ -1042,7 +1043,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 states[i] = STATE_HUNT_WALK;
                 targetTileX[i] = g.fauna.x[bestIdx];
                 targetTileY[i] = g.fauna.y[bestIdx];
-                timerTicks[i] = 15;
+                timerTicks[i] = HUNT_DURATION_TICKS;
             }
             return true;
         }
@@ -1104,7 +1105,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         states[i] = STATE_HUNT_WALK;
         targetTileX[i] = g.fauna.x[bestIdx];
         targetTileY[i] = g.fauna.y[bestIdx];
-        timerTicks[i] = 15;
+        timerTicks[i] = HUNT_DURATION_TICKS;
         return true;
     }
 
@@ -2325,6 +2326,11 @@ public final class YuggColonyManager implements java.io.Serializable {
 
     public byte getJobRole(int id) {
         return jobRoles[id];
+    }
+
+    /** Süren işin (toplama, av, üretim) kalan simülasyon adımı. */
+    public int getWorkTicksLeft(int id) {
+        return timerTicks[id];
     }
 
     public byte getState(int id) {

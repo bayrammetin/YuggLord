@@ -14,12 +14,15 @@ class SpriteSheet {
 
     public static void main(String[] args) throws Exception {
         // Yugg: yan, ön, arka yürüyüş ve kazma sallama. Hedef boy: ilk satırdaki en uzun poz 46 piksel.
-        convert("yugg_sheet_raw.jpg", "yugg_sheet.png", 46, false);
+        double yugg = convert("yugg_sheet_raw.jpg", "yugg_sheet.png", 46, false, 0);
+        // Meslekler: çekiç, mantar toplama, mızrak, tokmak ve maşa. Ölçek yürüyüş sayfasıyla aynıdır, topuklar hizalanır.
+        convert("yugg_jobs_raw.jpg", "yugg_jobs.png", 0, false, yugg);
         // Fauna: kertenkele yan, böcek yan, kertenkele ön/arka, böcek ön/arka. Hedef en: 62 piksel.
-        convert("fauna_sheet_raw.jpg", "fauna_sheet.png", 62, true);
+        convert("fauna_sheet_raw.jpg", "fauna_sheet.png", 62, true, 0);
     }
 
-    static void convert(String in, String out, int target, boolean byWidth) throws Exception {
+    /** @param fixedStep 0 ise ölçek hedef boydan hesaplanır; değilse bir oyun pikselinin ham sayfadaki boyu. Kullanılan ölçek döner. */
+    static double convert(String in, String out, int target, boolean byWidth, double fixedStep) throws Exception {
         BufferedImage src = ImageIO.read(new File("assets/textures/" + in));
         int w = src.getWidth(), h = src.getHeight();
         int key = src.getRGB(4, 4);
@@ -41,20 +44,36 @@ class SpriteSheet {
         for (int c = 0; c < (byWidth ? GRID * GRID : GRID); c++) {
             largest = Math.max(largest, byWidth ? box[c][2] - box[c][0] + 1 : box[c][3] - box[c][1] + 1);
         }
-        double step = largest / (double) target;
+        boolean jobs = fixedStep > 0;
+        double step = jobs ? fixedStep : largest / (double) target;
 
         BufferedImage sheet = new BufferedImage(CELL * GRID, CELL * GRID, BufferedImage.TYPE_INT_ARGB);
         for (int c = 0; c < GRID * GRID; c++) {
             double axis = bodyAxis(owner, box[c], w, c, !byWidth && c >= 12);
+            if (jobs) {
+                int first = c - c % GRID;
+                axis = heel(owner, box[c], w, c) + bodyAxis(owner, box[first], w, first, true) - heel(owner, box[first], w, first);
+                if (c / GRID == 2) axis += 5 * step; // Mızrağın ucu hücreye sığsın
+            }
             for (int py = 0; py < CELL; py++) for (int px = 0; px < CELL; px++) {
                 double x0 = axis + (px - CELL / 2.0) * step, y0 = box[c][3] + 1 - (BASELINE - py) * step;
                 int argb = sample(src, alpha, owner, w, h, c, x0, y0, step, key);
                 if (argb != 0) sheet.setRGB((c % GRID) * CELL + px, (c / GRID) * CELL + py, argb);
             }
         }
-        if (!byWidth) orderYuggWalk(sheet);
+        if (!byWidth && !jobs) orderYuggWalk(sheet);
         ImageIO.write(sheet, "png", new File("assets/textures/" + out));
         System.out.println(out + ": " + sheet.getWidth() + " x " + sheet.getHeight());
+        return step;
+    }
+
+    /** Arka ayağın topuğu: yere değen en soldaki piksel. Eğilirken yere uzanan eller hizayı bozmaz. */
+    static int heel(int[] owner, int[] box, int w, int cell) {
+        int left = box[2];
+        for (int y = box[3] - (box[3] - box[1]) / 16; y <= box[3]; y++) for (int x = box[0]; x <= box[2]; x++) {
+            if (owner[y * w + x] == cell) left = Math.min(left, x);
+        }
+        return left;
     }
 
     /**

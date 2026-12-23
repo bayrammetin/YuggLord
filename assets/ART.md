@@ -26,6 +26,7 @@ Tüm dokular oyunun karanlık fantezi izometrik/3-4 piksel sanat temasına uygun
 | **6 Seviyeli Madenler** | `mine_lvl1.png` .. `mine_lvl6.png` | `128 × 128` yüksek çözünürlüklü doku; haritada S1–S2, S3–S4 ve S5–S6 kademeli büyüyerek çizilir |
 | **Koloni & İşleme Yapıları (7)** | `house.png`, `temple.png`, `smelter.png`, `mason.png`, `dump.png`, `farm.png`, `still.png` | `80 × 80` izometrik konut, tapınak, dökümhane, taş atölyesi, atık sahası, mantar bağı ve imbik |
 | **Birimler, Fauna & Vagon** | `yugg_sheet.png`, `fauna_sheet.png` | `256 × 256`, `64 × 64` hücre, ayak tabanı 61. satırda. Yugg satırları: yan, ön, arka yürüyüş ve kazma. Fauna satırları: kertenkele yan, böcek yan, kertenkele ön/arka (2 + 2), böcek ön/arka (2 + 2). Yan kareler sağa bakar, sola bakan birim oyunda aynalanır |
+| **Meslek pozları** | `yugg_jobs.png` | `256 × 256`, `64 × 64` hücre. Satırlar: çekiç (inşaatçı), eğilip toplama (mantarcı), mızrak (avcı), tokmak ve maşa (üretim işçisi). Kareler: geriye alma, kaldırma, vuruş, toparlanma |
 | **Eski birim kareleri** | `yugg_walk_24x24.png`, `yugg_walk_16x16.png`, `beetle0..1.png`, `lizard0..1.png` | Artık oyunda çizilmez; tasarım referansı olarak durur |
 | **Cevher, Malzeme & İksirler (17)** | `marble_24`, `copper_24`, `basalt_24`, `mushroom_24`, `coal_24`, `tin_24`, `iron_24`, `slag_24`, `bramit_24`, `ramtin_24`, `ingot_24`, `block_24`, `extract_24`, `liquor_24`, `salve_24`, `fuel_24`, `meat_24` | Yüzey kaynakları (`24 × 24`), derin cevherler, külçe/blok, imbik iksirleri ve et (`40 × 40`) |
 | **Açılış Sinematiği & Ana Menü** | `intro_sky.png`, `intro_ridge.png`, `intro_valley.png`, `intro_ledge.png`, `intro_sprites.png`, `logo_yugg_lord.png` | `1000 × 562` nearest-neighbor 16-bit hilal aylı gökyüzü, karanlık dağ sırtları geçişi, vadi sahnesi, ön plan kaya katmanı, vagon/fauna/obsidyen buton atlası (`512 × 256`) ve taş-bronz başlık (`378 × 220`) |
@@ -37,7 +38,7 @@ Proje kökünden JDK 21 ile çalıştırılabilen ses üreticileri:
 | `java tools/Chimes.java` | [Sesler](sound) içinde düğme için `tap.wav`, inşaat için `stone.wav`, sunu için `offering.wav` ve yükseliş için `ascent.wav` |
 | `java tools/IntroMusic.java` | Açılış inişi ve ana menü döngüsü için senkronize uzak vurmalı davul (`intro_drums.wav`) ve tam gövdeli ritmik-melodik vurmalı (`intro_melody.wav`) katmanları |
 
-Birim kareleri Gemini ile üretilen `yugg_sheet_raw.jpg` (yeşil zemin) ve `fauna_sheet_raw.jpg` (macenta zemin) sayfalarından `java tools/SpriteSheet.java` ile kesilir. Yön, adım ve yumuşatma [UnitAnimator.java](../src/main/java/com/yugglord/preview/UnitAnimator.java) içindedir.
+Birim kareleri Gemini ile üretilen `yugg_sheet_raw.jpg` ve `yugg_jobs_raw.jpg` (yeşil zemin) ile `fauna_sheet_raw.jpg` (macenta zemin) sayfalarından `java tools/SpriteSheet.java` ile kesilir. Yön, adım ve yumuşatma [UnitAnimator.java](../src/main/java/com/yugglord/preview/UnitAnimator.java) içindedir.
 
 *(Not: Eski geçici geometrik doku üreticisi [PixelArt.java](../tools/PixelArt.java) arşiv amaçlı durmaktadır; çalıştırılırsa el çizimi tematik PNG dokuların üzerine yazacağı için çalıştırılmamalıdır.)*
 
