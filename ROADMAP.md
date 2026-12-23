@@ -107,7 +107,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
   - Binalarda hareketli ateş, çark ve duman; üç aşamalı inşaat görünümü.
 - [x] **6.3 — Kalıcı Ayarlar:** Ses, tam ekran, ızgara, yazı boyutu, renk körlüğü paleti ve tuş atama.
 - [x] **6.4 — İngilizce:** Metinlerin `assets/lang` dosyalarına taşınması ve eksik çeviriyi yakalayan `LangTest`.
-- [ ] **6.5 — Belgelerin Güncellenmesi:**
+- [x] **6.5 — Belgelerin Güncellenmesi:**
   - Aşama 2.2'de eklenen kanal, ray ve vagon sistemi sonradan oyundan kaldırıldı. `ARCHITECTURE.md`, `README.md` (4. adım) ve `assets/ART.md` içindeki eski anlatımın temizlenmesi.
   - README'deki sunu ödülleri ile test sayısının güncel oyuna göre düzeltilmesi.
 - [ ] **6.6 — Gömülü Yazı Tipi:**

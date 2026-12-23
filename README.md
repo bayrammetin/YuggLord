@@ -95,7 +95,7 @@ Metinler `assets/lang/tr.properties` ve `assets/lang/en.properties` dosyalarınd
 
 | PowerShell komutu | Sonuç |
 |---|---|
-| `.\run_tests.bat ci` | Grafik penceresi açmadan altı test grubunu çalıştırır. LibGDX bağımlılıkları indirilmişse ekran sınıflarını da derler ve birim animasyonu testini çalıştırır. JDK 21 yeterlidir. |
+| `.\run_tests.bat ci` | Grafik penceresi açmadan dokuz test sınıfını çalıştırır. LibGDX bağımlılıkları indirilmişse ekran sınıflarını da derler ve dört test sınıfını daha (animasyon, bina görselleri, ayarlar, dil) çalıştırır. JDK 21 yeterlidir. |
 | `.\run_preview.bat --check` | LibGDX ile altı oyun içi görüntü üretir (`build/view0.png` – `build/view5.png`). |
 | `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |
 | `.\package_windows.ps1` | JDK 21 içindeki `jpackage` ile `build/windows/YuggLord/YuggLord.exe` ve çalışma dosyalarını üretir. |
