@@ -18,8 +18,20 @@ import static com.yugglord.world.TileConstants.*;
 import static com.yugglord.world.MineManager.*;
 
 public final class MapPreviewApp extends Playfield {
-    private static final Path SAVE=Path.of(System.getProperty("jpackage.app-path","YuggLord.exe"))
-            .toAbsolutePath().getParent().resolve("saves/colony.dat");
+    private static boolean isMacOs() {
+        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac");
+    }
+
+    static Path resolveSavePath() {
+        String appPath = System.getProperty("jpackage.app-path");
+        if (isMacOs() && appPath != null && !appPath.isBlank()) {
+            return Path.of(System.getProperty("user.home"), "Library", "Application Support", "YuggLord", "saves", "colony.dat");
+        }
+        return Path.of(appPath == null || appPath.isBlank() ? "YuggLord.exe" : appPath)
+                .toAbsolutePath().getParent().resolve("saves/colony.dat");
+    }
+
+    private static final Path SAVE = resolveSavePath();
     private static final int WORK=1, BUILD=2, STOCK=3, HELP=4, MINE=5, SITE=6, ANIMAL=7, CAVE=8, MOUNTS=9,
             RUIN=10, VEIN=11, LAIR=12;
     private static final String[] JOBS={"Boşta","Bakır","Mermer","Bazalt","Mantar","Sunak taşıyıcısı",
@@ -49,13 +61,18 @@ public final class MapPreviewApp extends Playfield {
 
 
     public static void main(String[] args){
+        if(isMacOs()){
+            System.setProperty("java.awt.headless","true");
+        }
         Lwjgl3ApplicationConfiguration cfg=new Lwjgl3ApplicationConfiguration();
         cfg.setTitle("Yugg Lord");
         cfg.setWindowedMode(1280,760);
         cfg.setWindowSizeLimits(880,560,-1,-1);
 
         cfg.setForegroundFPS(60);
-        cfg.setWindowIcon("assets/textures/altar_golden_128.png");
+        if(!isMacOs()){
+            cfg.setWindowIcon("assets/textures/altar_golden_128.png");
+        }
         MapPreviewApp app=new MapPreviewApp();
         if(args.length>0){
             switch(args[0]){

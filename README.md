@@ -4,9 +4,11 @@ Yugg Lord, dağlık bir dünyada geçen karanlık fantezi temalı 2D izometrik/�
 
 ![Taşata'nın ilk sunusu, işçi atamaları ve merkezdeki altın sunak](docs/koloni.png)
 
-## İndirme ve Kurulum (Windows — Önerilen)
+## İndirme ve Kurulum (Windows & macOS)
 
 Oyunu oynamak veya test etmek için **Java, JDK, Maven veya terminal gerekmez.**
+
+### Windows (x64)
 
 1. En güncel Windows paketini indir:
    [**YuggLord-Windows-x64.zip indir (GitHub Releases)**](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-Windows-x64.zip)
@@ -16,16 +18,35 @@ Oyunu oynamak veya test etmek için **Java, JDK, Maven veya terminal gerekmez.**
 3. `YuggLord.exe` dosyasına çift tıklayarak oyunu başlat.
    - Uygulama dijital imzalı olmadığı için Windows SmartScreen *"Bilinmeyen yayıncı"* uyarısı gösterirse **Ek bilgi → Yine de çalıştır** seçeneğini kullan.
 
+### macOS (Apple Silicon & Intel)
+
+1. Mac işlemcine uygun paketi indir:
+   - **Apple Silicon (M1 / M2 / M3 / M4):** [**YuggLord-macOS-arm64.dmg indir (GitHub Releases)**](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-macOS-arm64.dmg)
+   - **Intel Mac:** [**YuggLord-macOS-x64.dmg indir (GitHub Releases)**](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-macOS-x64.dmg)
+2. İndirdiğin `.dmg` dosyasını aç ve `YuggLord.app` uygulamasını **Applications (Uygulamalar)** klasörüne sürükle.
+3. `YuggLord.app` dosyasına çift tıklayarak oyunu başlat.
+   - Uygulama Apple Developer sertifikasıyla imzalanmadığı için ilk açılışta *"doğrulanamadı"* uyarısı çıkarsa **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** seçeneğini kullan.
+   - Alternatif olarak Terminal'de şu komutu çalıştırıp uygulamayı yeniden açabilirsin:
+     ```bash
+     xattr -cr /Applications/YuggLord.app
+     ```
+
 Oyun hilal aylı gece gökyüzünden karanlık dağ sırtları, altın sunak ve dökümhaneler üzerinden inen 16-bit açılış sinematiğiyle başlar ve canlı ana menüye (**Yeni Oyun**, **Devam Et**, **Ayarlar**) yerleşir. İniş sırasında **Space**, **Enter**, **Esc** veya sol tık ile doğrudan ana menüye geçebilirsin.
 
-> **Not:** Oyun kayıtları (`saves/colony.dat`), `YuggLord.exe` dosyasının bulunduğu klasörde otomatik olarak oluşturulur.
+> **Not:** Oyun kayıtları (`saves/colony.dat`) Windows paketinde `YuggLord.exe` dosyasının bulunduğu klasörde, macOS paketinde ise `~/Library/Application Support/YuggLord/saves/colony.dat` konumunda otomatik olarak oluşturulur.
 
 ## Kaynak Koddan Çalıştırma (Geliştiriciler)
 
-Geliştirme yapmak veya kaynak koddan derlemek için **JDK 21** ve **Maven** kurulu olmalıdır. Proje klasöründe PowerShell ile:
+Geliştirme yapmak veya kaynak koddan derlemek için **JDK 21** ve **Maven** kurulu olmalıdır. Proje klasöründe:
 
 ```powershell
+# Windows (PowerShell)
 .\run_preview.bat
+```
+
+```bash
+# macOS (Terminal)
+./run_preview_macos.sh
 ```
 
 İlk çalıştırmada Maven, LibGDX 1.13.1 ve masaüstü bağımlılıklarını indirir.
@@ -62,7 +83,7 @@ Her sunu komşu bir bölgeyi açar. Dördüncü sunu çift hasat, beşinci sunu 
 | Sağ tık, Esc | Yerleştirmeyi iptal et veya paneli kapat. Panel kapalıyken Esc menüyü açar. |
 | F5 | Tek kayıt yuvasını güncelle |
 
-**Kapatmadan veya başka bir Lord seçmeden önce F5 ile kaydet.** Ana menüde **Kaydı yükle** düğmesini kullan. Kayıt dosyası `saves/colony.dat` kaynak sürümde proje kökünde, Windows paketinde `YuggLord.exe` yanında oluşturulur.
+**Kapatmadan veya başka bir Lord seçmeden önce F5 ile kaydet.** Ana menüde **Kaydı yükle** düğmesini kullan. Kayıt dosyası `saves/colony.dat` kaynak sürümde proje kökünde, Windows paketinde `YuggLord.exe` yanında, macOS paketinde `~/Library/Application Support/YuggLord/saves/colony.dat` konumunda oluşturulur.
 
 ## Test ve paketleme
 
@@ -72,7 +93,8 @@ Her sunu komşu bir bölgeyi açar. Dördüncü sunu çift hasat, beşinci sunu 
 | `.\run_preview.bat --check` | LibGDX ile altı oyun içi görüntü üretir (`build/view0.png` – `build/view5.png`). |
 | `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |
 | `.\package_windows.ps1` | JDK 21 içindeki `jpackage` ile `build/windows/YuggLord/YuggLord.exe` ve çalışma dosyalarını üretir. |
+| `./package_macos.sh` | macOS üzerinde `jpackage`, `codesign` ve `hdiutil` ile `YuggLord.app` ve `YuggLord-macOS-<arch>.dmg` üretir (`--arch arm64` veya `--arch x64`). |
 
-Paketleme betiği mevcut oyun klasörünün üzerine yazmaz. Yeni bir çıktı için `.\package_windows.ps1 -Destination build\yeni` kullan.
+Paketleme betiği mevcut oyun klasörünün üzerine yazmaz. Yeni bir çıktı için Windows'ta `.\package_windows.ps1 -Destination build\yeni`, macOS'ta `./package_macos.sh --dest build/yeni` kullan.
 
 [Proje mimarisi](ARCHITECTURE.md) · [Fazlar ve test kapsamı](ROADMAP.md) · [Görseller ve sesler](assets/ART.md)
