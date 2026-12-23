@@ -1,5 +1,7 @@
 package com.yugglord.world;
 
+import static com.yugglord.core.Lang.t;
+import com.yugglord.core.Lang;
 import static com.yugglord.world.TileConstants.*;
 
 /**
@@ -9,19 +11,19 @@ import static com.yugglord.world.TileConstants.*;
 public final class Guide {
     public static final byte ASSIGN_WORKER = 0, ASSIGN_HAULER = 1, FIRST_OFFERING = 2, PICK_BLESSING = 3, FIRST_BUILDING = 4, DONE = 5;
 
-    public static final String[] TITLES = {
-        "İşçi ata", "Sunağa taşıyıcı ver", "İlk sunuyu bitir", "Bir lütuf seç", "İlk binanı kur"
-    };
-    private static final String[] TEXTS = {
-        "Alttaki İşçiler düğmesine bas. Bir kaynağın yanındaki + ile boştaki bir Yugg'a iş ver.",
-        "İşçiler panelinde Sunak taşıyıcısı satırındaki + düğmesine bas.",
-        "Taşıyıcı, sağdaki panelde yazan kotayı depodan sunağa götürüyor. 2× ile zamanı hızlandırabilirsin.",
-        "Üç karttan birini seç. Etkisi oyun boyunca sürer.",
-        "İnşa düğmesine bas, yapıyı seç ve boş bir kareye tıkla. İkinci sunu için gereken yapı: "
-    };
+    public static final String[] TITLES = Lang.list(
+        "guide.isciAta", "guide.sunagaTasiyiciVer", "guide.ilkSunuyuBitir", "guide.birLutufSec", "guide.ilkBinaniKur"
+    );
+    private static final String[] TEXTS = Lang.list(
+        "guide.alttakiIscilerDugmesineBas",
+        "guide.iscilerPanelindeSunakTasiyicisi",
+        "guide.tasiyiciSagdakiPaneldeYazan",
+        "guide.ucKarttanBiriniSec",
+        "guide.insaDugmesineBasYapiyi"
+    );
 
     private static final String SHORT_OF_STONE =
-        "Mermer veya bazalt yetmiyor. İşçiler panelinden toplayıcı ata; sunak taşıyıcısını azaltırsan stok daha çabuk birikir.";
+        t("guide.mermerVeyaBazaltYetmiyor");
 
     private Guide() {}
 

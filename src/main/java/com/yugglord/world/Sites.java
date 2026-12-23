@@ -1,14 +1,16 @@
 package com.yugglord.world;
 
+import static com.yugglord.core.Lang.t;
+import com.yugglord.core.Lang;
 import static com.yugglord.world.TileConstants.*;
 
 public final class Sites implements java.io.Serializable {
     private static final long serialVersionUID = 1L;
     public static final int HOME = 0, SHRINE = 1, FOUNDRY = 2, CUTTER = 3, DUMP = 4, FARM = 5, STILL = 6;
-    public static final String[] NAMES = {"Konut", "Tapınak", "Dökümhane", "Taş atölyesi", "Atık sahası", "Mantar bağı", "İmbik"};
+    public static final String[] NAMES = Lang.list("site.konut", "site.tapinak", "site.dokumhane", "site.tasAtolyesi", "site.atikSahasi", "site.mantarBagi", "site.imbik");
     public static final int[] COST = {8, 12, 15, 12, 6, 10, 12};
-    public static final String[] INFO = {"+12 yatak", "İtaati artırır", "Cevher + yakıt → külçe/alaşım + cüruf",
-            "4 bazalt → 2 blok", "Cürufu boşaltır", "Kayalık veya mağara yakını", "4 mantar → 2 ürün"};
+    public static final String[] INFO = Lang.list("site.12Yatak", "site.itaatiArtirir", "site.cevherYakitKulceAlasim",
+            "site.4Bazalt2Blok", "site.curufuBosaltir", "site.kayalikVeyaMagaraYakini", "site.4Mantar2Urun");
     public static final byte[] POTIONS = {ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL};
     public static final byte[] FOUNDRY_RECIPES = {ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_ANCIENT_ALLOY};
     public static final byte FOUNDRY_MAX_LEVEL = 3;
@@ -205,10 +207,10 @@ public final class Sites implements java.io.Serializable {
     public static String recipeSummary(int t, byte prod) {
         if (t == FOUNDRY) {
             return switch (prod) {
-                case ITEM_BRONZE -> "2 Bakır + 2 Kalay + 1 Yakıt → 2 Bronz";
-                case ITEM_STEEL -> "2 Demir + 2 Kömür + 1 Yakıt → 2 Çelik";
-                case ITEM_ANCIENT_ALLOY -> "2 Bramit + 2 Ramtin + 2 Yakıt → 2 Kadim Alaşım";
-                default -> "4 Bakır + 1 Yakıt → 2 Saf Bakır";
+                case ITEM_BRONZE -> t("site.2Bakir2Kalay");
+                case ITEM_STEEL -> t("site.2Demir2Komur");
+                case ITEM_ANCIENT_ALLOY -> t("site.2Bramit2Ramtin");
+                default -> t("site.4Bakir1Yakit");
             };
         }
         return INFO[t];

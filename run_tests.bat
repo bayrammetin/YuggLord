@@ -17,6 +17,8 @@ if exist build\lib\ready-1.13.1 (
     if errorlevel 1 goto fail
     java -cp "build\classes;build\lib\*" com.yugglord.preview.SettingsTest
     if errorlevel 1 goto fail
+    java -cp build\classes com.yugglord.preview.LangTest
+    if errorlevel 1 goto fail
 )
 for %%T in (world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest) do (
     java -cp build\classes com.yugglord.%%T

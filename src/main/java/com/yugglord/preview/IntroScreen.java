@@ -74,6 +74,7 @@ public final class IntroScreen extends ScreenAdapter {
 
     interface Listener {
         void onTap();
+        String button(int index);
         boolean isMuted();
         float getAmbientLevel();
     }
@@ -88,7 +89,6 @@ public final class IntroScreen extends ScreenAdapter {
     private final Texture skyTex, ridgeTex, valleyTex, ledgeTex, spritesTex;
     private final Texture[] logoFocusTextures;
     private final TextureRegion sky, ridge, valley, fgLedge;
-    private final TextureRegion[] buttons = new TextureRegion[3];
     private final TextureRegion[] cartSide = new TextureRegion[2], cartVert = new TextureRegion[2];
     private final TextureRegion[] lizard = new TextureRegion[4], beetle = new TextureRegion[4];
     private final TextureRegion upperTunnelMask, lowerTunnelMask;
@@ -120,9 +120,6 @@ public final class IntroScreen extends ScreenAdapter {
         valley = new TextureRegion(valleyTex);
         fgLedge = new TextureRegion(ledgeTex);
 
-        for (int i = 0; i < 3; i++) {
-            buttons[i] = new TextureRegion(spritesTex, 0, i * 60, 220, 56);
-        }
         for (int i = 0; i < 4; i++) {
             lizard[i] = new TextureRegion(spritesTex, 224 + i * 48, 0, 48, 48);
             beetle[i] = new TextureRegion(spritesTex, 224 + i * 48, 48, 48, 48);
@@ -623,29 +620,34 @@ public final class IntroScreen extends ScreenAdapter {
             draw(buf, 311 - FOCUS_PAD, 92 - FOCUS_PAD, buf.getRegionWidth(), buf.getRegionHeight(), 0xffffff, logoAlpha);
         }
 
-        // 2. Three centered bronze-framed obsidian buttons ("Yeni Oyun", "Devam Et", "Ayarlar")
+        // 2. Three centered bronze-framed obsidian buttons; the text comes from the language files
         for (int i = 0; i < BUTTON_BOXES.length; i++) {
             float btnAppear = smoothstep(12.9f + i * 0.22f, 13.7f + i * 0.22f, t);
             if (btnAppear <= 0.01f) continue;
             int[] b = BUTTON_BOXES[i];
             float slideY = snap2((1f - btnAppear) * 8f);
-            float bx = b[0], by = b[1] + slideY;
-
-            rect(bx + 14, by + b[3] - 3, b[2] - 28, 4, 0x040508, 0.55f * btnAppear);
-            int tint = (hoverBtn == i && btnAppear > 0.95f) ? 0xffffff : 0xf3efe8;
-            draw(buttons[i], bx, by, b[2], b[3], tint, btnAppear);
-
-            if (hoverBtn == i && btnAppear > 0.95f) {
-                frame2px(Math.round(bx + 13), Math.round(by + 5), b[2] - 26, b[3] - 10, 0xe8ba70);
-            }
+            int bx = b[0], by = Math.round(b[1] + slideY);
+            boolean hover = hoverBtn == i && btnAppear > 0.95f;
+            skin.drawMenuButton(batch, H, bx, by, b[2], b[3], hover, btnAppear);
+            String text = listener.button(i);
+            int tx = bx + b[2] / 2 - textWidth(text) / 2, ty = by + b[3] / 2 - 15;
+            text(text, tx + 1, ty + 2, 0x06080b, 0.9f * btnAppear);
+            text(text, tx, ty, hover ? 0xfff5dc : 0xe8ba70, btnAppear);
         }
     }
 
-    private void frame2px(int x, int y, int w, int h, int rgb) {
-        rect(x, y, w, 2, rgb, 1f);
-        rect(x, y + h - 2, w, 2, rgb, 1f);
-        rect(x, y, 2, h, rgb, 1f);
-        rect(x + w - 2, y, 2, h, rgb, 1f);
+    private int textWidth(String text) {
+        int width = 0;
+        for (int i = 0; i < text.length(); i++) width += art.advances[Art.HEADER][text.charAt(i)];
+        return width;
+    }
+
+    private void text(String text, int x, int y, int rgb, float alpha) {
+        for (int i = 0; i < text.length(); i++) {
+            TextureRegion glyph = art.glyphs[Art.HEADER][text.charAt(i)];
+            if (glyph != null) draw(glyph, x - 2, y, glyph.getRegionWidth(), glyph.getRegionHeight(), rgb, alpha);
+            x += art.advances[Art.HEADER][text.charAt(i)];
+        }
     }
 
     private void rect(float x, float y, float width, float height, int rgb, float alpha) {

@@ -1,5 +1,6 @@
 package com.yugglord.preview;
 
+import static com.yugglord.core.Lang.t;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.yugglord.world.*;
 import static com.yugglord.preview.Art.*;
@@ -301,40 +302,40 @@ final class VfxSystem {
                 }
                 case WorldEvents.EVT_CYCLE_COMPLETE -> {
                     spawnGoldenBurst(x, y, 28, 3.2f, false);
-                    spawnFloat(x, y - 1.15f, "SUNU " + amt + " TAMAMLANDI!", Playfield.GOLD, 2.4f);
+                    spawnFloat(x, y - 1.15f, t("fx.sunuTamamlandi", amt), Playfield.GOLD, 2.4f);
                     addShake(0.55f);
                 }
                 case WorldEvents.EVT_SACRIFICE -> {
                     spawnHazardBurst(x, y, 10, false);
                     spawnSparkBurst(x, y, 10, extra == 1 ? COLOR_RITUAL : COLOR_RED_WARN, 1.15f, false);
-                    spawnFloat(x, y - 0.7f, "-1 Yugg", Playfield.RED, 1.85f);
+                    spawnFloat(x, y - 0.7f, t("fx.1Yugg"), Playfield.RED, 1.85f);
                     if (extra == 1) {
-                        spawnFloat(x, y - 1.15f, "Kan Mucizesi", COLOR_RITUAL, 2.1f);
+                        spawnFloat(x, y - 1.15f, t("fx.kanMucizesi"), COLOR_RITUAL, 2.1f);
                     }
                     addShake(0.50f);
                 }
                 case WorldEvents.EVT_MINE_HAZARD -> {
                     spawnHazardBurst(x, y - 0.1f, 9, false);
-                    String hName = (extra >= 1 && extra < Game.HAZARDS.length) ? Game.HAZARDS[extra] : "Maden kazası";
+                    String hName = (extra >= 1 && extra < Game.HAZARDS.length) ? Game.HAZARDS[extra] : t("fx.madenKazasi");
                     spawnFloat(x, y - 0.65f, hName + "!", Playfield.RED, 2.1f);
                     addShake(0.60f);
                 }
                 case WorldEvents.EVT_LORD_WRATH -> {
                     spawnHazardBurst(x, y, 14, false);
                     spawnSparkBurst(x, y, 16, COLOR_RED_WARN, 1.45f, false);
-                    spawnFloat(x, y - 1.0f, "LORD ÖFKESİ!", Playfield.RED, 2.3f);
+                    spawnFloat(x, y - 1.0f, t("fx.lordOfkesi"), Playfield.RED, 2.3f);
                     addShake(0.85f);
                 }
                 case WorldEvents.EVT_BUILD_COMPLETE -> {
                     spawnDustBurst(x, y, 6, COLOR_DUST_MARBLE, false);
                     spawnGoldenBurst(x, y - 0.1f, 6, 1.1f, false);
-                    spawnFloat(x, y - 0.55f, "İnşa tamamlandı", Playfield.MINT, 1.65f);
+                    spawnFloat(x, y - 0.55f, t("fx.insaTamamlandi"), Playfield.MINT, 1.65f);
                     addShake(0.18f);
                 }
                 case WorldEvents.EVT_FIGHT_OR_FLEE -> {
                     spawnSparkBurst(x, y, 4, COLOR_RED_WARN, 0.7f, true);
                     if (extra == 1) {
-                        spawnFloat(x, y - 0.45f, "Terk etti!", Playfield.RED, 1.75f);
+                        spawnFloat(x, y - 0.45f, t("fx.terkEtti"), Playfield.RED, 1.75f);
                     }
                 }
                 case WorldEvents.EVT_RUIN_INSPECTED -> {
@@ -343,7 +344,7 @@ final class VfxSystem {
                     if (amt > 0 && item > RESOURCE_NONE && item < MAX_ITEM_TYPES) {
                         spawnFloat(x, y - 0.65f, "+" + amt + " " + getResourceDisplayName(item), 0x70ead6, 2.0f);
                     }
-                    spawnFloat(x, y - 1.05f, "Kadim Bilgi!", Playfield.GOLD, 2.1f);
+                    spawnFloat(x, y - 1.05f, t("fx.kadimBilgi"), Playfield.GOLD, 2.1f);
                     addShake(0.32f);
                 }
                 case WorldEvents.EVT_VEIN_HAZARD -> {
@@ -363,13 +364,13 @@ final class VfxSystem {
                     if (extra == 1) {
                         spawnGoldenBurst(x, y, 18, 2.1f, false);
                         spawnSparkBurst(x, y, 12, Playfield.MINT, 1.0f, false);
-                        spawnFloat(x, y - 0.7f, "Yuva yatıştırıldı!", Playfield.MINT, 2.1f);
+                        spawnFloat(x, y - 0.7f, t("fx.yuvaYatistirildi"), Playfield.MINT, 2.1f);
                     } else {
                         spawnHazardBurst(x, y, 10, false);
                         if (amt > 0 && item > RESOURCE_NONE && item < MAX_ITEM_TYPES) {
                             spawnFloat(x, y - 0.65f, "+" + amt + " " + getResourceDisplayName(item), Playfield.GOLD, 1.9f);
                         }
-                        spawnFloat(x, y - 1.05f, "Yuva temizlendi", Playfield.MINT, 1.9f);
+                        spawnFloat(x, y - 1.05f, t("fx.yuvaTemizlendi"), Playfield.MINT, 1.9f);
                     }
                     addShake(0.42f);
                 }

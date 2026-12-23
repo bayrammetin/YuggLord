@@ -1,12 +1,14 @@
 package com.yugglord.preview;
 
 import com.badlogic.gdx.Input.Keys;
+import com.yugglord.core.Lang;
 
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.util.Locale;
 import java.util.Properties;
 
 /** Oyunlar arasında kalan ayarlar. Bozuk veya eksik dosyada okunamayan her değer varsayılana döner. */
@@ -23,6 +25,8 @@ final class Settings {
 
     int ambient = 50, sfx = 75, textScale = 100;
     boolean ambientMuted, sfxMuted, fullscreen, grid, colorBlind;
+    /** İlk açılışta bilgisayarın dili; Türkçe değilse İngilizce. */
+    String language = Locale.getDefault().getLanguage().equals("tr") ? "tr" : "en";
     final int[] keys = DEFAULT_KEYS.clone();
 
     private final Path file;
@@ -48,6 +52,8 @@ final class Settings {
         s.fullscreen = flag(p, "fullscreen");
         s.grid = flag(p, "grid");
         s.colorBlind = flag(p, "colorBlind");
+        String language = p.getProperty("language", "").trim();
+        if (Lang.supported(language)) s.language = language;
         int scale = number(p, "textScale", 100);
         for (int t : TEXT_SCALES) if (t == scale) s.textScale = t;
         for (int a = 0; a < ACTIONS; a++) {
@@ -84,7 +90,7 @@ final class Settings {
 
     private String text() {
         StringWriter out = new StringWriter();
-        out.write("ambient=" + ambient + "\nambientMuted=" + ambientMuted + "\nsfx=" + sfx + "\nsfxMuted=" + sfxMuted
+        out.write("language=" + language + "\nambient=" + ambient + "\nambientMuted=" + ambientMuted + "\nsfx=" + sfx + "\nsfxMuted=" + sfxMuted
                 + "\nfullscreen=" + fullscreen + "\ngrid=" + grid + "\ntextScale=" + textScale + "\ncolorBlind=" + colorBlind + "\n");
         for (int a = 0; a < ACTIONS; a++) out.write("key." + IDS[a] + "=" + keys[a] + "\n");
         return out.toString();
@@ -127,7 +133,7 @@ final class Settings {
     }
 
     String keyName(int action) {
-        return keys[action] == Keys.SPACE ? "Boşluk" : Keys.toString(keys[action]);
+        return keys[action] == Keys.SPACE ? Lang.t("key.space") : Keys.toString(keys[action]);
     }
 
     void nextTextScale() {

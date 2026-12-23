@@ -1,5 +1,7 @@
 package com.yugglord.preview;
 
+import static com.yugglord.core.Lang.t;
+import com.yugglord.core.Lang;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.InputAdapter;
@@ -34,8 +36,8 @@ public final class MapPreviewApp extends Playfield {
     private static final Path SAVE = resolveSavePath();
     private static final int WORK=1, BUILD=2, STOCK=3, HELP=4, MINE=5, SITE=6, ANIMAL=7, CAVE=8, MOUNTS=9,
             RUIN=10, VEIN=11, LAIR=12;
-    private static final String[] JOBS={"Boşta","Bakır","Mermer","Bazalt","Mantar","Sunak taşıyıcısı",
-            "Madenci","Maden taşıyıcısı","Üretim işçisi","Avcı / Bakıcı"};
+    private static final String[] JOBS = Lang.list("hud.bosta","hud.bakir","hud.mermer","hud.bazalt","hud.mantar","hud.sunakTasiyicisi",
+            "hud.madenci","hud.madenTasiyicisi","hud.uretimIscisi","hud.avciBakici");
     private final SimulationEngine engine=new SimulationEngine();
     private int panel,placing=-1,selected,dropdown=-1,caveX,caveY,focusX,focusY;
     private int px=18,py=68,dragX,dragY;
@@ -106,11 +108,12 @@ public final class MapPreviewApp extends Playfield {
         try { art=new Art(); } catch(IOException ex){throw new IllegalStateException(ex);}
         skin=new UiSkin();
         batch=new SpriteBatch(8191);
+        Path file=SAVE.resolveSibling("settings.properties");
+        settings=interactive()?Settings.load(file):new Settings(file);
+        Lang.use(settings.language);
         g=new Game(0);
         resetAtmosphere(g);
         audio.load(interactive());
-        Path file=SAVE.resolveSibling("settings.properties");
-        settings=interactive()?Settings.load(file):new Settings(file);
         applySettings();
         engine.registerSystem(t->{
             if(win || g.gameOver)return;
@@ -138,6 +141,7 @@ public final class MapPreviewApp extends Playfield {
         if(capture<0 && !checkBlessing && !checkMenu){
             intro=new IntroScreen(art,skin,batch,!checkIntro,new IntroScreen.Listener(){
                 @Override public void onTap(){audio.playUi(SoundSystem.SFX_TAP);}
+                @Override public String button(int i){return t(i==0?"menu.yeniOyun":i==1?"menu.devamEt":"menu.ayarlar");}
                 @Override public boolean isMuted(){return audio.isAllMuted();}
                 @Override public float getAmbientLevel(){return audio.isAmbientMuted()?0f:audio.getAmbientLevel();}
             });
@@ -182,7 +186,7 @@ public final class MapPreviewApp extends Playfield {
     private void saveSettings(){
         settingsAge=-10f; // Yazılamayan klasörde her kare yeniden denenmesin
         try{settings.save();}
-        catch(IOException e){flash("Ayarlar yazılamadı");e.printStackTrace();}
+        catch(IOException e){flash(t("hud.ayarlarYazilamadi"));e.printStackTrace();}
     }
 
     void showFullscreen(boolean on){
@@ -262,10 +266,10 @@ public final class MapPreviewApp extends Playfield {
             slots.save(g,slot);
             currentSlot=slot;
             discardProgress();
-            flash("Koloni kaydedildi • "+GameMenu.slotName(slot));
+            flash(t("hud.koloniKaydedildi", GameMenu.slotName(slot)));
             return true;
         }catch(IOException e){
-            flash("Kayıt yazılamadı");
+            flash(t("hud.kayitYazilamadi"));
             e.printStackTrace();
             return false;
         }
@@ -279,16 +283,16 @@ public final class MapPreviewApp extends Playfield {
     private void autosave(){
         try{
             slots.save(g,SaveSlots.AUTO);
-            flash("Otomatik kaydedildi");
-        }catch(IOException e){flash("Otomatik kayıt yazılamadı");e.printStackTrace();}
+            flash(t("hud.otomatikKaydedildi"));
+        }catch(IOException e){flash(t("hud.otomatikKayitYazilamadi"));e.printStackTrace();}
     }
 
     void load(int slot){
         try{
             start(slots.load(slot));
             if(slot!=SaveSlots.AUTO)currentSlot=slot;
-            flash("Kayıt yüklendi");
-        }catch(IOException e){flash("Kayıt okunamadı");e.printStackTrace();}
+            flash(t("hud.kayitYuklendi"));
+        }catch(IOException e){flash(t("hud.kayitOkunamadi"));e.printStackTrace();}
     }
 
     void openLordSelection(){menu=true;}
@@ -421,7 +425,7 @@ public final class MapPreviewApp extends Playfield {
         if(key(F11))debug=!debug;
         if(act(Settings.GRID))grid=!grid;
         if(act(Settings.LOG))logExpanded=!logExpanded;
-        if(act(Settings.MUTE)){audio.toggleAllMuted();flash(audio.isAllMuted()?"Ses kapalı":"Ses açık");}
+        if(act(Settings.MUTE)){audio.toggleAllMuted();flash(audio.isAllMuted()?t("hud.sesKapali"):t("hud.sesAcik"));}
         if(act(Settings.MACRO))tile=tile<18?43:9;
         if(act(Settings.LAYER))mode=(mode+1)%MODES.length;
         if(act(Settings.HOME))focus(32,32);
@@ -478,7 +482,7 @@ public final class MapPreviewApp extends Playfield {
                     leaveIntro();
                     menu=true;
                     if(slots.hasAny())overlay.openLoad(GameMenu.INTRO);
-                    else{flash("Kayıt bulunamadı • Yeni oyun için bir Lord seç");}
+                    else{flash(t("hud.kayitBulunamadiYeniOyun"));}
                 }
             }
             return;
@@ -501,7 +505,7 @@ public final class MapPreviewApp extends Playfield {
         if(clicked && !halted())touched=true;
         if(Guide.active(g) && !halted() && Guide.advance(g)){
             cue(2);
-            if(!Guide.active(g))flash("Rehber tamamlandı • Şimdi yapıya üretim işçisi ata");
+            if(!Guide.active(g))flash(t("hud.rehberTamamlandiSimdiYapiya"));
         }
         layout();
         float halfW=(w*.5f)/tile, halfH=(h*.5f)/tile;
@@ -615,11 +619,11 @@ public final class MapPreviewApp extends Playfield {
         sprite(art.glow,mid-560,top-200,1120,620,0x8a6534,.22f);
         sprite(skin.logo,mid-105+2,top+3,210,122,0x040508,.65f);
         sprite(skin.logo,mid-105,top,210,122,0xffffff,1f);
-        center("K A D İ M   L O R D U N U   S E Ç",mid,top+132,SMALL,GOLD);
+        center(t("hud.kADI"),mid,top+132,SMALL,GOLD);
         box(mid-232,top+141,94,1,RIM);
         box(mid+138,top+141,94,1,RIM);
         int[] color={RED,GOLD,RITUAL};
-        String[] notes={"Bakır ve savaş metalleri","Mermer ve bazalt bloklar","Mantar likörü ve kurbanlar"};
+        String[] notes={t("hud.bakirVeSavasMetalleri"),t("hud.mermerVeBazaltBloklar"),t("hud.mantarLikoruVeKurbanlar")};
         for(int i=0;i<3;i++){
             int x=mid-471+i*322,y=top+162;
             boolean hot=hover(x,y,298,392);
@@ -634,10 +638,10 @@ public final class MapPreviewApp extends Playfield {
             int lord=i;
             if(hit(x,y,298,392))overlay.guard(()->start(new Game(lord)));
         }
-        center("Altı sunuyu tamamla ve dağın hâkimi ol.",mid,top+566,BODY,TEXT);
+        center(t("hud.altiSunuyuTamamlaVe"),mid,top+566,BODY,TEXT);
         boolean esc=!overlay.isOpen() && escape();
-        if(resume && (menuButton("Oyuna dön",mid-105,top+598,210,44)||esc))menu=false;
-        else if(!resume && intro!=null && (menuButton("Ana menü",mid-105,top+598,210,44)||esc))returnToIntroMenu();
+        if(resume && (menuButton(t("hud.oyunaDon"),mid-105,top+598,210,44)||esc))menu=false;
+        else if(!resume && intro!=null && (menuButton(t("hud.anaMenu"),mid-105,top+598,210,44)||esc))returnToIntroMenu();
     }
 
     private void victory(){
@@ -646,9 +650,9 @@ public final class MapPreviewApp extends Playfield {
         card(x-260,y-202,520,404);
         skin.drawPortraitFrame(batch,h,x-86,y-174,172,art.lords[g.demand.lord]);
         skin.drawDivider(batch,h,x-210,y+14,420);
-        center("Dağın hâkimi",x,y+28,HEADER,GOLD);
-        center("Altı sunu tamamlandı. Yedi bölge senin.",x,y+72,BODY,TEXT);
-        if(menuButton("Koloniyi yönetmeye devam et",x-140,y+122,280,44))win=false;
+        center(t("hud.daginHakimi"),x,y+28,HEADER,GOLD);
+        center(t("hud.altiSunuTamamlandiYedi"),x,y+72,BODY,TEXT);
+        if(menuButton(t("hud.koloniyiYonetmeyeDevamEt"),x-140,y+122,280,44))win=false;
     }
 
     private com.badlogic.gdx.graphics.g2d.TextureRegion blessingIcon(byte id){
@@ -676,9 +680,9 @@ public final class MapPreviewApp extends Playfield {
         int n=g.demand.level();
         String baseUnlock=n<DivineDemand.BASE_UNLOCKS.length?DivineDemand.BASE_UNLOCKS[n]:"";
         skin.drawBolgeCrest(batch,h,mid-UiSkin.BOLGE_CREST_W/2,top-4);
-        center("SUNU "+n,mid,top+7,BODY,GOLD);
-        center("BİR LÜTUF / TEKNOLOJİ SEÇ   •   [1] [2] [3]",mid,top+44,BODY,TEXT);
-        String sub="Yeni bölge ("+g.newestX+", "+g.newestY+") açıldı"+(baseUnlock.isEmpty()?"":("  •  "+baseUnlock));
+        center(t("hud.sunu", n),mid,top+7,BODY,GOLD);
+        center(t("hud.birLutufTeknolojiSec"),mid,top+44,BODY,TEXT);
+        String sub=t("hud.yeniBolgeAcildi", g.newestX, g.newestY, (baseUnlock.isEmpty()?"":("  •  "+baseUnlock)));
         center(sub,mid,top+72,SMALL,MINT);
         int startX=mid-totalW/2,cardY=top+100;
         int[] pathColors={0xe67e45,GOLD,MINT};
@@ -701,12 +705,12 @@ public final class MapPreviewApp extends Playfield {
             centerWrapped(Blessings.DESC2[id],x+cw/2,nextY+8,textMaxW,18,SMALL,MUTED);
             if(hot)skin.drawPanelGlowFrame(batch,h,x,cardY,cw,ch,accent);
             if(guideAt(Guide.PICK_BLESSING))guideGlow(x+28,cardY+ch-52,cw-56,36);
-            boolean pressed=button("SEÇ  ["+(i+1)+"]",x+28,cardY+ch-52,cw-56,36,accent,hot);
+            boolean pressed=button(t("hud.sec", (i+1)),x+28,cardY+ch-52,cw-56,36,accent,hot);
             if(pressed || hit(x,cardY,cw,ch) || (!overlay.isOpen() && i<keyCodes.length && key(keyCodes[i]))){
                 if(g.chooseBlessing(id)){
                     touched=true;
                     cue(2);
-                    flash("Lütuf seçildi: "+Blessings.NAME[id]);
+                    flash(t("hud.lutufSecildi", Blessings.NAME[id]));
                     return;
                 }
             }
@@ -720,17 +724,17 @@ public final class MapPreviewApp extends Playfield {
         card(x-278,y-224,556,448);
         skin.drawPanelGlowFrame(batch,h,x-278,y-224,556,448,RED);
         skin.drawPortraitFrame(batch,h,x-73,y-196,146,art.lords[g.demand.lord]);
-        center("KOLONİ DAĞILDI",x,y-28,HEADER,RED);
+        center(t("hud.koloniDagildi"),x,y-28,HEADER,RED);
         center(g.defeatSummary(),x,y+16,BODY,GOLD);
-        center("Tamamlanan sunu: "+g.demand.level()+"  •  Süre: "+formatTime((int)(g.time/20))+"  •  Ölüm/Terk: "+(g.deaths+g.fled),x,y+52,SMALL,TEXT);
+        center(t("hud.tamamlananSunuSureOlum", g.demand.level(), formatTime((int)(g.time/20)), (g.deaths+g.fled)),x,y+52,SMALL,TEXT);
         skin.drawDivider(batch,h,x-220,y+80,440);
-        if(button("Yeni Oyun ("+DivineDemand.NAMES[g.demand.lord]+")",x-150,y+98,300,40,GOLD))
+        if(button(t("hud.yeniOyun", DivineDemand.NAMES[g.demand.lord]),x-150,y+98,300,40,GOLD))
             start(new Game(g.demand.lord));
-        if(button("Lord Seç",x-150,y+150,144,36,MINT)){
+        if(button(t("hud.lordSec"),x-150,y+150,144,36,MINT)){
             resume=false;
             menu=true;
         }
-        if(button("Kayıt Yükle",x+6,y+150,144,36,BLUE))overlay.openLoad(GameMenu.CLOSED);
+        if(button(t("hud.kayitYukle"),x+6,y+150,144,36,BLUE))overlay.openLoad(GameMenu.CLOSED);
     }
 
     private void hud(){
@@ -739,12 +743,12 @@ public final class MapPreviewApp extends Playfield {
         // Left Yugg compartment
         skin.drawInsetSlot(batch,h,8,6,200,44);
         icon(art.yuggIcon,16,10,36);
-        label("Yugg  "+p.getYuggCount()+" / "+g.beds(),58,7,BODY,TEXT);
-        label("Boşta "+p.getJobCount(JOB_IDLE)+"   Binek "+g.fauna.getActiveMountedCount()+"/"+g.fauna.mounts,58,30,SMALL,g.fauna.mounts>0?MINT:MUTED);
+        label(t("hud.yugg", p.getYuggCount(), g.beds()),58,7,BODY,TEXT);
+        label(t("hud.bostaBinek", p.getJobCount(JOB_IDLE), g.fauna.getActiveMountedCount(), g.fauna.mounts),58,30,SMALL,g.fauna.mounts>0?MINT:MUTED);
         if(hit(118,26,90,24))open(panel==MOUNTS?0:MOUNTS);
         // Obedience compartment
         skin.drawInsetSlot(batch,h,214,6,124,44);
-        label("İtaat  %"+g.obedience,224,9,SMALL,GOLD);
+        label(t("hud.itaat", g.obedience),224,9,SMALL,GOLD);
         bar(224,33,104,g.obedience,100,g.obedience>45?BAR_GOLD:RED);
         // Resource compartment
         int resCount=0;
@@ -765,10 +769,10 @@ public final class MapPreviewApp extends Playfield {
         }
         // Ornate Region crest banner
         skin.drawBolgeCrest(batch,h,HudLayout.topCrestX(w),8);
-        center("Bölge "+g.world.getLoadedChunkCount(),w-454,18,BODY,GOLD);
+        center(t("hud.bolge", g.world.getLoadedChunkCount()),w-454,18,BODY,GOLD);
         // Time & utility buttons
         var clock=engine.getClock();
-        if(button(clock.isPaused()?"Sürdür":"Duraklat",w-380,12,82,34,GOLD,clock.isPaused()))clock.setPaused(!clock.isPaused());
+        if(button(clock.isPaused()?t("hud.surdur"):t("hud.duraklat"),w-380,12,82,34,GOLD,clock.isPaused()))clock.setPaused(!clock.isPaused());
         int j=0;
         for(int v:new int[]{1,2,5}){
             boolean active=clock.getSpeedMultiplier()==v && !clock.isPaused();
@@ -776,8 +780,8 @@ public final class MapPreviewApp extends Playfield {
                 clock.setSpeedMultiplier(v);clock.setPaused(false);
             }
         }
-        if(button("Kaydet",w-168,12,70,34,TEXT))quickSave();
-        if(button(audio.isAllMuted()?"Ses×":"Ses",w-92,12,46,34,audio.isAllMuted()?RED:(audioPopup?GOLD:TEXT),audioPopup))audioPopup=!audioPopup;
+        if(button(t("hud.kaydet"),w-168,12,70,34,TEXT))quickSave();
+        if(button(audio.isAllMuted()?t("hud.ses"):t("hud.ses2"),w-92,12,46,34,audio.isAllMuted()?RED:(audioPopup?GOLD:TEXT),audioPopup))audioPopup=!audioPopup;
         if(button("?",w-40,12,32,34,GOLD,panel==HELP))open(HELP);
         if(my<=58)clicked=false;
         // Tıklama üstte çizilen katmana aittir; alttaki bileşenler onu tüketemez.
@@ -789,7 +793,7 @@ public final class MapPreviewApp extends Playfield {
         int dockW=HudLayout.dockWidth(w),dockH=HudLayout.DOCK_H,dockX=HudLayout.dockX(w),dockY=HudLayout.dockY(h);
         int dockBtnW=HudLayout.dockButtonWidth(w),dockBtnStep=HudLayout.dockButtonStep(w);
         skin.drawBottomDock(batch,h,dockX,dockY,dockW,dockH);
-        String[] tabs={"İşçiler","İnşa","Depo","Mağara","Sunak","Makro",MODES[mode]};
+        String[] tabs={t("hud.isciler"),t("hud.insa"),t("hud.depo"),t("hud.magara"),t("hud.sunak"),t("hud.makro"),MODES[mode]};
         boolean[] tabActive={panel==WORK,panel==BUILD,panel==STOCK,panel==CAVE||panel==MINE,false,tile<18,mode>0};
         for(int k=0;k<tabs.length;k++){
             if(button(tabs[k],dockX+14+dockBtnStep*k,dockY+11,dockBtnW,36,tabActive[k]?GOLD:TEXT,tabActive[k])){
@@ -807,7 +811,7 @@ public final class MapPreviewApp extends Playfield {
         if((guideAt(Guide.ASSIGN_WORKER) || guideAt(Guide.ASSIGN_HAULER) || needStone) && panel!=WORK)guideGlow(dockX+14,dockY+11,dockBtnW,36);
         if(guideAt(Guide.FIRST_BUILDING) && !needStone && panel!=BUILD && placing<0)guideGlow(dockX+14+dockBtnStep,dockY+11,dockBtnW,36);
         if(hover(dockX-28,dockY,dockW+56,dockH))clicked=false;
-        if(mode>0)tag(MODES[mode]+"   •   "+new String[]{"","Yugg ve ocaklar","Hareketli yükler","Kriz ve fauna","İtaat ve üretim"}[mode],w/2,102,TINT[mode]);
+        if(mode>0)tag(MODES[mode]+"   •   "+new String[]{"",t("hud.yuggVeOcaklar"),t("hud.hareketliYukler"),t("hud.krizVeFauna"),t("hud.itaatVeUretim")}[mode],w/2,102,TINT[mode]);
         overPanel=false;
         eventLogWidget();
         minimapWidget();
@@ -817,11 +821,11 @@ public final class MapPreviewApp extends Playfield {
         if(layer==LAYER_AUDIO)clicked=true;
         if(audioPopup)audioPopupCard();
         if(clicked)worldClick();
-        if(g.collapseTicks>0)tag("İtaat çöküyor! Koloni dağılmak üzere",w/2,h-134,RED);
-        else if(g.demand.wrath>0)tag("Lord öfkeli (%"+g.demand.wrath+")    •    Sunuyu acilen tamamla",w/2,h-134,RED);
-        else if(g.store.getTotalRemainingSpaceAcrossAll()==0)tag("Depolar dolu    •    I ile yükselt veya yeni depo kur",w/2,h-134,RED);
-        else if(g.danger>0)tag("İtaat düşüyor    •    Yiyecek ve tapınak gerekli",w/2,h-134,RED);
-        if(placing>=0)tag((placing==PLACE_STORAGE?"Depo":Sites.NAMES[placing])+"   •   Boş kare seç    /    Sağ tık iptal",w/2,75,MINT);
+        if(g.collapseTicks>0)tag(t("hud.itaatCokuyorKoloniDagilmak"),w/2,h-134,RED);
+        else if(g.demand.wrath>0)tag(t("hud.lordOfkeliSunuyuAcilen", g.demand.wrath),w/2,h-134,RED);
+        else if(g.store.getTotalRemainingSpaceAcrossAll()==0)tag(t("hud.depolarDoluIleYukselt", settings.keyName(Settings.STOCK)),w/2,h-134,RED);
+        else if(g.danger>0)tag(t("hud.itaatDusuyorYiyecekVe"),w/2,h-134,RED);
+        if(placing>=0)tag(t("hud.bosKareSecSag", (placing==PLACE_STORAGE?t("hud.depo"):Sites.NAMES[placing])),w/2,75,MINT);
         else if(g.time<g.newsUntil && !g.hasActiveLordEvent())tag(g.news,w/2,75,GOLD);
         layoutLordEvent();
         if(eventW>0)lordEventCard();
@@ -834,7 +838,7 @@ public final class MapPreviewApp extends Playfield {
             float mTps=engine.getMeasuredTps();
             float tgtTps=clock.getEffectiveTargetTps();
             String dbg=String.format(java.util.Locale.ROOT,
-                    "%d FPS  |  %.1f/%.0f TPS  |  %.2f/%.2f ms  |  %d Yugg  |  Bölge %d,%d",
+                    t("hud.dFps1f0f"),
                     Gdx.graphics.getFramesPerSecond(),mTps,tgtTps,
                     engine.getAvgTickMillis(),engine.getMaxTickMillis(),
                     p.getYuggCount(),tx>>6,ty>>6);
@@ -870,7 +874,7 @@ public final class MapPreviewApp extends Playfield {
         if(!logExpanded){
             int hdrColor=hasUnread?GOLD:TEXT;
             if(hasUnread)box(lx+10,ly+11,7,7,GOLD);
-            label("OLAYLAR ("+count+")",lx+(hasUnread?22:12),ly+6,SMALL,hdrColor);
+            label(t("hud.olaylar", count),lx+(hasUnread?22:12),ly+6,SMALL,hdrColor);
             if(button("+",lx+lw-28,ly+4,22,22,GOLD)){
                 logExpanded=true;
                 lastSeenLogSerial=g.getLogSerial();
@@ -888,7 +892,7 @@ public final class MapPreviewApp extends Playfield {
             }
             return;
         }
-        label("OLAY GÜNLÜĞÜ ("+settings.keyName(Settings.LOG)+")",lx+12,ly+6,SMALL,GOLD);
+        label(t("hud.olayGunlugu", settings.keyName(Settings.LOG)),lx+12,ly+6,SMALL,GOLD);
         if(button("–",lx+lw-28,ly+4,22,22,GOLD)){
             logExpanded=false;
             overPanel=true;
@@ -897,7 +901,7 @@ public final class MapPreviewApp extends Playfield {
         skin.drawDivider(batch,h,lx+10,ly+29,lw-20);
         int shown=Math.min(count,5);
         if(shown==0){
-            label("Henüz kayıtlı olay yok.",lx+12,ly+46,SMALL,MUTED);
+            label(t("hud.henuzKayitliOlayYok"),lx+12,ly+46,SMALL,MUTED);
         }else{
             for(int i=0;i<shown;i++){
                 int ry=ly+36+i*28;
@@ -945,10 +949,10 @@ public final class MapPreviewApp extends Playfield {
         String[] lines=wrapLines(Guide.text(g),cw-28);
         int ch=70+lines.length*19;
         card(x,y,cw,ch);
-        label("REHBER   "+(g.guideStep+1)+" / "+Guide.DONE,x+14,y+10,SMALL,MUTED);
-        if(button("Atla",x+cw-66,y+8,54,24,MUTED)){
+        label(t("hud.rehber", (g.guideStep+1), Guide.DONE),x+14,y+10,SMALL,MUTED);
+        if(button(t("hud.atla"),x+cw-66,y+8,54,24,MUTED)){
             Guide.skip(g);
-            flash("Rehber kapatıldı • "+settings.keyName(Settings.HELP)+" ile kontrollere bakabilirsin");
+            flash(t("hud.rehberKapatildiIleKontrollere", settings.keyName(Settings.HELP)));
         }else{
             label(Guide.TITLES[g.guideStep],x+14,y+33,BODY,GOLD);
             for(int i=0;i<lines.length;i++)label(lines[i],x+14,y+58+i*19,SMALL,TEXT);
@@ -962,8 +966,8 @@ public final class MapPreviewApp extends Playfield {
         int my0=HudLayout.minimapY(h,minimapCollapsed);
         int mw=HudLayout.MINIMAP_W;
         card(mx0,my0,mw,mh);
-        label("HARİTA",mx0+10,my0+6,SMALL,GOLD);
-        if(!minimapCollapsed && button("S",mx0+mw-52,my0+4,22,22,GOLD)){
+        label(t("hud.harita"),mx0+10,my0+6,SMALL,GOLD);
+        if(!minimapCollapsed && button(t("hud.s"),mx0+mw-52,my0+4,22,22,GOLD)){
             cx=32.5f;
             cy=32.0f;
             overPanel=true;
@@ -1091,30 +1095,30 @@ public final class MapPreviewApp extends Playfield {
     private void audioPopupCard(){
         int aw=AUDIO_W,ah=AUDIO_H,ax=HudLayout.demandX(w),ay=AUDIO_Y;
         card(ax,ay,aw,ah);
-        label("SES KONTROLÜ",ax+14,ay+12,SMALL,GOLD);
+        label(t("hud.sesKontrolu"),ax+14,ay+12,SMALL,GOLD);
         if(button("×",ax+aw-38,ay+8,24,24,RED)){audioPopup=false;overPanel=true;clicked=false;return;}
         skin.drawDivider(batch,h,ax+14,ay+36,aw-28);
         int ambPct=audio.ambientPercent();
-        String ambText=ambPct==0?"Kapalı":"%"+ambPct;
-        label("Ortam Sesi",ax+14,ay+44,SMALL,TEXT);
+        String ambText=ambPct==0?t("hud.kapali"):t("hud.text", ambPct);
+        label(t("hud.ortamSesi"),ax+14,ay+44,SMALL,TEXT);
         label(ambText,ax+aw-14-width(ambText,SMALL),ay+44,SMALL,ambPct==0?RED:GOLD);
-        if(button(audio.isAmbientMuted()||ambPct==0?"Aç":"Kapat",ax+14,ay+66,58,26,ambPct==0?MUTED:MINT,ambPct>0))
+        if(button(audio.isAmbientMuted()||ambPct==0?t("hud.ac"):t("hud.kapat"),ax+14,ay+66,58,26,ambPct==0?MUTED:MINT,ambPct>0))
             audio.toggleAmbientMuted();
         if(button("–",ax+78,ay+66,28,26,TEXT))audio.stepAmbientLevel(-0.25f);
         bar(ax+112,ay+75,114,ambPct,100,BAR_GOLD);
         if(button("+",ax+232,ay+66,28,26,TEXT))audio.stepAmbientLevel(0.25f);
 
         int sfxPct=audio.sfxPercent();
-        String sfxText=sfxPct==0?"Kapalı":"%"+sfxPct;
-        label("Efekt Sesleri",ax+14,ay+98,SMALL,TEXT);
+        String sfxText=sfxPct==0?t("hud.kapali"):t("hud.text", sfxPct);
+        label(t("hud.efektSesleri"),ax+14,ay+98,SMALL,TEXT);
         label(sfxText,ax+aw-14-width(sfxText,SMALL),ay+98,SMALL,sfxPct==0?RED:MINT);
-        if(button(audio.isSfxMuted()||sfxPct==0?"Aç":"Kapat",ax+14,ay+120,58,26,sfxPct==0?MUTED:MINT,sfxPct>0))
+        if(button(audio.isSfxMuted()||sfxPct==0?t("hud.ac"):t("hud.kapat"),ax+14,ay+120,58,26,sfxPct==0?MUTED:MINT,sfxPct>0))
             audio.toggleSfxMuted();
         if(button("–",ax+78,ay+120,28,26,TEXT))audio.stepSfxLevel(-0.25f);
         bar(ax+112,ay+129,114,sfxPct,100,MINT);
         if(button("+",ax+232,ay+120,28,26,TEXT))audio.stepSfxLevel(0.25f);
 
-        if(button((audio.isAllMuted()?"Tüm Sesleri Aç   (":"Tüm Sesleri Kapat   (")+settings.keyName(Settings.MUTE)+")",ax+14,ay+152,aw-28,26,audio.isAllMuted()?MINT:RED))
+        if(button((audio.isAllMuted()?t("hud.tumSesleriAc"):t("hud.tumSesleriKapat"))+"   ("+settings.keyName(Settings.MUTE)+")",ax+14,ay+152,aw-28,26,audio.isAllMuted()?MINT:RED))
             audio.toggleAllMuted();
         if(hover(ax,ay,aw,ah)){overPanel=true;clicked=false;}
         else if(clicked){audioPopup=false;clicked=false;}
@@ -1189,26 +1193,26 @@ public final class MapPreviewApp extends Playfield {
         int portSize=compact?46:60;
         skin.drawPortraitFrame(batch,h,x+16,y+(compact?12:16),portSize,art.lords[d.lord]);
         label(DivineDemand.NAMES[d.lord],x+(compact?72:88),y+(compact?10:14),compact?BODY:HEADER,GOLD);
-        label("Sunu "+(n+1)+"   •   %"+d.percent(),x+(compact?72:88),y+(compact?36:45),SMALL,TEXT);
+        label(t("hud.sunu2", (n+1), d.percent()),x+(compact?72:88),y+(compact?36:45),SMALL,TEXT);
         int traitCol=d.lord==DivineDemand.LORD_MORYA?RITUAL:(d.lord==DivineDemand.LORD_KORHAN?RED:GOLD);
         label(DivineDemand.SHORT_TRAITS[d.lord],x+16,y+(compact?64:82),SMALL,traitCol);
         skin.drawDivider(batch,h,x+16,y+(compact?84:104),width-32);
         int a=y+(compact?92:114);
         boolean overdue=d.isOverdue();
         int pPct=d.patiencePercent();
-        String pLabel=overdue?"SÜRE DOLDU":(showMiracle?("Sabır durdu  "+formatTime(d.patienceSecondsLeft())):("Sabır   "+formatTime(d.patienceSecondsLeft())));
+        String pLabel=overdue?t("hud.sureDoldu"):(showMiracle?(t("hud.sabirDurdu", formatTime(d.patienceSecondsLeft()))):(t("hud.sabir", formatTime(d.patienceSecondsLeft()))));
         int pCol=overdue?RED:(showMiracle?RITUAL:(pPct>30?BAR_GOLD:GOLD));
         label(pLabel,x+16,a,SMALL,pCol);
         bar(x+16,a+(compact?18:22),width-32,overdue?100:pPct,100,pCol);
         a+=compact?30:40;
         if(showMiracle){
-            String mLabel=d.lord==DivineDemand.LORD_MORYA?"Kan Mucizesi":"Ayin Coşkusu";
-            label(mLabel+"   "+g.miracleSecondsLeft()+" sn",x+16,a,SMALL,RITUAL);
+            String mLabel=d.lord==DivineDemand.LORD_MORYA?t("hud.kanMucizesi"):t("hud.ayinCoskusu");
+            label(t("hud.sn", mLabel, g.miracleSecondsLeft()),x+16,a,SMALL,RITUAL);
             bar(x+16,a+(compact?16:20),width-32,g.miracleTicks,Math.max(1,g.miracleDurationTicks),RITUAL);
             a+=compact?28:36;
         }
         if(d.wrath>0){
-            label("Lord Öfkesi   %"+d.wrath,x+16,a,SMALL,RED);
+            label(t("hud.lordOfkesi", d.wrath),x+16,a,SMALL,RED);
             bar(x+16,a+(compact?16:20),width-32,d.wrath,DivineDemand.MAX_WRATH,RED);
             a+=compact?28:36;
         }
@@ -1233,7 +1237,7 @@ public final class MapPreviewApp extends Playfield {
         }
         if(showStruct){
             int curStruct=Math.min(d.builtStructures,d.structureQuota);
-            label("Anıt / Yapı Kotası",x+16,a,SMALL,GOLD);
+            label(t("hud.anitYapiKotasi"),x+16,a,SMALL,GOLD);
             String st=curStruct+" / "+d.structureQuota;
             label(st,x+width-18-width(st,SMALL),a,SMALL,curStruct>=d.structureQuota?MINT:GOLD);
             bar(x+16,a+(compact?18:22),width-32,curStruct,d.structureQuota,curStruct>=d.structureQuota?MINT:GOLD);
@@ -1241,31 +1245,31 @@ public final class MapPreviewApp extends Playfield {
         }
         if(showSacBtn){
             String sacText=d.sacrifices>0
-                    ?("Kurban sun    "+altar.getCurrentCycleSacrifices()+" / "+d.sacrifices)
-                    :"Kan Mucizesi (1 Kurban)";
+                    ?(t("hud.kurbanSun", altar.getCurrentCycleSacrifices(), d.sacrifices))
+                    :t("hud.kanMucizesi1Kurban");
             int sacCol=d.sacrifices>0?RED:RITUAL;
             if(button(sacText,x+16,a,width-32,compact?26:32,sacCol)
-                    && !g.sacrifice())flash("Kota dolu veya boşta Yugg yok");
+                    && !g.sacrifice())flash(t("hud.kotaDoluVeyaBosta"));
             a+=compact?34:44;
         }
         if(compact){
-            label("Lütuf: "+truncateToWidth(DivineDemand.nextRewardLabel(n),SMALL,width-76),x+16,a,SMALL,GOLD);
+            label(t("hud.lutuf", truncateToWidth(DivineDemand.nextRewardLabel(n),SMALL,width-76)),x+16,a,SMALL,GOLD);
             skin.drawDivider(batch,h,x+16,a+22,width-32);
-            label("D "+g.births+"  Ö "+g.deaths+"  G +"+g.migrants,x+16,a+30,SMALL,TEXT);
-            label("P "+g.danger+"  T "+g.fled+"  K "+g.raids,x+16,a+49,SMALL,MUTED);
+            label(t("hud.dOG", g.births, g.deaths, g.migrants),x+16,a+30,SMALL,TEXT);
+            label(t("hud.pTK", g.danger, g.fled, g.raids),x+16,a+49,SMALL,MUTED);
         }else{
-            label("Sonraki lütuf",x+16,a,SMALL,MUTED);
+            label(t("hud.sonrakiLutuf"),x+16,a,SMALL,MUTED);
             label(DivineDemand.nextRewardLabel(n),x+16,a+20,SMALL,GOLD);
             skin.drawDivider(batch,h,x+16,a+46,width-32);
-            label("Doğum  "+g.births+"    Ölüm  "+g.deaths+"    Göç  +"+g.migrants,x+16,a+56,SMALL,TEXT);
-            label("Panik  "+g.danger+"     Terk  "+g.fled+"     Kavga  "+g.raids,x+16,a+79,SMALL,MUTED);
+            label(t("hud.dogumOlumGoc", g.births, g.deaths, g.migrants),x+16,a+56,SMALL,TEXT);
+            label(t("hud.panikTerkKavga", g.danger, g.fled, g.raids),x+16,a+79,SMALL,MUTED);
         }
         if(hover(x,y,width,height))clicked=false;
         if(chosenCount>0){
             int b=y+height+10;
             int bh=HudLayout.blessingsCardHeight(chosenCount,compact);
             card(x,b,width,bh);
-            label("SEÇİLEN LÜTUFLAR",x+16,b+(compact?8:12),SMALL,GOLD);
+            label(t("hud.secilenLutuflar"),x+16,b+(compact?8:12),SMALL,GOLD);
             skin.drawDivider(batch,h,x+16,b+(compact?26:32),width-32);
             for(int i=0;i<Math.min(chosenCount,6);i++){
                 byte bid=d.getChosenBlessing(i);
@@ -1281,7 +1285,7 @@ public final class MapPreviewApp extends Playfield {
             int b=y+height+10;
             int bh=compact?HudLayout.blessingsCardHeight(n,true):(46+Math.min(n,6)*21);
             card(x,b,width,bh);
-            label("AÇILAN LÜTUFLAR",x+16,b+(compact?8:12),SMALL,GOLD);
+            label(t("hud.acilanLutuflar"),x+16,b+(compact?8:12),SMALL,GOLD);
             skin.drawDivider(batch,h,x+16,b+(compact?26:32),width-32);
             for(int i=1;i<=Math.min(n,6);i++){
                 if(compact){
@@ -1302,7 +1306,7 @@ public final class MapPreviewApp extends Playfield {
                 audio.playUi(SoundSystem.SFX_BUILD);
                 selected=slot;
                 open(STOCK);
-            }else flash("Boş araziyi ve inşa bedelini kontrol et");
+            }else flash(t("hud.bosAraziyiVeInsa"));
             return;
         }
         if(placing>=0){
@@ -1310,7 +1314,7 @@ public final class MapPreviewApp extends Playfield {
                 audio.playUi(SoundSystem.SFX_BUILD);
                 selected=g.sites.size-1;
                 open(SITE);
-            }else flash("Boş araziyi ve inşa bedelini kontrol et");
+            }else flash(t("hud.bosAraziyiVeInsa"));
             return;
         }
         int animal=animalUnderMouse(),tamed=g.fauna.tamedAt(tx,ty),site=g.sites.at(tx,ty),storeSlot=g.store.getStorageSlotAt(tx,ty);
@@ -1369,7 +1373,7 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void management(){
-        String[] titles={"","İşçiler","İnşa","Depo / Ekonomi","Rehber","Maden","Yapı","Fauna","Mağara","Binekler","Kadim Harabe","Zengin Damar","Fauna Yuvası"};
+        String[] titles={"",t("hud.isciler"),t("hud.insa"),t("hud.depoEkonomi"),t("hud.rehber2"),t("hud.maden"),t("hud.yapi"),t("hud.fauna"),t("hud.magara"),t("hud.binekler"),t("hud.kadimHarabe"),t("hud.zenginDamar"),t("hud.faunaYuvasi")};
         int height=panelHeight(),width=panelWidth();
         if(!Gdx.input.isButtonPressed(Input.Buttons.LEFT))dragging=false;
         if(dragging){px=mx-dragX;py=my-dragY;}
@@ -1391,35 +1395,35 @@ public final class MapPreviewApp extends Playfield {
             case MOUNTS -> mountsPanel(x,y);
             case ANIMAL -> {
                 if(selected<0 || selected>=g.fauna.size || g.fauna.respawn[selected]!=0){open(0);break;}
-                label(g.fauna.displayName(selected)+"    •    Binekler  "+g.fauna.mounts,x,y,BODY,TEXT);
-                if(g.fauna.mounts>0 && button("Binekler (P)",x+245,y-3,105,24,GOLD)){open(MOUNTS);break;}
-                label("Avcı / Bakıcı Yugg: "+g.people.getJobCount(JOB_HUNTER),x,y+28,SMALL,BLUE);
-                if(button("+ Avcı ata",x+230,y+23,120,28,MINT) && !g.people.assignIdleWorkerToJob(JOB_HUNTER))
-                    flash("Boşta Yugg yok");
+                label(t("hud.binekler2", g.fauna.displayName(selected), g.fauna.mounts),x,y,BODY,TEXT);
+                if(g.fauna.mounts>0 && button(t("hud.binekler3", settings.keyName(Settings.MOUNTS)),x+245,y-3,105,24,GOLD)){open(MOUNTS);break;}
+                label(t("hud.avciBakiciYugg", g.people.getJobCount(JOB_HUNTER)),x,y+28,SMALL,BLUE);
+                if(button(t("hud.avciAta"),x+230,y+23,120,28,MINT) && !g.people.assignIdleWorkerToJob(JOB_HUNTER))
+                    flash(t("hud.bostaYuggYok"));
                 if(g.fauna.order[selected]==Fauna.ORDER_NONE){
-                    if(button("Avla    +12 et",x,y+66,165,40,RED)){
-                        if(g.fauna.interact(g,selected,false))flash("Av emri verildi • Yugg yola çıkıyor");
-                        else flash("Depolarda yer yok");
+                    if(button(t("hud.avla12Et"),x,y+66,165,40,RED)){
+                        if(g.fauna.interact(g,selected,false))flash(t("hud.avEmriVerildiYugg"));
+                        else flash(t("hud.depolardaYerYok"));
                     }
-                    if(button("Evcilleştir    6 mantar",x+174,y+66,176,40,MINT)){
-                        if(g.fauna.interact(g,selected,true))flash("Evcilleştirme emri verildi • 6 mantar taşınacak");
-                        else flash("6 mantar gerekli");
+                    if(button(t("hud.evcillestir6Mantar"),x+174,y+66,176,40,MINT)){
+                        if(g.fauna.interact(g,selected,true))flash(t("hud.evcillestirmeEmriVerildi6"));
+                        else flash(t("hud.6MantarGerekli"));
                     }
                 }else{
-                    String ord=g.fauna.order[selected]==Fauna.ORDER_TAME?"Evcilleştirme sürüyor (6 mantar)":"Av emri sürüyor (+12 et taşınacak)";
+                    String ord=g.fauna.order[selected]==Fauna.ORDER_TAME?t("hud.evcillestirmeSuruyor6Mantar"):t("hud.avEmriSuruyor12");
                     label(ord,x,y+68,SMALL,GOLD);
-                    if(button("Emri iptal et",x,y+96,350,34,RED))g.fauna.cancelOrder(g,selected);
+                    if(button(t("hud.emriIptalEt"),x,y+96,350,34,RED))g.fauna.cancelOrder(g,selected);
                 }
             }
             case CAVE -> {
                 int mCost=g.mineBuildCost();
-                label(mCost+" mermer  •  "+mCost+" bazalt  (Fiziksel şantiye)",x,y,BODY,TEXT);
-                if(button("Maden şantiyesi kur",x,y+46,350,40,MINT)){
+                label(t("hud.mermerBazaltFizikselSantiye", mCost, mCost),x,y,BODY,TEXT);
+                if(button(t("hud.madenSantiyesiKur"),x,y+46,350,40,MINT)){
                     if(g.mines.getMineCount()<MAX_MINES && g.canAffordBlueprint(mCost,mCost)
                             && g.mines.constructMineOnCave(g.world,caveX,caveY,g.store)>=0){
                         audio.playUi(SoundSystem.SFX_BUILD);
                         inspectCave();
-                    }else flash("Maden sınırını ve serbest stokları kontrol et");
+                    }else flash(t("hud.madenSiniriniVeSerbest"));
                 }
             }
             case RUIN -> {
@@ -1432,16 +1436,16 @@ public final class MapPreviewApp extends Playfield {
                 int rAmt=ch.getRuinRewardAmount(slot);
                 label(Game.RUIN_NAMES[rk],x,y,BODY,0x70ead6);
                 labelWrapped(Game.RUIN_LORE[rk],x,y+28,350,19,SMALL,MUTED);
-                label("Ödül: +"+rAmt+" "+getResourceDisplayName(rOre)+" • +1 Kadim Bilgi",x,y+86,SMALL,GOLD);
-                label("Toplam Kadim Bilgi: "+g.ancientLoreCount+" (+%"+Math.min(25,g.ancientLoreCount*5)+" maden hızı)",x,y+112,SMALL,BLUE);
+                label(t("hud.odul1KadimBilgi", rAmt, getResourceDisplayName(rOre)),x,y+86,SMALL,GOLD);
+                label(t("hud.toplamKadimBilgiMaden", g.ancientLoreCount, Math.min(25,g.ancientLoreCount*5)),x,y+112,SMALL,BLUE);
                 if(!done){
-                    if(button("Harabeyi İncele",x,y+146,350,40,MINT)){
+                    if(button(t("hud.harabeyiIncele"),x,y+146,350,40,MINT)){
                         if(g.inspectRuin(focusX,focusY)){
-                            flash(Game.RUIN_NAMES[rk]+" incelendi!");
+                            flash(t("hud.incelendi", Game.RUIN_NAMES[rk]));
                         }
                     }
                 }else{
-                    label("Bu harabe incelendi; sırrı açığa çıkarıldı.",x,y+154,SMALL,MINT);
+                    label(t("hud.buHarabeIncelendiSirri"),x,y+154,SMALL,MINT);
                 }
             }
             case VEIN -> {
@@ -1450,21 +1454,21 @@ public final class MapPreviewApp extends Playfield {
                 byte hz=g.world.getRichVeinHazardAt(focusX,focusY);
                 byte bonus=g.world.getRichVeinBonusOreAt(focusX,focusY);
                 short rem=g.world.getSurfaceResourceAmountAt(focusX,focusY);
-                label("Zengin "+getResourceDisplayName(res)+" Damarı",x,y,BODY,GOLD);
-                label("Kalan rezerv: "+rem+"   •   Bonus: "+getResourceDisplayName(bonus),x,y+28,SMALL,MINT);
-                label("Tehlike: "+Game.VEIN_HAZARDS[hz],x,y+52,SMALL,RED);
-                label("Kazı sırasında işçilerde korku ve yorgunluk artar.",x,y+76,SMALL,MUTED);
-                if(button("Elle Kaz (+10 & Bonus)",x,y+110,174,38,GOLD)){
+                label(t("hud.zenginDamari", getResourceDisplayName(res)),x,y,BODY,GOLD);
+                label(t("hud.kalanRezervBonus", rem, getResourceDisplayName(bonus)),x,y+28,SMALL,MINT);
+                label(t("hud.tehlike", Game.VEIN_HAZARDS[hz]),x,y+52,SMALL,RED);
+                label(t("hud.kaziSirasindaIscilerdeKorku"),x,y+76,SMALL,MUTED);
+                if(button(t("hud.elleKaz10Bonus"),x,y+110,174,38,GOLD)){
                     int mined=g.handMineTile(focusX,focusY);
-                    if(mined<=0)flash("Depolarda yer yok");
+                    if(mined<=0)flash(t("hud.depolardaYerYok"));
                 }
                 byte gatherRole=switch(res){
                     case RESOURCE_MARBLE -> JOB_GATHER_MARBLE;
                     case RESOURCE_BASALT -> JOB_GATHER_BASALT;
                     default -> JOB_GATHER_COPPER;
                 };
-                if(button("+ Toplayıcı ata",x+182,y+110,168,38,MINT) && !g.people.assignIdleWorkerToJob(gatherRole)){
-                    flash("Boşta Yugg yok");
+                if(button(t("hud.toplayiciAta"),x+182,y+110,168,38,MINT) && !g.people.assignIdleWorkerToJob(gatherRole)){
+                    flash(t("hud.bostaYuggYok"));
                 }
             }
             case LAIR -> {
@@ -1472,28 +1476,28 @@ public final class MapPreviewApp extends Playfield {
                 boolean pac=g.fauna.lairState[selected]==Fauna.LAIR_PACIFIED;
                 label(Fauna.lairName(g.fauna.lairKind[selected]),x,y,BODY,pac?MINT:RED);
                 if(pac){
-                    label("Bu yuva yatıştırıldı. Yakındaki Yugg'lar sakinleşir.",x,y+30,SMALL,MINT);
-                    if(button("Binekleri Aç (P)",x,y+80,350,36,GOLD))open(MOUNTS);
+                    label(t("hud.buYuvaYatistirildiYakindaki"),x,y+30,SMALL,MINT);
+                    if(button(t("hud.binekleriAc", settings.keyName(Settings.MOUNTS)),x,y+80,350,36,GOLD))open(MOUNTS);
                     break;
                 }
-                label("Etki: 4 kare inşa engeli • 8 kare korku ve yavaşlama",x,y+28,SMALL,RED);
-                label("Avcı / Bakıcı Yugg: "+g.people.getJobCount(JOB_HUNTER),x,y+54,SMALL,BLUE);
-                if(button("+ Avcı ata",x+230,y+49,120,26,MINT) && !g.people.assignIdleWorkerToJob(JOB_HUNTER))
-                    flash("Boşta Yugg yok");
+                label(t("hud.etki4KareInsa"),x,y+28,SMALL,RED);
+                label(t("hud.avciBakiciYugg", g.people.getJobCount(JOB_HUNTER)),x,y+54,SMALL,BLUE);
+                if(button(t("hud.avciAta"),x+230,y+49,120,26,MINT) && !g.people.assignIdleWorkerToJob(JOB_HUNTER))
+                    flash(t("hud.bostaYuggYok"));
                 if(g.fauna.lairOrder[selected]==Fauna.LAIR_ORDER_NONE){
-                    if(button("Temizle (+"+Fauna.LAIR_CLEAR_MEAT_REWARD+" et)",x,y+96,170,40,RED)){
-                        if(g.fauna.orderLair(g,selected,false))flash("Yuva temizleme emri verildi");
-                        else flash("Depolarda "+Fauna.LAIR_CLEAR_MEAT_REWARD+" birim yer yok");
+                    if(button(t("hud.temizleEt", Fauna.LAIR_CLEAR_MEAT_REWARD),x,y+96,170,40,RED)){
+                        if(g.fauna.orderLair(g,selected,false))flash(t("hud.yuvaTemizlemeEmriVerildi"));
+                        else flash(t("hud.depolardaBirimYerYok", Fauna.LAIR_CLEAR_MEAT_REWARD));
                     }
-                    if(button("Yatıştır ("+Fauna.LAIR_PACIFY_MUSHROOM_COST+" mantar)",x+178,y+96,172,40,MINT)){
-                        if(g.fauna.orderLair(g,selected,true))flash("Yatıştırma emri verildi • +1 binek");
-                        else flash(Fauna.LAIR_PACIFY_MUSHROOM_COST+" mantar gerekli");
+                    if(button(t("hud.yatistirMantar", Fauna.LAIR_PACIFY_MUSHROOM_COST),x+178,y+96,172,40,MINT)){
+                        if(g.fauna.orderLair(g,selected,true))flash(t("hud.yatistirmaEmriVerildi1"));
+                        else flash(t("hud.mantarGerekli", Fauna.LAIR_PACIFY_MUSHROOM_COST));
                     }
-                    label("Yatıştırmak kalıcı sakinleştirme aurası sağlar.",x,y+148,SMALL,MUTED);
+                    label(t("hud.yatistirmakKaliciSakinlestirmeAurasi"),x,y+148,SMALL,MUTED);
                 }else{
-                    String ord=g.fauna.lairOrder[selected]==Fauna.LAIR_ORDER_PACIFY?"Yatıştırma sürüyor (10 mantar taşınacak)":"Temizleme sürüyor (Yugg yola çıkıyor)";
+                    String ord=g.fauna.lairOrder[selected]==Fauna.LAIR_ORDER_PACIFY?t("hud.yatistirmaSuruyor10Mantar"):t("hud.temizlemeSuruyorYuggYola");
                     label(ord,x,y+98,SMALL,GOLD);
-                    if(button("Emri iptal et",x,y+128,350,34,RED))g.fauna.cancelLairOrder(g,selected);
+                    if(button(t("hud.emriIptalEt"),x,y+128,350,34,RED))g.fauna.cancelLairOrder(g,selected);
                 }
             }
         }
@@ -1502,8 +1506,8 @@ public final class MapPreviewApp extends Playfield {
 
     private void workers(int x,int y){
         YuggColonyManager p=g.people;
-        label("Boşta  "+p.getJobCount(JOB_IDLE)+"    •    Madende  "+p.getJobCount(JOB_MINE_WORKER),x,y,BODY,GOLD);
-        if(g.fauna.mounts>0 && button("Binekler ("+g.fauna.mounts+")",x+232,y-4,120,26,GOLD))open(MOUNTS);
+        label(t("hud.bostaMadende", p.getJobCount(JOB_IDLE), p.getJobCount(JOB_MINE_WORKER)),x,y,BODY,GOLD);
+        if(g.fauna.mounts>0 && button(t("hud.binekler3", g.fauna.mounts),x+232,y-4,120,26,GOLD))open(MOUNTS);
         skin.drawDivider(batch,h,x,y+28,352);
         int j=0;
         for(byte role=1;role<TOTAL_JOB_TYPES;role++){
@@ -1520,23 +1524,23 @@ public final class MapPreviewApp extends Playfield {
             if(button("–",x+226,a,32,28,TEXT))p.unassignWorkerFromJob(role);
             skin.drawCounterWell(batch,h,x+260,a,58,28);
             center(""+p.getJobCount(role),x+289,a+4,BODY,TEXT);
-            if(button("+",x+320,a,32,28,TEXT) && !p.assignIdleWorkerToJob(role))flash("Boşta Yugg yok");
+            if(button("+",x+320,a,32,28,TEXT) && !p.assignIdleWorkerToJob(role))flash(t("hud.bostaYuggYok"));
             boolean stone=item==RESOURCE_MARBLE || item==RESOURCE_BASALT;
             if(guideAt(Guide.ASSIGN_WORKER) && item>0 || stone && Guide.shortOfStone(g) || guideAt(Guide.ASSIGN_HAULER) && role==JOB_HAUL_TO_ALTAR)guideGlow(x+320,a,32,28);
         }
-        label("Sunak taşıyıcıları kotayı otomatik izler.",x,y+337,SMALL,MUTED);
+        label(t("hud.sunakTasiyicilariKotayiOtomatik"),x,y+337,SMALL,MUTED);
     }
 
     private void mountsPanel(int x,int y){
         Fauna f=g.fauna;
-        label("Evcil: "+f.mounts+"   •   Aktif binilen: "+f.getActiveMountedCount()+"   (Kısayol: P)",x,y,SMALL,BLUE);
+        label(t("hud.evcilAktifBinilenKisayol", f.mounts, f.getActiveMountedCount(), settings.keyName(Settings.MOUNTS)),x,y,SMALL,BLUE);
         skin.drawDivider(batch,h,x,y+22,352);
         if(f.mounts==0){
-            label("Henüz evcilleştirilmiş binek yok.",x,y+42,BODY,TEXT);
-            label("Mağara çevresindeki taş böceği veya kaya",x,y+78,SMALL,MUTED);
-            label("kertenkelelerine tıklayıp 6 mantarla evcilleştir.",x,y+102,SMALL,MUTED);
-            label("• Taş böceği: 4× yük kapasitesi (40 birim)",x,y+146,SMALL,GOLD);
-            label("• Kaya kertenkelesi: 2.5× yük ve +%45 hız",x,y+172,SMALL,MINT);
+            label(t("hud.henuzEvcillestirilmisBinekYok"),x,y+42,BODY,TEXT);
+            label(t("hud.magaraCevresindekiTasBocegi"),x,y+78,SMALL,MUTED);
+            label(t("hud.kertenkelelerineTiklayip6Mantarla"),x,y+102,SMALL,MUTED);
+            label(t("hud.tasBocegi4Yuk"),x,y+146,SMALL,GOLD);
+            label(t("hud.kayaKertenkelesi25"),x,y+172,SMALL,MINT);
             return;
         }
         int limit=Math.min(f.mounts,7);
@@ -1547,28 +1551,28 @@ public final class MapPreviewApp extends Playfield {
             int r=f.mountRider[m];
             icon((sp==Fauna.SPECIES_BEETLE?art.beetle:art.lizard)[0][0],x+2,rowY+2,36);
             label(Fauna.speciesName(sp)+" #"+(m+1),x+46,rowY,SMALL,TEXT);
-            String state=r<0?"Otlakta boşta":(f.mountBoarded[m]?("Binici: "+JOBS[g.people.getJobRole(r)]):"Biniciye yürüyor");
+            String state=r<0?t("hud.otlaktaBosta"):(f.mountBoarded[m]?(t("hud.binici", JOBS[g.people.getJobRole(r)])):t("hud.biniciyeYuruyor"));
             label(state,x+46,rowY+20,SMALL,f.mountBoarded[m]?MINT:MUTED);
             byte pol=f.mountPolicy[m];
             if(button(Fauna.POLICY_NAMES[pol],x+202,rowY+6,74,28,pol==Fauna.POLICY_PEN?MUTED:GOLD))f.cycleMountPolicy(g,m);
-            if(r>=0 && button("İn",x+280,rowY+6,34,28,RED))f.dismount(g,m);
-            if(button("Git",x+318,rowY+6,32,28,BLUE))focus((int)f.mountX[m],(int)f.mountY[m]);
+            if(r>=0 && button(t("hud.in"),x+280,rowY+6,34,28,RED))f.dismount(g,m);
+            if(button(t("hud.git"),x+318,rowY+6,32,28,BLUE))focus((int)f.mountX[m],(int)f.mountY[m]);
         }
-        label("Rol düğmesiyle Oto / Lojistik / Toplayıcı / Dinlen seç.",x,y+398,SMALL,MUTED);
+        label(t("hud.rolDugmesiyleOtoLojistik"),x,y+398,SMALL,MUTED);
     }
 
     private void buildings(int x,int y){
-        label("Bedel   •   Eşit miktarda mermer ve bazalt",x,y,SMALL,GOLD);
+        label(t("hud.bedelEsitMiktardaMermer"),x,y,SMALL,GOLD);
         int depY=y+26;
         int depCost=g.storageBuildCost();
         skin.drawInsetSlot(batch,h,x-4,depY-3,360,48);
         icon(art.stores[1],x+2,depY,42);
-        label("Depo",x+54,depY+1,BODY,TEXT);
+        label(t("hud.depo"),x+54,depY+1,BODY,TEXT);
         int depCap=STORAGE_CAPACITY_LVL1*(g.demand.hasBlessing(Blessings.DEEP_VAULTS)?140:100)/100;
-        label(depCap+" kapasite • En yakın lojistik",x+54,depY+23,SMALL,MUTED);
+        label(t("hud.kapasiteEnYakinLojistik", depCap),x+54,depY+23,SMALL,MUTED);
         if(button(depCost+" + "+depCost,x+274,depY+5,76,32,MINT)){
             if(!g.canAffordBlueprint(depCost,depCost))
-                flash("Serbest mermer ve bazalt stoku yetersiz");
+                flash(t("hud.serbestMermerVeBazalt"));
             else {open(0);placing=PLACE_STORAGE;return;}
         }
         for(int t=0;t<Sites.NAMES.length;t++){
@@ -1578,22 +1582,22 @@ public final class MapPreviewApp extends Playfield {
             skin.drawInsetSlot(batch,h,x-4,a-3,360,48);
             icon(art.sites[t],x+2,a,42);
             label(Sites.NAMES[t],x+54,a+1,BODY,TEXT);
-            String info=t==Sites.FOUNDRY?"Cevher + yakıt → alaşım + cüruf":Sites.INFO[t];
+            String info=t==Sites.FOUNDRY?t("hud.cevherYakitAlasimCuruf"):Sites.INFO[t];
             label(info,x+54,a+23,SMALL,MUTED);
             if(guideAt(Guide.FIRST_BUILDING) && t==Guide.recommendedSite(g.demand.lord))guideGlow(x+274,a+5,76,32);
-            if(button(locked?"1. sunu":cost+" + "+cost,x+274,a+5,76,32,locked?MUTED:MINT)){
-                if(locked)flash("Önce ilk sunuyu tamamla");
+            if(button(locked?t("hud.1Sunu"):cost+" + "+cost,x+274,a+5,76,32,locked?MUTED:MINT)){
+                if(locked)flash(t("hud.onceIlkSunuyuTamamla"));
                 else if(!g.canAffordBlueprint(cost,cost))
-                    flash("Serbest mermer ve bazalt stoku yetersiz");
+                    flash(t("hud.serbestMermerVeBazalt"));
                 else {open(0);placing=t;return;}
             }
         }
     }
 
     private static String fmtRate(int val,boolean signed){
-        if(val==0)return "0/dk";
-        if(val>0)return (signed?"+":"")+val+"/dk";
-        return val+"/dk";
+        if(val==0)return t("hud.0Dk");
+        if(val>0)return t("hud.dk", (signed?"+":""), val);
+        return t("hud.dk2", val);
     }
 
     private void storage(int x,int y){
@@ -1602,20 +1606,20 @@ public final class MapPreviewApp extends Playfield {
         selected=Math.clamp(selected,0,s.getStorageCount()-1);
         int innerW=376;
         int bnCount=g.collectBottlenecks(bottleneckMsgs,bottleneckTones);
-        String ecoTabLabel=bnCount>0?("Ekonomi ("+bnCount+")"):"Ekonomi & Darboğaz";
+        String ecoTabLabel=bnCount>0?(t("hud.ekonomi", bnCount)):t("hud.ekonomiDarbogaz");
         int ecoTabColor=bnCount>0?(bottleneckTones[0]==Game.EVENT_TONE_RED?RED:GOLD):MINT;
-        if(button("Stok & Akış",x,y,184,28,stockTab==0?GOLD:TEXT,stockTab==0))stockTab=0;
+        if(button(t("hud.stokAkis"),x,y,184,28,stockTab==0?GOLD:TEXT,stockTab==0))stockTab=0;
         if(button(ecoTabLabel,x+192,y,184,28,stockTab==1?ecoTabColor:(bnCount>0?ecoTabColor:TEXT),stockTab==1))stockTab=1;
         int ty0=y+36;
 
         if(stockTab==1){
-            label("DAKİKALIK AKIŞ (SON 60 SN)",x,ty0,SMALL,GOLD);
+            label(t("hud.dakikalikAkisSon60"),x,ty0,SMALL,GOLD);
             skin.drawDivider(batch,h,x,ty0+20,innerW);
-            label("Kaynak",x+4,ty0+26,SMALL,MUTED);
-            label("Stok",x+140,ty0+26,SMALL,MUTED);
-            label("Üretim",x+194,ty0+26,SMALL,MUTED);
-            label("Tüketim",x+254,ty0+26,SMALL,MUTED);
-            label("Net",x+324,ty0+26,SMALL,MUTED);
+            label(t("hud.kaynak"),x+4,ty0+26,SMALL,MUTED);
+            label(t("hud.stok"),x+140,ty0+26,SMALL,MUTED);
+            label(t("hud.uretim"),x+194,ty0+26,SMALL,MUTED);
+            label(t("hud.tuketim"),x+254,ty0+26,SMALL,MUTED);
+            label(t("hud.net"),x+324,ty0+26,SMALL,MUTED);
 
             int ecoCount=0;
             for(byte k=1;k<MAX_ITEM_TYPES;k++){
@@ -1644,19 +1648,19 @@ public final class MapPreviewApp extends Playfield {
                 int prod=s.getProducedPerMinute(k);
                 int cons=s.getConsumedPerMinute(k);
                 int net=prod-cons;
-                label(prod>0?("+"+prod+"/dk"):"0/dk",x+194,ry+1,SMALL,prod>0?MINT:MUTED);
-                label(cons>0?("-"+cons+"/dk"):"0/dk",x+254,ry+1,SMALL,cons>0?RED:MUTED);
+                label(prod>0?(t("hud.dk3", prod)):t("hud.0Dk"),x+194,ry+1,SMALL,prod>0?MINT:MUTED);
+                label(cons>0?(t("hud.dk4", cons)):t("hud.0Dk"),x+254,ry+1,SMALL,cons>0?RED:MUTED);
                 label(fmtRate(net,true),x+324,ry+1,SMALL,net>0?MINT:(net<0?RED:MUTED));
             }
-            if(shown==0)label("Henüz aktif kaynak akışı yok.",x,ty0+56,SMALL,MUTED);
+            if(shown==0)label(t("hud.henuzAktifKaynakAkisi"),x,ty0+56,SMALL,MUTED);
 
             int bnY=ty0+246;
-            label("DARBOĞAZLAR ("+bnCount+")",x,bnY,SMALL,bnCount>0?RED:MINT);
+            label(t("hud.darbogazlar", bnCount),x,bnY,SMALL,bnCount>0?RED:MINT);
             skin.drawDivider(batch,h,x,bnY+20,innerW);
             if(bnCount==0){
                 skin.drawInsetSlot(batch,h,x-2,bnY+28,innerW+4,32);
                 box(x+8,bnY+41,6,6,MINT);
-                label("Aktif darboğaz yok – koloni akışı dengeli.",x+22,bnY+34,SMALL,MINT);
+                label(t("hud.aktifDarbogazYokKoloni"),x+22,bnY+34,SMALL,MINT);
             }else{
                 int bnShown=Math.min(bnCount,5);
                 for(int i=0;i<bnShown;i++){
@@ -1673,20 +1677,20 @@ public final class MapPreviewApp extends Playfield {
         int slot=selected;
         byte lvl=s.getStorageLevel(slot);
         boolean isBuilt=s.isStorageBuilt(slot);
-        label("Depo #"+(slot+1)+"/"+s.getStorageCount()+"  •  "+(isBuilt?("S"+lvl+"  •  "+s.getTotalStoredInSlot(slot)+"/"+s.getCapacity(slot)):("Şantiye %"+s.buildProgressPercent(slot))),x,ty0,SMALL,GOLD);
+        label(t("hud.depo2", (slot+1), s.getStorageCount(), (isBuilt?(t("hud.s2", lvl, s.getTotalStoredInSlot(slot), s.getCapacity(slot))):(t("hud.santiye", s.buildProgressPercent(slot))))),x,ty0,SMALL,GOLD);
         if(s.getStorageCount()>1){
             if(button("<",x+286,ty0-4,26,26,TEXT))selected=(slot+s.getStorageCount()-1)%s.getStorageCount();
             if(button(">",x+315,ty0-4,26,26,TEXT))selected=(slot+1)%s.getStorageCount();
-            if(button("Git",x+344,ty0-4,32,26,GOLD))focus(s.getStorageWorldX(selected),s.getStorageWorldY(selected));
+            if(button(t("hud.git"),x+344,ty0-4,32,26,GOLD))focus(s.getStorageWorldX(selected),s.getStorageWorldY(selected));
         }
         bar(x,ty0+25,innerW,isBuilt?s.getTotalStoredInSlot(slot):s.buildProgressPercent(slot),isBuilt?s.getCapacity(slot):100,isBuilt?MINT:GOLD);
         int rowY=ty0+40;
         if(!isBuilt){
-            label("Yugg'lar malzeme taşıyor...",x,rowY+5,SMALL,GOLD);
+            label(t("hud.yuggLarMalzemeTasiyor"),x,rowY+5,SMALL,GOLD);
         }else if(lvl<3){
             int upCost=s.getEffectiveUpgradeCost(lvl);
-            if(button("S"+(lvl+1)+" Yükselt  •  "+upCost+" + "+upCost,x,rowY,236,29,MINT)){
-                if(!s.upgradeStorage(slot))flash("Yükseltme için "+upCost+" mermer ve "+upCost+" bazalt gerekli");
+            if(button(t("hud.sYukselt", (lvl+1), upCost, upCost),x,rowY,236,29,MINT)){
+                if(!s.upgradeStorage(slot))flash(t("hud.yukseltmeIcinMermerVe", upCost, upCost));
                 else {
                     audio.playUi(SoundSystem.SFX_BUILD);
                     float sxPos=s.getStorageWorldX(slot)+.5f,syPos=s.getStorageWorldY(slot)+.5f;
@@ -1695,17 +1699,17 @@ public final class MapPreviewApp extends Playfield {
                 }
             }
         }else{
-            label("Maksimum seviye (S3)",x,rowY+5,SMALL,GOLD);
+            label(t("hud.maksimumSeviyeS3"),x,rowY+5,SMALL,GOLD);
         }
-        if((!isBuilt || s.getBuiltStorageCount()>1) && button(isBuilt?"Yık (+%50)":"İptal et",x+246,rowY,130,29,RED)){
+        if((!isBuilt || s.getBuiltStorageCount()>1) && button(isBuilt?t("hud.yik50"):t("hud.iptalEt"),x+246,rowY,130,29,RED)){
             if(s.demolishStorage(g,slot)){
                 audio.playUi(SoundSystem.SFX_STONE);
                 selected=Math.clamp(slot,0,s.getStorageCount()-1);
-                flash(isBuilt?"Depo yıkıldı • Stoklar aktarıldı ve %50 iade edildi":"Depo şantiyesi iptal edildi");
+                flash(isBuilt?t("hud.depoYikildiStoklarAktarildi"):t("hud.depoSantiyesiIptalEdildi"));
                 return;
             }
         }
-        label("Koloni toplamı: "+s.getTotalStoredAcrossAll()+" / "+s.getTotalCapacityAcrossAll(),x,ty0+76,SMALL,MUTED);
+        label(t("hud.koloniToplami", s.getTotalStoredAcrossAll(), s.getTotalCapacityAcrossAll()),x,ty0+76,SMALL,MUTED);
         int sumY=ty0+96;
         skin.drawInsetSlot(batch,h,x-2,sumY,innerW+4,24);
         if(bnCount>0){
@@ -1714,7 +1718,7 @@ public final class MapPreviewApp extends Playfield {
             label(truncateToWidth(bottleneckMsgs[0],SMALL,innerW-22),x+18,sumY+2,SMALL,bCol);
         }else{
             box(x+6,sumY+9,6,6,MINT);
-            label("Darboğaz yok • Akış dengeli",x+18,sumY+2,SMALL,MINT);
+            label(t("hud.darbogazYokAkisDengeli"),x+18,sumY+2,SMALL,MINT);
         }
         if(hit(x-2,sumY,innerW+4,24)){stockTab=1;return;}
         int j=0;
@@ -1734,11 +1738,11 @@ public final class MapPreviewApp extends Playfield {
             if(n>0 && hit(a,b,183,33)){
                 int taken=s.withdraw(slot,i,10);
                 if(taken>0)g.events().push(WorldEvents.EVT_SPEND,s.getStorageWorldX(slot)+.5f,s.getStorageWorldY(slot)+.5f,i,taken,0);
-                flash("Stok azaltıldı");
+                flash(t("hud.stokAzaltildi"));
             }
             j++;
         }
-        label("Ürüne tıklayarak seçili depodan 10 birim atabilirsin",x,ty0+382,SMALL,MUTED);
+        label(t("hud.uruneTiklayarakSeciliDepodan"),x,ty0+382,SMALL,MUTED);
     }
 
     private void site(int x,int y){
@@ -1747,18 +1751,18 @@ public final class MapPreviewApp extends Playfield {
         int t=s.type[selected];
         skin.drawPortraitFrame(batch,h,x+4,y+4,56,art.sites[t]);
         byte prod=s.product[selected];
-        label(t==Sites.FOUNDRY?(Sites.NAMES[t]+"  S"+s.level[selected]):Sites.NAMES[t],x+74,y+4,BODY,GOLD);
+        label(t==Sites.FOUNDRY?(t("hud.s3", Sites.NAMES[t], s.level[selected])):Sites.NAMES[t],x+74,y+4,BODY,GOLD);
         label(t==Sites.FOUNDRY?Sites.recipeSummary(t,prod):Sites.INFO[t],x+74,y+30,SMALL,MUTED);
         skin.drawDivider(batch,h,x,y+68,352);
         if(!s.built[selected]){
             int pct=s.buildProgressPercent(g,selected);
-            label("Şantiye inşa ediliyor  •  %"+pct,x,y+78,BODY,GOLD);
+            label(t("hud.santiyeInsaEdiliyor", pct),x,y+78,BODY,GOLD);
             bar(x,y+110,352,pct,100,GOLD);
-            label("Kalan malzeme: "+s.marbleNeed[selected]+" mermer, "+s.basaltNeed[selected]+" bazalt",x,y+132,SMALL,MUTED);
-            if(button("Şantiyeyi iptal et",x,y+208,352,34,RED)){
+            label(t("hud.kalanMalzemeMermerBazalt", s.marbleNeed[selected], s.basaltNeed[selected]),x,y+132,SMALL,MUTED);
+            if(button(t("hud.santiyeyiIptalEt"),x,y+208,352,34,RED)){
                 if(s.demolish(g,selected)){
                     audio.playUi(SoundSystem.SFX_STONE);
-                    flash(Sites.NAMES[t]+" şantiyesi iptal edildi");
+                    flash(t("hud.santiyesiIptalEdildi", Sites.NAMES[t]));
                     open(0);
                 }
             }
@@ -1766,39 +1770,39 @@ public final class MapPreviewApp extends Playfield {
         }
         int demolishY=y+208;
         if(Sites.works(t)){
-            if(button(s.paused[selected]?"Başlat":"Durdur",x+243,y+76,109,32,GOLD,s.paused[selected]))s.paused[selected]=!s.paused[selected];
-            label("Üretim işçisi    "+g.people.getJobCount(JOB_CRAFTER),x,y+80,BODY,BLUE);
-            if(button("İşçi ata",x,y+119,100,32,MINT) && !g.people.assignIdleWorkerToJob(JOB_CRAFTER))flash("Boşta Yugg yok");
+            if(button(s.paused[selected]?t("hud.baslat"):t("hud.durdur"),x+243,y+76,109,32,GOLD,s.paused[selected]))s.paused[selected]=!s.paused[selected];
+            label(t("hud.uretimIscisi2", g.people.getJobCount(JOB_CRAFTER)),x,y+80,BODY,BLUE);
+            if(button(t("hud.isciAta"),x,y+119,100,32,MINT) && !g.people.assignIdleWorkerToJob(JOB_CRAFTER))flash(t("hud.bostaYuggYok"));
             if(t==Sites.FOUNDRY){
                 byte lvl=s.level[selected];
                 int slagMax=Sites.slagLimit(g);
-                label("Cüruf  "+s.slag[selected]+" / "+slagMax,x+117,y+124,BODY,RED);
-                if(s.slag[selected]>=slagMax)label("Üretim durdu. Atık sahası gerekli.",x,y+158,SMALL,RED);
-                else if(s.noFuel[selected])label("Yakıt yok! Kömür veya Biyoyakıt gerekli.",x,y+158,SMALL,RED);
-                else label("Tampon  A:"+s.inA[selected]+"  B:"+s.inB[selected]+"  Yakıt:"+s.fuelBuf[selected]+"  Çıktı:"+s.outBuf[selected],x,y+158,SMALL,GOLD);
+                label(t("hud.curuf", s.slag[selected], slagMax),x+117,y+124,BODY,RED);
+                if(s.slag[selected]>=slagMax)label(t("hud.uretimDurduAtikSahasi"),x,y+158,SMALL,RED);
+                else if(s.noFuel[selected])label(t("hud.yakitYokKomurVeya"),x,y+158,SMALL,RED);
+                else label(t("hud.tamponABYakit", s.inA[selected], s.inB[selected], s.fuelBuf[selected], s.outBuf[selected]),x,y+158,SMALL,GOLD);
                 for(int r=0;r<Sites.FOUNDRY_RECIPES.length;r++){
                     byte rec=Sites.FOUNDRY_RECIPES[r];
                     int req=Sites.requiredLevel(t,rec);
                     boolean locked=lvl<req;
-                    String text=getResourceDisplayName(rec)+(locked?(" (S"+req+")"):"");
+                    String text=getResourceDisplayName(rec)+(locked?(t("hud.s4", req)):"");
                     int bx=x+(r%2)*179,by=y+184+(r/2)*36;
                     if(button(text,bx,by,173,30,rec==prod?GOLD:(locked?RED:MUTED),rec==prod)){
-                        if(locked)flash("Bu reçete için Dökümhane S"+req+" gerekli");
-                        else if(!s.setProduct(g,selected,rec))flash("Reçete değiştirilemedi");
+                        if(locked)flash(t("hud.buReceteIcinDokumhane", req));
+                        else if(!s.setProduct(g,selected,rec))flash(t("hud.receteDegistirilemedi"));
                     }
                 }
                 if(lvl<Sites.FOUNDRY_MAX_LEVEL){
                     int mc=Sites.upgradeMarbleCost(lvl),bc=Sites.upgradeBasaltCost(lvl);
-                    if(button("Dökümhaneyi S"+(lvl+1)+" yap   "+mc+" mermer / "+bc+" bazalt",x,y+268,352,32,GOLD)){
-                        if(!s.upgrade(g,selected))flash("Yeterli mermer ve bazalt yok");
+                    if(button(t("hud.dokumhaneyiSYapMermer", (lvl+1), mc, bc),x,y+268,352,32,GOLD)){
+                        if(!s.upgrade(g,selected))flash(t("hud.yeterliMermerVeBazalt"));
                         else audio.playUi(SoundSystem.SFX_BUILD);
                     }
                 }else{
-                    label("Maksimum seviye (S"+Sites.FOUNDRY_MAX_LEVEL+")",x,y+272,SMALL,MINT);
+                    label(t("hud.maksimumSeviyeS", Sites.FOUNDRY_MAX_LEVEL),x,y+272,SMALL,MINT);
                 }
                 demolishY=y+312;
             }else{
-                label("Tampon  Girdi:"+s.inA[selected]+"  Çıktı:"+s.outBuf[selected],x+117,y+124,SMALL,GOLD);
+                label(t("hud.tamponGirdiCikti", s.inA[selected], s.outBuf[selected]),x+117,y+124,SMALL,GOLD);
                 if(t==Sites.STILL){
                     int j=0;
                     for(byte k:Sites.POTIONS){
@@ -1807,13 +1811,13 @@ public final class MapPreviewApp extends Playfield {
                 }
                 demolishY=y+204;
             }
-        }else if(t==Sites.DUMP)label("Toplam cüruf   "+s.waste,x,y+85,BODY,GOLD);
-        else label(t==Sites.HOME?"Yatak   "+g.beds():"İtaat   %"+g.obedience,x,y+85,BODY,MINT);
+        }else if(t==Sites.DUMP)label(t("hud.toplamCuruf", s.waste),x,y+85,BODY,GOLD);
+        else label(t==Sites.HOME?t("hud.yatak", g.beds()):t("hud.itaat2", g.obedience),x,y+85,BODY,MINT);
         int refund=s.demolishRefund(g,selected);
-        if(button("Yapıyı yık   (+"+refund+" mermer / bazalt)",x,demolishY,352,34,RED)){
+        if(button(t("hud.yapiyiYikMermerBazalt", refund),x,demolishY,352,34,RED)){
             if(s.demolish(g,selected)){
                 audio.playUi(SoundSystem.SFX_STONE);
-                flash(Sites.NAMES[t]+" yıkıldı • +"+refund+" mermer ve bazalt iade edildi");
+                flash(t("hud.yikildiMermerVeBazalt", Sites.NAMES[t], refund));
                 open(0);
             }
         }
@@ -1828,11 +1832,11 @@ public final class MapPreviewApp extends Playfield {
         int i=selected,n=m.getUnlockedTunnelCount(i);
         byte level=m.getMineLevel(i);
         boolean mineBuilt=m.isMineBuilt(i);
-        label(mineBuilt?("Seviye "+level+"    •    "+m.getTotalInsideWorkersInMine(i)+" içeride"):("Şantiye  %"+m.buildProgressPercent(i)),x,y+2,SMALL,mineBuilt?GOLD:MINT);
-        if(button("Yık",x+284,y-2,68,26,RED)){
+        label(mineBuilt?(t("hud.seviyeIceride", level, m.getTotalInsideWorkersInMine(i))):(t("hud.santiye2", m.buildProgressPercent(i))),x,y+2,SMALL,mineBuilt?GOLD:MINT);
+        if(button(t("hud.yik"),x+284,y-2,68,26,RED)){
             if(m.demolishMine(g,i)){
                 audio.playUi(SoundSystem.SFX_STONE);
-                flash("Maden yıkıldı • %50 malzeme iade edildi");
+                flash(t("hud.madenYikildi50Malzeme"));
                 inspectCave();
                 return;
             }
@@ -1845,9 +1849,9 @@ public final class MapPreviewApp extends Playfield {
                 m.setTunnelResource(i,dropdown,getAvailableResourceAt(level,k));
             dropdown=-1;clicked=false;
         }
-        if(level<6 && button("S"+(level+1)+"   "+m.getEffectiveUpgradeBasaltCost(level)+" bazalt  "+m.getEffectiveUpgradeCopperCost(level)+" bakır",x,y+38,174,30,GOLD)){
+        if(level<6 && button(t("hud.sBazaltBakir", (level+1), m.getEffectiveUpgradeBasaltCost(level), m.getEffectiveUpgradeCopperCost(level)),x,y+38,174,30,GOLD)){
             int bc=m.getEffectiveUpgradeBasaltCost(level),cc=m.getEffectiveUpgradeCopperCost(level);
-            if(!m.upgradeMineLevel(i,g.store))flash("Yeterli bazalt ve bakır yok");
+            if(!m.upgradeMineLevel(i,g.store))flash(t("hud.yeterliBazaltVeBakir"));
             else {
                 audio.playUi(SoundSystem.SFX_BUILD);
                 float mxp=m.getMineWorldX(i)+.5f,myp=m.getMineWorldY(i)+.5f;
@@ -1855,9 +1859,9 @@ public final class MapPreviewApp extends Playfield {
                 g.events().push(WorldEvents.EVT_SPEND,mxp,myp,RESOURCE_COPPER,cc,0);
             }
         }
-        if(n<m.getMaxTunnelCount(i) && button("+ Tünel  "+m.getEffectiveUnlockTunnelCost(n)+" bakır / mermer",x+178,y+38,174,30,BLUE)){
+        if(n<m.getMaxTunnelCount(i) && button(t("hud.tunelBakirMermer", m.getEffectiveUnlockTunnelCost(n)),x+178,y+38,174,30,BLUE)){
             int tc=m.getEffectiveUnlockTunnelCost(n);
-            if(!m.unlockNewTunnel(i,g.store))flash("Yeterli mermer ve bakır yok");
+            if(!m.unlockNewTunnel(i,g.store))flash(t("hud.yeterliMermerVeBakir"));
             else {
                 audio.playUi(SoundSystem.SFX_BUILD);
                 float mxp=m.getMineWorldX(i)+.5f,myp=m.getMineWorldY(i)+.5f;
@@ -1868,11 +1872,11 @@ public final class MapPreviewApp extends Playfield {
         for(int j=0;j<n;j++){
             int a=y+76+j*33;
             label(""+(j+1),x+6,a+5,SMALL,GOLD);
-            if(button(getResourceDisplayName(m.getTunnelResource(i,j))+"   v",x+32,a,136,28,TEXT))dropdown=j;
+            if(button(t("hud.v", getResourceDisplayName(m.getTunnelResource(i,j))),x+32,a,136,28,TEXT))dropdown=j;
             if(button("–",x+182,a,32,28,TEXT))g.people.unassignWorkerFromMineTunnel(m,i,j);
             skin.drawCounterWell(batch,h,x+217,a,100,28);
             center(m.getTunnelAssignedWorkers(i,j)+" / "+m.getMaxWorkersPerTunnel(i),x+267,a+5,SMALL,TEXT);
-            if(button("+",x+320,a,32,28,TEXT) && !g.people.assignIdleWorkerToMineTunnel(m,i,j))flash("Tünel dolu veya boşta Yugg yok");
+            if(button("+",x+320,a,32,28,TEXT) && !g.people.assignIdleWorkerToMineTunnel(m,i,j))flash(t("hud.tunelDoluVeyaBosta"));
         }
         int j=0;
         int resBaseY=y+86+n*33;
@@ -1885,8 +1889,8 @@ public final class MapPreviewApp extends Playfield {
             j++;
         }
         int infoY=y+144+n*33;
-        if(g.hazard[i]!=0) label(Game.HAZARDS[g.hazard[i]]+"    "+(g.downtime[i]+19)/20+" sn",x,infoY,SMALL,RED);
-        else label("Depoya taşımak için maden taşıyıcısı ata.",x,infoY,SMALL,BLUE);
+        if(g.hazard[i]!=0) label(t("hud.sn2", Game.HAZARDS[g.hazard[i]], (g.downtime[i]+19)/20),x,infoY,SMALL,RED);
+        else label(t("hud.depoyaTasimakIcinMaden"),x,infoY,SMALL,BLUE);
         if(dropdown>=0){
             int a=dropdownTop(y,level);
             int cnt=getAvailableResourceCountForLevel(level);
@@ -1899,20 +1903,20 @@ public final class MapPreviewApp extends Playfield {
     /** Tek harfli yön tuşları bitişik (WASD), uzun adlar boşlukla yazılır. */
     private String keyHint(int action){String n=settings.keyName(action);return n.length()==1?n:n+" ";}
     private void help(int x,int y){
-        label("Kontroller ve oyun rehberi",x,y+3,SMALL,MUTED);
-        if(button((audio.isAllMuted()?"Ses kapalı   ":"Ses açık   ")+settings.keyName(Settings.MUTE),x+228,y-2,124,26,GOLD,!audio.isAllMuted()))audio.toggleAllMuted();
+        label(t("hud.kontrollerVeOyunRehberi"),x,y+3,SMALL,MUTED);
+        if(button((audio.isAllMuted()?t("hud.sesKapali"):t("hud.sesAcik"))+"   "+settings.keyName(Settings.MUTE),x+228,y-2,124,26,GOLD,!audio.isAllMuted()))audio.toggleAllMuted();
         skin.drawDivider(batch,h,x,y+30,352);
-        String[] lines={"01    İlk sunu","İşçilerden bir sunak taşıyıcısı ata.",
-                "Mantar topla. Açlık itaati düşürür.",
-                "02    Üretim","İnşa menüsünden bir yapı seç ve boş kareye koy.",
-                "Üretim işçileri tüm açık yapılara sırayla gider.",
-                "Cüruf için atık sahası, likör ve yakıt için imbik kur.",
-                "03    Derin madenler",settings.keyName(Settings.CAVE)+" ile mağarayı bul. Tünele madenci ata.",
-                "Kömür S2, kalay S3, demir S4, Bramit S5, Ramtin S6.",
-                "Depoya taşımak için maden taşıyıcısı ve evcil binekler kullan.",
-                "04    Harita",keyHint(Settings.UP)+keyHint(Settings.LEFT)+keyHint(Settings.DOWN)+settings.keyName(Settings.RIGHT)+"   Kamera     •     Tekerlek   Yakınlaştır",
-                settings.keyName(Settings.MACRO)+"   Makro     "+settings.keyName(Settings.LAYER)+"   Katman     "+settings.keyName(Settings.GRID)+"   Izgara     "+settings.keyName(Settings.LOG)+"   Olay günlüğü",
-                settings.keyName(Settings.NEW_CAVE)+"   Yeni bölge     "+settings.keyName(Settings.PAUSE)+"   Duraklat     "+settings.keyName(Settings.SAVE)+"   Kaydet     Esc   Menü"};
+        String[] lines={t("hud.01IlkSunu"),t("hud.iscilerdenBirSunakTasiyicisi"),
+                t("hud.mantarToplaAclikItaati"),
+                t("hud.02Uretim"),t("hud.insaMenusundenBirYapi"),
+                t("hud.uretimIscileriTumAcik"),
+                t("hud.curufIcinAtikSahasi"),
+                t("hud.03DerinMadenler"),t("hud.ileMagarayiBulTunele", settings.keyName(Settings.CAVE)),
+                t("hud.komurS2KalayS3"),
+                t("hud.depoyaTasimakIcinMaden2"),
+                t("hud.04Harita"),t("hud.kameraTekerlekYakinlastir", keyHint(Settings.UP), keyHint(Settings.LEFT), keyHint(Settings.DOWN), settings.keyName(Settings.RIGHT)),
+                t("hud.makroKatmanIzgaraOlay", settings.keyName(Settings.MACRO), settings.keyName(Settings.LAYER), settings.keyName(Settings.GRID), settings.keyName(Settings.LOG)),
+                t("hud.yeniBolgeDuraklatKaydet", settings.keyName(Settings.NEW_CAVE), settings.keyName(Settings.PAUSE), settings.keyName(Settings.SAVE))};
         for(int i=0;i<lines.length;i++){
             boolean header=lines[i].startsWith("0");
             label(lines[i],x,y+40+i*26,header?BODY:SMALL,header?GOLD:TEXT);

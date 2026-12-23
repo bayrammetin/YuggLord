@@ -1,5 +1,7 @@
 package com.yugglord.preview;
 
+import static com.yugglord.core.Lang.t;
+import com.yugglord.core.Lang;
 import static com.yugglord.preview.Art.*;
 import static com.yugglord.preview.Playfield.*;
 
@@ -7,7 +9,6 @@ import com.yugglord.world.DivineDemand;
 import com.yugglord.world.SaveSlots;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
-import java.util.Locale;
 
 /** Oyunun üstünde açılan ekranlar: duraklatma menüsü, kayıt yuvaları ve kaydedilmemiş ilerleme sorusu. */
 final class GameMenu {
@@ -15,12 +16,9 @@ final class GameMenu {
     /** Yuva veya ayar ekranı ana menüden açıldıysa geri dönülecek yer. */
     static final int INTRO = -1;
 
-    private static final DateTimeFormatter DATE =
-            DateTimeFormatter.ofPattern("d MMMM yyyy  HH:mm", Locale.forLanguageTag("tr"));
-
-    private static final String[] ACTION_NAMES = {"Kamera yukarı", "Kamera aşağı", "Kamera sola", "Kamera sağa", "Duraklat", "Kaydet",
-            "İşçiler", "İnşa", "Depo", "Binekler", "İlk mağara", "Son bölgenin mağarası", "Sunağa dön", "Makro görünüm",
-            "Harita katmanı", "Izgara", "Olay günlüğü", "Ses aç / kapat", "Yardım"};
+    private static final String[] ACTION_NAMES = Lang.list("menu.kameraYukari", "menu.kameraAsagi", "menu.kameraSola", "menu.kameraSaga", "menu.duraklat", "menu.kaydet",
+            "menu.isciler", "menu.insa", "menu.depo", "menu.binekler", "menu.ilkMagara", "menu.sonBolgeninMagarasi", "menu.sunagaDon", "menu.makroGorunum",
+            "menu.haritaKatmani", "menu.izgara", "menu.olayGunlugu", "menu.sesAcKapat", "menu.yardim");
 
     private final MapPreviewApp app;
     private final SaveSlots.Info[] infos = new SaveSlots.Info[SaveSlots.COUNT];
@@ -143,48 +141,53 @@ final class GameMenu {
     private void pause() {
         int cw = 340, ch = 412, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
         app.card(x, y, cw, ch);
-        app.center("Oyun duraklatıldı", app.w / 2, y + 20, HEADER, GOLD);
+        app.center(t("menu.oyunDuraklatildi"), app.w / 2, y + 20, HEADER, GOLD);
         app.skin.drawDivider(app.batch, app.h, x + 24, y + 58, cw - 48);
         int bx = x + 40, bw = cw - 80, by = y + 74;
-        if (app.menuButton("Oyuna dön", bx, by, bw, 40)) close();
-        else if (app.menuButton("Kaydet", bx, by + 46, bw, 40)) openSave(PAUSE);
-        else if (app.menuButton("Kayıt yükle", bx, by + 92, bw, 40)) openLoad(PAUSE);
-        else if (app.menuButton("Ayarlar", bx, by + 138, bw, 40)) openSettings(PAUSE);
-        else if (app.menuButton("Yeni oyun", bx, by + 184, bw, 40)) {
+        if (app.menuButton(t("menu.oyunaDon"), bx, by, bw, 40)) close();
+        else if (app.menuButton(t("menu.kaydet"), bx, by + 46, bw, 40)) openSave(PAUSE);
+        else if (app.menuButton(t("menu.kayitYukle"), bx, by + 92, bw, 40)) openLoad(PAUSE);
+        else if (app.menuButton(t("menu.ayarlar"), bx, by + 138, bw, 40)) openSettings(PAUSE);
+        else if (app.menuButton(t("menu.yeniOyun"), bx, by + 184, bw, 40)) {
             close();
             app.openLordSelection();
-        } else if (app.menuButton("Ana menü", bx, by + 230, bw, 40)) guard(app::leaveToMainMenu);
-        else if (app.menuButton("Oyundan çık", bx, by + 276, bw, 40)) guard(app::quit);
+        } else if (app.menuButton(t("menu.anaMenu"), bx, by + 230, bw, 40)) guard(app::leaveToMainMenu);
+        else if (app.menuButton(t("menu.oyundanCik"), bx, by + 276, bw, 40)) guard(app::quit);
     }
 
     private void settings() {
         Settings s = app.settings;
         boolean intro = settingsBack == INTRO;
-        int cw = 560, ch = 430, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
+        int cw = 560, ch = 472, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
         app.card(x, y, cw, ch);
-        app.center("Ayarlar", app.w / 2, y + 16, HEADER, GOLD);
+        app.center(t("menu.ayarlar"), app.w / 2, y + 16, HEADER, GOLD);
         app.skin.drawDivider(app.batch, app.h, x + 24, y + 52, cw - 48);
         int row = y + 66, lx = x + 30, rx = x + cw - 30;
-        volume("Ortam ve müzik", app.audio.ambientPercent(), lx, rx, row, app.audio::stepAmbientLevel);
-        volume("Efekt sesleri", app.audio.sfxPercent(), lx, rx, row + 42, app.audio::stepSfxLevel);
-        if (toggle("Tam ekran", s.fullscreen, lx, rx, row + 84)) app.showFullscreen(!s.fullscreen);
-        if (toggle("Harita ızgarası", app.grid, lx, rx, row + 126)) app.grid = !app.grid;
+        volume(t("menu.ortamVeMuzik"), app.audio.ambientPercent(), lx, rx, row, app.audio::stepAmbientLevel);
+        volume(t("menu.efektSesleri"), app.audio.sfxPercent(), lx, rx, row + 42, app.audio::stepSfxLevel);
+        if (toggle(t("menu.tamEkran"), s.fullscreen, lx, rx, row + 84)) app.showFullscreen(!s.fullscreen);
+        if (toggle(t("menu.haritaIzgarasi"), app.grid, lx, rx, row + 126)) app.grid = !app.grid;
         int applied = Math.round(app.ui * 100);
-        if (choice("Arayüz ve yazı boyutu", "%" + s.textScale + (applied < s.textScale ? "  (ekrana sığan %" + applied + ")" : ""),
+        if (choice(t("menu.arayuzVeYaziBoyutu"), t("menu.text", s.textScale, (applied < s.textScale ? t("menu.ekranaSigan", applied) : "")),
                 lx, rx, row + 168)) {
             s.nextTextScale();
             app.fitWindow();
         }
-        if (toggle("Renk körlüğü paleti", s.colorBlind, lx, rx, row + 210)) {
+        if (toggle(t("menu.renkKorluguPaleti"), s.colorBlind, lx, rx, row + 210)) {
             s.colorBlind = !s.colorBlind;
             palette(s.colorBlind);
         }
-        if (choice("Tuşlar", "Tuşları değiştir", lx, rx, row + 252)) openKeys();
+        // İki dilde de yazar: yanlış dilde açan oyuncu da satırı bulabilsin
+        if (choice("Dil / Language", Lang.LABELS[s.language.equals("tr") ? 0 : 1], lx, rx, row + 252)) {
+            s.language = Lang.next(s.language);
+            Lang.use(s.language);
+        }
+        if (choice(t("menu.tuslar"), t("menu.tuslariDegistir"), lx, rx, row + 294)) openKeys();
         int by = y + ch - 54;
-        if (intro && app.button("Açılışı izle", lx, by, 150, 34, TEXT)) {
+        if (intro && app.button(t("menu.acilisiIzle"), lx, by, 150, 34, TEXT)) {
             close();
             app.replayIntro();
-        } else if (app.button("Geri", intro ? rx - 150 : app.w / 2 - 75, by, 150, 34, GOLD)) back();
+        } else if (app.button(t("menu.geri"), intro ? rx - 150 : app.w / 2 - 75, by, 150, 34, GOLD)) back();
     }
 
     private interface Step {
@@ -195,14 +198,14 @@ final class GameMenu {
         app.label(name, lx, y + 6, BODY, TEXT);
         if (app.button("–", rx - 250, y, 34, 30, TEXT)) step.by(-.25f);
         app.skin.drawBar(app.batch, app.h, rx - 206, y + 11, 110, 8, percent, 100, BAR_GOLD);
-        String value = percent == 0 ? "Kapalı" : "%" + percent;
+        String value = percent == 0 ? t("menu.kapali") : t("menu.text2", percent);
         app.center(value, rx - 66, y + 7, SMALL, percent == 0 ? MUTED : GOLD);
         if (app.button("+", rx - 34, y, 34, 30, TEXT)) step.by(.25f);
     }
 
     private boolean toggle(String name, boolean on, int lx, int rx, int y) {
         app.label(name, lx, y + 6, BODY, TEXT);
-        return app.button(on ? "Açık" : "Kapalı", rx - 250, y, 250, 30, on ? MINT : MUTED);
+        return app.button(on ? t("menu.acik") : t("menu.kapali"), rx - 250, y, 250, 30, on ? MINT : MUTED);
     }
 
     private boolean choice(String name, String value, int lx, int rx, int y) {
@@ -214,24 +217,24 @@ final class GameMenu {
         Settings s = app.settings;
         int rows = (Settings.ACTIONS + 1) / 2, cw = 700, ch = 150 + rows * 36, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
         app.card(x, y, cw, ch);
-        app.center("Tuşlar", app.w / 2, y + 16, HEADER, GOLD);
+        app.center(t("menu.tuslar"), app.w / 2, y + 16, HEADER, GOLD);
         app.skin.drawDivider(app.batch, app.h, x + 24, y + 52, cw - 48);
         for (int a = 0; a < Settings.ACTIONS; a++) {
             int kx = x + 26 + a / rows * 330, ky = y + 64 + a % rows * 36;
             app.label(ACTION_NAMES[a], kx, ky + 6, SMALL, TEXT);
-            if (app.button(binding == a ? "Tuşa bas…" : s.keyName(a), kx + 178, ky, 140, 28, binding == a ? MINT : GOLD)) {
+            if (app.button(binding == a ? t("menu.tusaBas") : s.keyName(a), kx + 178, ky, 140, 28, binding == a ? MINT : GOLD)) {
                 binding = a;
                 keyNote = "";
                 return; // Tıklamayla aynı karede basılan tuş atanmasın
             }
         }
         if (binding >= 0) capture(s);
-        String note = keyNote.isEmpty() ? "Dolu bir tuş seçersen iki işlev yer değiştirir. Yön tuşları her zaman çalışır." : keyNote;
+        String note = keyNote.isEmpty() ? t("menu.doluBirTusSecersen") : keyNote;
         app.center(note, app.w / 2, y + ch - 78, SMALL, MUTED);
-        if (app.button("Varsayılana dön", x + 26, y + ch - 52, 170, 34, TEXT)) {
+        if (app.button(t("menu.varsayilanaDon"), x + 26, y + ch - 52, 170, 34, TEXT)) {
             s.resetKeys();
             binding = -1;
-        } else if (app.button("Geri", x + cw - 176, y + ch - 52, 150, 34, GOLD)) {
+        } else if (app.button(t("menu.geri"), x + cw - 176, y + ch - 52, 150, 34, GOLD)) {
             binding = -1;
             back();
         }
@@ -241,7 +244,7 @@ final class GameMenu {
         for (int code = 1; code < 256; code++) {
             if (!app.key(code) || code == com.badlogic.gdx.Input.Keys.ESCAPE) continue;
             if (s.bind(binding, code)) keyNote = "";
-            else keyNote = "Bu tuş sabit, başka bir tuş seç";
+            else keyNote = t("menu.buTusSabitBaska");
             binding = -1;
             return;
         }
@@ -252,14 +255,14 @@ final class GameMenu {
         int rows = saving ? SaveSlots.MANUAL_COUNT : SaveSlots.COUNT;
         int cw = 640, ch = 128 + rows * 86, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
         app.card(x, y, cw, ch);
-        app.center(saving ? "Koloniyi kaydet" : "Kayıt yükle", app.w / 2, y + 16, HEADER, GOLD);
+        app.center(saving ? t("menu.koloniyiKaydet") : t("menu.kayitYukle"), app.w / 2, y + 16, HEADER, GOLD);
         app.skin.drawDivider(app.batch, app.h, x + 24, y + 52, cw - 48);
         for (int row = 0; row < rows; row++) {
             // Yükleme ekranında otomatik kayıt en üstte durur
             int slot = saving ? row : (row == 0 ? SaveSlots.AUTO : row - 1);
             if (slotRow(slot, saving, x + 22, y + 64 + row * 86, cw - 44)) return;
         }
-        if (app.button("Geri", app.w / 2 - 70, y + ch - 52, 140, 34, TEXT)) back();
+        if (app.button(t("menu.geri"), app.w / 2 - 70, y + ch - 52, 140, 34, TEXT)) back();
     }
 
     /** @return ekran değiştiyse true; kalan satırlar bu karede çizilmez. */
@@ -268,35 +271,34 @@ final class GameMenu {
         boolean current = slot == app.currentSlot;
         app.skin.drawInsetSlot(app.batch, app.h, x, y, rw, 78);
         if (current) app.frame(x, y, rw, 78, GOLD);
-        String name = slotName(slot) + (current ? "   •   oynanan kayıt" : "");
+        String name = slotName(slot) + (current ? t("menu.oynananKayit") : "");
         int tx = x + 82;
         switch (info.state()) {
             case READY -> {
                 app.skin.drawPortraitFrame(app.batch, app.h, x + 10, y + 10, 58, app.art.lords[info.lord()]);
                 app.label(name, tx, y + 7, BODY, GOLD);
-                app.label(DivineDemand.NAMES[info.lord()] + "   •   " + info.offerings() + " / " + DivineDemand.ASCENSION
-                        + " sunu   •   " + info.population() + " Yugg   •   " + MapPreviewApp.formatTime((int) (info.ticks() / 20)),
+                app.label(t("menu.sunuYugg", DivineDemand.NAMES[info.lord()], info.offerings(), DivineDemand.ASCENSION, info.population(), MapPreviewApp.formatTime((int) (info.ticks() / 20))),
                         tx, y + 32, SMALL, TEXT);
                 app.label(date(info.savedAtMillis()), tx, y + 52, SMALL, MUTED);
             }
             case CORRUPT -> {
                 app.label(name, tx, y + 7, BODY, RED);
-                app.label("Dosya bozuk, açılamıyor", tx, y + 32, SMALL, RED);
+                app.label(t("menu.dosyaBozukAcilamiyor"), tx, y + 32, SMALL, RED);
                 app.label(date(info.savedAtMillis()), tx, y + 52, SMALL, MUTED);
             }
             case EMPTY -> {
                 app.label(name, tx, y + 7, BODY, MUTED);
-                app.label("Boş", tx, y + 32, SMALL, MUTED);
+                app.label(t("menu.bos"), tx, y + 32, SMALL, MUTED);
             }
         }
         int bw = 128, bx = x + rw - bw - 12, by = y + 22;
         if (!saving) {
-            if (info.state() != SaveSlots.State.READY || !app.button("Yükle", bx, by, bw, 34, MINT)) return false;
+            if (info.state() != SaveSlots.State.READY || !app.button(t("menu.yukle"), bx, by, bw, 34, MINT)) return false;
             guard(() -> app.load(slot));
             return true;
         }
         boolean overwrite = info.state() != SaveSlots.State.EMPTY && !current;
-        if (!app.button(overwrite && armed == slot ? "Üzerine yaz?" : "Kaydet", bx, by, bw, 34, overwrite && armed == slot ? RED : MINT))
+        if (!app.button(overwrite && armed == slot ? t("menu.uzerineYaz") : t("menu.kaydet"), bx, by, bw, 34, overwrite && armed == slot ? RED : MINT))
             return false;
         if (overwrite && armed != slot) {
             armed = slot;
@@ -312,24 +314,24 @@ final class GameMenu {
     private void confirm() {
         int cw = 560, ch = 190, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
         app.card(x, y, cw, ch);
-        app.center("Kaydedilmemiş ilerleme var", app.w / 2, y + 20, HEADER, GOLD);
-        app.center("Son kayıttan beri " + MapPreviewApp.formatTime(app.unsavedSeconds()) + " oynandı. Kaydedilsin mi?",
+        app.center(t("menu.kaydedilmemisIlerlemeVar"), app.w / 2, y + 20, HEADER, GOLD);
+        app.center(t("menu.sonKayittanBeriOynandi", MapPreviewApp.formatTime(app.unsavedSeconds())),
                 app.w / 2, y + 66, BODY, TEXT);
         int bw = 160, by = y + 122, bx = x + (cw - 3 * bw - 24) / 2;
-        if (app.button("Kaydet", bx, by, bw, 40, MINT)) {
+        if (app.button(t("menu.kaydet"), bx, by, bw, 40, MINT)) {
             if (app.currentSlot == SaveSlots.NONE) openSave(CONFIRM);
             else if (app.saveTo(app.currentSlot)) runPending();
-        } else if (app.button("Kaydetme", bx + bw + 12, by, bw, 40, RED)) {
+        } else if (app.button(t("menu.kaydetme"), bx + bw + 12, by, bw, 40, RED)) {
             app.discardProgress();
             runPending();
-        } else if (app.button("Vazgeç", bx + 2 * (bw + 12), by, bw, 40, TEXT)) back();
+        } else if (app.button(t("menu.vazgec"), bx + 2 * (bw + 12), by, bw, 40, TEXT)) back();
     }
 
     static String slotName(int slot) {
-        return slot == SaveSlots.AUTO ? "Otomatik kayıt" : "Yuva " + (slot + 1);
+        return slot == SaveSlots.AUTO ? t("menu.otomatikKayit") : t("menu.yuva", (slot + 1));
     }
 
     private static String date(long millis) {
-        return DATE.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()));
+        return DateTimeFormatter.ofPattern("d MMMM yyyy  HH:mm", Lang.locale()).format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()));
     }
 }

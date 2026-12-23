@@ -806,16 +806,20 @@ final class UiSkin {
     }
 
     void drawMenuButton(SpriteBatch batch, int screenH, int x, int y, int w, int h, boolean hover) {
-        rect(batch, screenH, x + 12, y + h - 2, w - 24, 5, 0x040508, 0.58f);
+        drawMenuButton(batch, screenH, x, y, w, h, hover, 1f);
+    }
+
+    void drawMenuButton(SpriteBatch batch, int screenH, int x, int y, int w, int h, boolean hover, float alpha) {
+        rect(batch, screenH, x + 12, y + h - 2, w - 24, 5, 0x040508, 0.58f * alpha);
         int tint = hover ? 0xffffff : 0xebe3d5;
-        setCol(batch, tint, 1f);
+        setCol(batch, tint, alpha);
         batch.draw(menuBtnLeft, x, screenH - y - h, MBTN_CAP_W, h);
         batch.draw(menuBtnRight, x + w - MBTN_CAP_W, screenH - y - h, MBTN_CAP_W, h);
         int midStart = x + MBTN_CAP_W;
         int midEnd = x + w - MBTN_CAP_W;
         for (int cx = midStart; cx < midEnd; cx += MBTN_MID_W) {
             int dw = Math.min(MBTN_MID_W, midEnd - cx);
-            sub(batch, screenH, MBTN_M_X, MBTN_M_Y, dw, MBTN_H, cx, y, dw, h, tint, 1f);
+            sub(batch, screenH, MBTN_M_X, MBTN_M_Y, dw, MBTN_H, cx, y, dw, h, tint, alpha);
         }
         if (hover) {
             frame1px(batch, screenH, x + 16, y + 4, w - 32, h - 8, BRONZE_GOLD, 0.95f);

@@ -1,5 +1,7 @@
 package com.yugglord.world;
 
+import static com.yugglord.core.Lang.t;
+import com.yugglord.core.Lang;
 import static com.yugglord.world.TileConstants.*;
 
 public final class Fauna implements java.io.Serializable {
@@ -11,7 +13,7 @@ public final class Fauna implements java.io.Serializable {
     public static final byte ORDER_NONE = 0, ORDER_HUNT = 1, ORDER_TAME = 2;
     public static final byte SPECIES_BEETLE = 0, SPECIES_LIZARD = 1;
     public static final byte POLICY_AUTO = 0, POLICY_HAUL = 1, POLICY_GATHER = 2, POLICY_PEN = 3;
-    public static final String[] POLICY_NAMES = {"Oto", "Lojistik", "Toplayıcı", "Dinlen"};
+    public static final String[] POLICY_NAMES = Lang.list("fauna.oto", "fauna.lojistik", "fauna.toplayici", "fauna.dinlen");
 
     // --- MAĞARA FAUNASI YUVALARI (Aşama 5.1) ---
     public static final int MAX_LAIRS = 64;
@@ -72,10 +74,10 @@ public final class Fauna implements java.io.Serializable {
     private final int[] mountGoalX = new int[MAX_MOUNTS];
     private final int[] mountGoalY = new int[MAX_MOUNTS];
 
-    public static String name(int i) { return i % 2 == 0 ? "Taş böceği" : "Kaya kertenkelesi"; }
-    public static String speciesName(byte species) { return species == SPECIES_BEETLE ? "Taş böceği" : "Kaya kertenkelesi"; }
-    public static String speciesTrait(byte species) { return species == SPECIES_BEETLE ? "4× Yük (40)" : "2.5× Yük (25) • +%45 Hız"; }
-    public static String lairName(byte kind) { return kind == SPECIES_BEETLE ? "Taş Böceği Yuvası" : "Kaya Kertenkelesi İni"; }
+    public static String name(int i) { return i % 2 == 0 ? t("fauna.tasBocegi") : t("fauna.kayaKertenkelesi"); }
+    public static String speciesName(byte species) { return species == SPECIES_BEETLE ? t("fauna.tasBocegi") : t("fauna.kayaKertenkelesi"); }
+    public static String speciesTrait(byte species) { return species == SPECIES_BEETLE ? t("fauna.4Yuk40") : t("fauna.25Yuk25"); }
+    public static String lairName(byte kind) { return kind == SPECIES_BEETLE ? t("fauna.tasBocegiYuvasi") : t("fauna.kayaKertenkelesiIni"); }
 
     public byte animalSpecies(int i) {
         if (animalLair != null && i >= 0 && i < size) {
@@ -221,7 +223,7 @@ public final class Fauna implements java.io.Serializable {
             }
         }
         int stored = g.store.depositNearest(wx, wy, ITEM_MEAT, LAIR_CLEAR_MEAT_REWARD);
-        g.announce(lairName(lairKind[lairIdx]) + " temizlendi • +" + stored + " Et");
+        g.announce(t("fauna.temizlendiEt", lairName(lairKind[lairIdx]), stored));
         g.emit(WorldEvents.EVT_LAIR_RESOLVED, wx + 0.5f, wy + 0.5f, ITEM_MEAT, stored, 0);
     }
 
@@ -232,7 +234,7 @@ public final class Fauna implements java.io.Serializable {
         int wx = lairX[lairIdx], wy = lairY[lairIdx];
         byte sp = lairKind[lairIdx];
         spawnTamedMount(sp, wx + 0.5f, wy + 0.5f);
-        g.announce(lairName(sp) + " yatıştırıldı • +1 Evcil " + speciesName(sp));
+        g.announce(t("fauna.yatistirildi1Evcil", lairName(sp), speciesName(sp)));
         g.emit(WorldEvents.EVT_LAIR_RESOLVED, wx + 0.5f, wy + 0.5f, RESOURCE_WILD_MUSHROOM, LAIR_PACIFY_MUSHROOM_COST, 1);
     }
 

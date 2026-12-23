@@ -1,5 +1,7 @@
 package com.yugglord.world;
 
+import static com.yugglord.core.Lang.t;
+
 /**
  * Harita, Yüzey/Dağ Kaynakları (Mermer, Bakır, Bazalt, Yabani Mantar),
  * Doğal Mağaralar (1-3 sınır) ve Bitmask bayrakları için
@@ -119,27 +121,27 @@ public final class TileConstants {
 
     public static String getResourceDisplayName(byte resType) {
         return switch (resType) {
-            case RESOURCE_COPPER -> "Bakır";
-            case RESOURCE_BASALT -> "Bazalt";
-            case RESOURCE_MARBLE -> "Mermer";
-            case RESOURCE_WILD_MUSHROOM -> "Mantar";
-            case RESOURCE_COAL -> "Kömür";
-            case RESOURCE_TIN -> "Kalay";
-            case RESOURCE_IRON -> "Demir";
-            case RESOURCE_BRAMIT -> "Bramit";
-            case RESOURCE_RAMTIN -> "Ramtin";
-            case ITEM_REFINED_COPPER -> "Saf bakır";
-            case ITEM_BASALT_BLOCK -> "Bazalt Blok";
-            case ITEM_SLAG -> "Cüruf";
-            case ITEM_MUSHROOM_LIQUOR -> "Mantar likörü";
-            case ITEM_GLOWING_MUSHROOM_EXTRACT -> "Mantar özü";
-            case ITEM_SALVE -> "Merhem";
-            case ITEM_FUEL -> "Biyoyakıt";
-            case ITEM_MEAT -> "Et";
-            case ITEM_BRONZE -> "Bronz";
-            case ITEM_STEEL -> "Çelik";
-            case ITEM_ANCIENT_ALLOY -> "Kadim Alaşım";
-            default -> "Yok";
+            case RESOURCE_COPPER -> t("item.bakir");
+            case RESOURCE_BASALT -> t("item.bazalt");
+            case RESOURCE_MARBLE -> t("item.mermer");
+            case RESOURCE_WILD_MUSHROOM -> t("item.mantar");
+            case RESOURCE_COAL -> t("item.komur");
+            case RESOURCE_TIN -> t("item.kalay");
+            case RESOURCE_IRON -> t("item.demir");
+            case RESOURCE_BRAMIT -> t("item.bramit");
+            case RESOURCE_RAMTIN -> t("item.ramtin");
+            case ITEM_REFINED_COPPER -> t("item.safBakir");
+            case ITEM_BASALT_BLOCK -> t("item.bazaltBlok");
+            case ITEM_SLAG -> t("item.curuf");
+            case ITEM_MUSHROOM_LIQUOR -> t("item.mantarLikoru");
+            case ITEM_GLOWING_MUSHROOM_EXTRACT -> t("item.mantarOzu");
+            case ITEM_SALVE -> t("item.merhem");
+            case ITEM_FUEL -> t("item.biyoyakit");
+            case ITEM_MEAT -> t("item.et");
+            case ITEM_BRONZE -> t("item.bronz");
+            case ITEM_STEEL -> t("item.celik");
+            case ITEM_ANCIENT_ALLOY -> t("item.kadimAlasim");
+            default -> t("item.yok");
         };
     }
 }

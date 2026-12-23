@@ -1,5 +1,7 @@
 package com.yugglord.preview;
 
+import static com.yugglord.core.Lang.t;
+import com.yugglord.core.Lang;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.graphics.g2d.*;
@@ -24,9 +26,9 @@ class Playfield extends ApplicationAdapter {
     }
     Settings settings;
     static final int PLACE_STORAGE = 100;
-    static final String[] MODES={"Doğal","Isı","Lojistik","Tehlike","Verim"};
+    static final String[] MODES=Lang.list("map.dogal","map.isi","map.lojistik","map.tehlike","map.verim");
     static final int[] TINT={0,0xff7427,0x24def9,0xff3450,0x43e99c};
-    static final String[] MOODS={"Sakin","Panik","Kavga","Kriz"};
+    static final String[] MOODS=Lang.list("map.sakin","map.panik","map.kavga","map.kriz");
     Art art;
     UiSkin skin;
     SpriteBatch batch;
@@ -449,7 +451,7 @@ class Playfield extends ApplicationAdapter {
 
     void drawScaffoldTag(int tileX, int tileY, int progressPct) {
         if (tile > 18) {
-            tag("ŞANTİYE %" + progressPct, sx(tileX + .5f), sy(tileY - .35f) - 18, GOLD);
+            tag(t("map.santiye", progressPct), sx(tileX + .5f), sy(tileY - .35f) - 18, GOLD);
         }
     }
 
@@ -515,9 +517,9 @@ class Playfield extends ApplicationAdapter {
         int endX=left+(int)(w/tile)+5,endY=top+(int)(h/tile)+5;
         byte item=world.getSurfaceResourceTypeAt(tx,ty);
         inspection=switch(world.getTerrainAt(tx,ty)){
-            case TERRAIN_STONE -> "Kayalık";
-            case TERRAIN_DIRT -> "Toprak";
-            default -> "Kara bulutlar";
+            case TERRAIN_STONE -> t("map.kayalik");
+            case TERRAIN_DIRT -> t("map.toprak");
+            default -> t("map.karaBulutlar");
         };
         details="";
         if(item!=0){
@@ -525,8 +527,8 @@ class Playfield extends ApplicationAdapter {
             if(world.isRichVeinAt(tx,ty)){
                 byte hz=world.getRichVeinHazardAt(tx,ty);
                 byte bonus=world.getRichVeinBonusOreAt(tx,ty);
-                inspection="Zengin "+getResourceDisplayName(item)+" Damarı  × "+world.getSurfaceResourceAmountAt(tx,ty);
-                details=Game.VEIN_HAZARDS[hz]+"   •   Bonus: "+getResourceDisplayName(bonus)+"   •   Tıkla ve kaz";
+                inspection=t("map.zenginDamari", getResourceDisplayName(item), world.getSurfaceResourceAmountAt(tx,ty));
+                details=t("map.bonusTiklaVeKaz", Game.VEIN_HAZARDS[hz], getResourceDisplayName(bonus));
             }
         }
         for(int y=top;y<=endY;y++)for(int x=left;x<=endX;x++){
@@ -621,14 +623,14 @@ class Playfield extends ApplicationAdapter {
             boolean mine=i>=0;
             boolean mineBuilt=mine && g.mines.isMineBuilt(i);
             pushRender(RK_CAVE_MINE,y+.5f,x+.5f,x,y);
-            if(x==tx && y==ty)inspection=mine?(mineBuilt?"Maden  •  Seviye "+g.mines.getMineLevel(i):"Maden şantiyesi  •  %"+g.mines.buildProgressPercent(i)):"Mağara  •  Maden kur";
+            if(x==tx && y==ty)inspection=mine?(mineBuilt?t("map.madenSeviye", g.mines.getMineLevel(i)):t("map.madenSantiyesi", g.mines.buildProgressPercent(i))):t("map.magaraMadenKur");
         }
         for(int i=0;i<sites.size;i++){
             int x=sites.x[i],y=sites.y[i],kind=sites.type[i];
             if(x==tx && y==ty){
-                if(!sites.built[i])inspection=Sites.NAMES[kind]+" şantiyesi  •  %"+sites.buildProgressPercent(g,i);
+                if(!sites.built[i])inspection=t("map.santiyesi", Sites.NAMES[kind], sites.buildProgressPercent(g,i));
                 else inspection=kind==Sites.FOUNDRY
-                        ?(Sites.NAMES[kind]+" S"+sites.level[i]+(sites.noFuel[i]?"  •  Yakıt yok":""))
+                        ?(t("map.s", Sites.NAMES[kind], sites.level[i], (sites.noFuel[i]?t("map.yakitYok"):"")))
                         :Sites.NAMES[kind];
             }
             if(x<left-1 || x>endX+1 || y<top-1 || y>endY+1)continue;
@@ -638,8 +640,8 @@ class Playfield extends ApplicationAdapter {
             int sxPos=g.store.getStorageWorldX(i),syPos=g.store.getStorageWorldY(i);
             byte sLvl=g.store.getStorageLevel(i);
             if(tx==sxPos && ty==syPos){
-                if(!g.store.isStorageBuilt(i))inspection="Depo şantiyesi  •  %"+g.store.buildProgressPercent(i);
-                else inspection="Depo #"+(i+1)+" (S"+sLvl+")  •  "+g.store.getTotalStoredInSlot(i)+" / "+g.store.getCapacity(i);
+                if(!g.store.isStorageBuilt(i))inspection=t("map.depoSantiyesi", g.store.buildProgressPercent(i));
+                else inspection=t("map.depoS", (i+1), sLvl, g.store.getTotalStoredInSlot(i), g.store.getCapacity(i));
             }
             if(sxPos<left-1 || sxPos>endX+1 || syPos<top-1 || syPos>endY+1)continue;
             pushRender(RK_STORAGE,syPos+.5f,sxPos+.5f,i,0);
@@ -647,7 +649,7 @@ class Playfield extends ApplicationAdapter {
         int pointedAnimal=animalUnderMouse();
         for(int i=0;i<g.fauna.size;i++)if(g.fauna.respawn[i]==0){
             int x=g.fauna.x[i],y=g.fauna.y[i];
-            if(i==pointedAnimal)inspection=g.fauna.displayName(i)+(g.fauna.order[i]==0?"  •  Avla veya evcilleştir":(g.fauna.order[i]==Fauna.ORDER_TAME?"  •  Evcilleştiriliyor":"  •  Avlanıyor"));
+            if(i==pointedAnimal)inspection=g.fauna.displayName(i)+(g.fauna.order[i]==0?t("map.avlaVeyaEvcillestir"):(g.fauna.order[i]==Fauna.ORDER_TAME?t("map.evcillestiriliyor"):t("map.avlaniyor")));
             if(x<left-1 || x>endX+1 || y<top-1 || y>endY+1)continue;
             pushRender(RK_FAUNA,units.fauna.y[i]+.25f,units.fauna.x[i],i,0);
         }
@@ -663,8 +665,8 @@ class Playfield extends ApplicationAdapter {
                 if(tx==rx && ty==ry){
                     byte rk=ch.getRuinKind(r);
                     boolean done=ch.isRuinInspected(r);
-                    inspection=Game.RUIN_NAMES[rk]+(done?"  •  İncelendi":"  •  İncele (Kadim Bilgi)");
-                    details=done?"Bu harabenin sırrı çözüldü.":"Nadir cevher ve kalıcı +%5 maden hızı • Tıkla";
+                    inspection=Game.RUIN_NAMES[rk]+(done?t("map.incelendi"):t("map.inceleKadimBilgi"));
+                    details=done?t("map.buHarabeninSirriCozuldu"):t("map.nadirCevherVeKalici");
                 }
                 if(rx<left-2 || rx>endX+2 || ry<top-2 || ry>endY+2)continue;
                 pushRender(RK_RUIN,ry+.55f,rx+.5f,cxPos,cyPos*TILES_PER_CHUNK+(rx&CHUNK_MASK)+((ry&CHUNK_MASK)<<CHUNK_SHIFT));
@@ -675,8 +677,8 @@ class Playfield extends ApplicationAdapter {
             int lx=g.fauna.lairX[l],ly=g.fauna.lairY[l];
             if(tx==lx && ty==ly){
                 boolean pac=g.fauna.lairState[l]==Fauna.LAIR_PACIFIED;
-                inspection=Fauna.lairName(g.fauna.lairKind[l])+(pac?"  •  Yatıştırıldı":"  •  Aktif Yuva");
-                details=pac?"Bölge sakinleşti (Korku -2)":"4 kare inşa engeli • 8 kare korku ve yavaşlama • Tıkla";
+                inspection=Fauna.lairName(g.fauna.lairKind[l])+(pac?t("map.yatistirildi"):t("map.aktifYuva"));
+                details=pac?t("map.bolgeSakinlestiKorku2"):t("map.4KareInsaEngeli");
             }
             if(lx<left-2 || lx>endX+2 || ly<top-2 || ly>endY+2)continue;
             pushRender(RK_LAIR,ly+.55f,lx+.5f,l,0);
@@ -686,12 +688,11 @@ class Playfield extends ApplicationAdapter {
             if(sx(mxPos)<-80 || sx(mxPos)>w+80 || sy(myPos)<-80 || sy(myPos)>h+80)continue;
             pushRender(RK_MOUNT,myPos+.25f,mxPos,m,0);
             if(Math.abs(sx(mxPos)-mx)<tile*.45 && Math.abs(sy(myPos)-my)<tile*.45){
-                inspection="Evcil "+Fauna.speciesName(g.fauna.mountSpecies[m])+" #"+(m+1)+"  •  "+Fauna.POLICY_NAMES[g.fauna.mountPolicy[m]]
-                        +(g.fauna.mountRider[m]>=0?" (Biniciye yürüyor)":" (Boşta)");
-                details=Fauna.speciesTrait(g.fauna.mountSpecies[m])+"   •   Yönetmek için tıkla (veya P)";
+                inspection=t("map.evcil", Fauna.speciesName(g.fauna.mountSpecies[m]), (m+1), Fauna.POLICY_NAMES[g.fauna.mountPolicy[m]], (g.fauna.mountRider[m]>=0?t("map.biniciyeYuruyor"):t("map.bosta")));
+                details=t("map.yonetmekIcinTiklaVeya", Fauna.speciesTrait(g.fauna.mountSpecies[m]), settings.keyName(Settings.MOUNTS));
             }
         }
-        if(tx==32 && ty==32)inspection="Altın sunak";
+        if(tx==32 && ty==32)inspection=t("map.altinSunak");
         if(32>=left-3 && 32<=endX+3 && 32>=top-3 && 32<=endY+3){
             pushRender(RK_ALTAR,32.25f,32.5f,0,0);
         }
@@ -727,19 +728,19 @@ class Playfield extends ApplicationAdapter {
             pushRender(RK_YUGG,y+.25f,x,i,0);
             if(Math.abs(sx(x)-mx)<tile*.33 && Math.abs(sy(y)-my)<tile*.33){
                 String act=switch(p.getState(i)){
-                    case YuggColonyManager.STATE_BUILD_PICKUP, YuggColonyManager.STATE_BUILD_DELIVER, YuggColonyManager.STATE_BUILD_WORK -> "  •  İnşa ediyor";
-                    case YuggColonyManager.STATE_SLAG_PICKUP, YuggColonyManager.STATE_SLAG_DROP -> "  •  Cüruf taşıyor";
-                    case YuggColonyManager.STATE_NEED_FOOD -> "  •  Yemeğe gidiyor";
-                    case YuggColonyManager.STATE_NEED_SLEEP -> p.sleeping[i]?"  •  Uyuyor":"  •  Konuta gidiyor";
-                    case YuggColonyManager.STATE_NEED_CALM -> "  •  Sakinleşmeye gidiyor";
-                    case YuggColonyManager.STATE_HUNT_WALK -> "  •  Avlanıyor";
-                    case YuggColonyManager.STATE_TAME_FEED_PICKUP, YuggColonyManager.STATE_TAME_WALK -> "  •  Evcilleştiriyor";
-                    case YuggColonyManager.STATE_LAIR_FEED_PICKUP, YuggColonyManager.STATE_LAIR_WORK -> "  •  Yuvaya gidiyor";
+                    case YuggColonyManager.STATE_BUILD_PICKUP, YuggColonyManager.STATE_BUILD_DELIVER, YuggColonyManager.STATE_BUILD_WORK -> t("map.insaEdiyor");
+                    case YuggColonyManager.STATE_SLAG_PICKUP, YuggColonyManager.STATE_SLAG_DROP -> t("map.curufTasiyor");
+                    case YuggColonyManager.STATE_NEED_FOOD -> t("map.yemegeGidiyor");
+                    case YuggColonyManager.STATE_NEED_SLEEP -> p.sleeping[i]?t("map.uyuyor"):t("map.konutaGidiyor");
+                    case YuggColonyManager.STATE_NEED_CALM -> t("map.sakinlesmeyeGidiyor");
+                    case YuggColonyManager.STATE_HUNT_WALK -> t("map.avlaniyor");
+                    case YuggColonyManager.STATE_TAME_FEED_PICKUP, YuggColonyManager.STATE_TAME_WALK -> t("map.evcillestiriyor");
+                    case YuggColonyManager.STATE_LAIR_FEED_PICKUP, YuggColonyManager.STATE_LAIR_WORK -> t("map.yuvayaGidiyor");
                     default -> "";
                 };
-                String mountNote=p.mounted[i]?("  •  "+(p.ridingBeetle[i]?"Taş böceği":"Kaya kertenkelesi")):"";
-                inspection="Yugg "+(i+1)+"  •  "+MOODS[p.mood[i]]+mountNote+act+(carried==0?"":"  •  "+getResourceDisplayName(carried)+" × "+p.getCarriedItemAmount(i));
-                details="İtaat "+p.obedience[i]+"   Korku "+p.fear[i]+"   Tatmin "+p.satisfaction[i]+"   Açlık "+p.hunger[i]+"   Enerji "+p.energy[i];
+                String mountNote=p.mounted[i]?("  •  "+(p.ridingBeetle[i]?t("map.tasBocegi"):t("map.kayaKertenkelesi"))):"";
+                inspection=t("map.yugg", (i+1), MOODS[p.mood[i]], mountNote, act, (carried==0?"":"  •  "+getResourceDisplayName(carried)+" × "+p.getCarriedItemAmount(i)));
+                details=t("map.itaatKorkuTatminAclik", p.obedience[i], p.fear[i], p.satisfaction[i], p.hunger[i], p.energy[i]);
             }
         }
 
@@ -1060,10 +1061,10 @@ class Playfield extends ApplicationAdapter {
                     if(mine && !mineBuilt){
                         drawScaffoldTag(x,y,g.mines.buildProgressPercent(i));
                     } else if(mine){
-                        if(tile>18)tag("MADEN",sx(x+.5f),sy(y-.6f)-18,GOLD);
+                        if(tile>18)tag(t("map.maden"),sx(x+.5f),sy(y-.6f)-18,GOLD);
                         else box(sx(x+.5f)-3,sy(y+.5f)-3,7,7,GOLD);
                     } else {
-                        if(tile>18)tag("MAĞARA",sx(x+.5f),sy(y-.6f)-18,TEXT);
+                        if(tile>18)tag(t("map.magara"),sx(x+.5f),sy(y-.6f)-18,TEXT);
                         else box(sx(x+.5f)-3,sy(y+.5f)-3,7,7,GOLD);
                     }
                     if(mineBuilt && g.hazard[i]!=0) tag(Game.HAZARDS[g.hazard[i]],sx(x+.5f),sy(y+1.4f),RED);
@@ -1074,20 +1075,20 @@ class Playfield extends ApplicationAdapter {
                         drawScaffoldTag(x,y,sites.buildProgressPercent(g,i));
                     } else {
                         boolean stuck=sites.slag[i]>=Sites.slagLimit(g);
-                        if(stuck || sites.paused[i])tag(stuck?"CÜRUF":"II",sx(x+.5f),sy(y)-20,RED);
-                        else if(kind==Sites.FOUNDRY && sites.noFuel[i])tag("YAKIT",sx(x+.5f),sy(y)-20,GOLD);
+                        if(stuck || sites.paused[i])tag(stuck?t("map.curuf"):t("map.ii"),sx(x+.5f),sy(y)-20,RED);
+                        else if(kind==Sites.FOUNDRY && sites.noFuel[i])tag(t("map.yakit"),sx(x+.5f),sy(y)-20,GOLD);
                     }
                 }
                 case RK_STORAGE -> {
                     int i=rA[idx],sxPos=g.store.getStorageWorldX(i),syPos=g.store.getStorageWorldY(i);
                     if(!g.store.isStorageBuilt(i))drawScaffoldTag(sxPos,syPos,g.store.buildProgressPercent(i));
-                    else if(tile>20)tag("DEPO S"+g.store.getStorageLevel(i),sx(sxPos+.5f),sy(syPos-.4f)-19,BLUE);
+                    else if(tile>20)tag(t("map.depoS2", g.store.getStorageLevel(i)),sx(sxPos+.5f),sy(syPos-.4f)-19,BLUE);
                 }
                 case RK_FAUNA -> {
                     int i=rA[idx];
                     float x=units.fauna.x[i]-.5f,y=units.fauna.y[i]-.5f;
                     if(g.fauna.order[i]!=0 && tile>16)
-                        tag(g.fauna.order[i]==Fauna.ORDER_TAME?"EVCİL":"AV",sx(x+.5f),sy(y-.25f)-18,g.fauna.order[i]==Fauna.ORDER_TAME?MINT:RED);
+                        tag(g.fauna.order[i]==Fauna.ORDER_TAME?t("map.evcil2"):t("map.av"),sx(x+.5f),sy(y-.25f)-18,g.fauna.order[i]==Fauna.ORDER_TAME?MINT:RED);
                 }
                 case RK_RUIN -> {
                     int cxPos=rA[idx], packed=rB[idx];
@@ -1098,10 +1099,10 @@ class Playfield extends ApplicationAdapter {
                     int slot=ch==null?-1:ch.getRuinSlot(lx,ly);
                     int rx=(cxPos<<CHUNK_SHIFT)|lx, ry=(cyPos<<CHUNK_SHIFT)|ly;
                     if(slot>=0 && !ch.isRuinInspected(slot)){
-                        if(tile>18)tag("KADİM HARABE",sx(rx+.5f),sy(ry-.55f)-18,0x70ead6);
+                        if(tile>18)tag(t("map.kadimHarabe"),sx(rx+.5f),sy(ry-.55f)-18,0x70ead6);
                         else box(sx(rx+.5f)-3,sy(ry+.5f)-3,7,7,0x70ead6);
                     }else if(tile>24){
-                        tag("HARABE",sx(rx+.5f),sy(ry-.55f)-18,MUTED);
+                        tag(t("map.harabe"),sx(rx+.5f),sy(ry-.55f)-18,MUTED);
                     }
                 }
                 case RK_LAIR -> {
@@ -1109,10 +1110,10 @@ class Playfield extends ApplicationAdapter {
                     int lx=g.fauna.lairX[l], ly=g.fauna.lairY[l];
                     boolean pac=g.fauna.lairState[l]==Fauna.LAIR_PACIFIED;
                     if(tile>18){
-                        String lbl=pac?"SAKİN YUVA":switch(g.fauna.lairOrder[l]){
-                            case Fauna.LAIR_ORDER_CLEAR -> "TEMİZLENİYOR";
-                            case Fauna.LAIR_ORDER_PACIFY -> "YATIŞTIRILIYOR";
-                            default -> "FAUNA YUVASI";
+                        String lbl=pac?t("map.sakinYuva"):switch(g.fauna.lairOrder[l]){
+                            case Fauna.LAIR_ORDER_CLEAR -> t("map.temizleniyor");
+                            case Fauna.LAIR_ORDER_PACIFY -> t("map.yatistiriliyor");
+                            default -> t("map.faunaYuvasi");
                         };
                         tag(lbl,sx(lx+.5f),sy(ly-.55f)-18,pac?MINT:RED);
                     }else{
@@ -1122,13 +1123,13 @@ class Playfield extends ApplicationAdapter {
                 case RK_MOUNT -> {
                     int m=rA[idx];
                     float mxPos=units.mounts.x[m],myPos=units.mounts.y[m];
-                    if(tile>22)tag("BİNEK",sx(mxPos),sy(myPos-.4f)-18,g.fauna.mountPolicy[m]==Fauna.POLICY_PEN?GOLD:MINT);
+                    if(tile>22)tag(t("map.binek"),sx(mxPos),sy(myPos-.4f)-18,g.fauna.mountPolicy[m]==Fauna.POLICY_PEN?GOLD:MINT);
                 }
                 case RK_YUGG -> {
                     int i=rA[idx];
                     float x=units.yuggs.x[i],y=units.yuggs.y[i];
                     if(tile>=16 && (p.mood[i]!=0 || p.sleeping[i]))
-                        center(p.sleeping[i]?"z":"!",sx(x),sy(y-.7f),SMALL,p.sleeping[i]?BLUE:RED);
+                        center(p.sleeping[i]?t("map.z"):"!",sx(x),sy(y-.7f),SMALL,p.sleeping[i]?BLUE:RED);
                 }
             }
         }

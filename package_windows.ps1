@@ -22,7 +22,7 @@ Get-ChildItem build\lib -Filter '*.jar' | Where-Object {
 $assets = (Get-ChildItem assets\textures -Filter '*.png' | Where-Object {
     $_.Name -notmatch 'raw|screenshot'
 } | ForEach-Object { 'assets/textures/' + $_.Name })
-jar --create --file "$inputDir\game.jar" -C $classes . $assets assets/sound
+jar --create --file "$inputDir\game.jar" -C $classes . $assets assets/sound assets/lang
 if ($LASTEXITCODE) { throw 'jar failed' }
 # Embed the original PNG in an ICO container for the launcher.
 $png = [IO.File]::ReadAllBytes((Resolve-Path 'assets\textures\altar_golden_128.png'))

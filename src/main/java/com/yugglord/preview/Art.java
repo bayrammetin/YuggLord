@@ -94,7 +94,7 @@ final class Art {
     }
 
     private static final String TURKISH_LETTERS = "ÇĞİÖŞÜçğıöşüâîû";
-    private static final String EXTRA_GLYPHS = "ÇĞİÖŞÜçğıöşüâîû•×→–";
+    static final String EXTRA_GLYPHS = "ÇĞİÖŞÜçğıöşüâîû•×→–";
 
     private static Font pickFont(int size, String fallbackFamily, String... families) {
         String[] available = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
