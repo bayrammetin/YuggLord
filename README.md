@@ -2,7 +2,7 @@
 
 Yugg Lord, dağlık bir dünyada geçen karanlık fantezi temalı 2D izometrik/üstten piksel sanatlı bir koloni ve lojistik oyunudur. On iki Yugg ile başlarsın; yosunlu ve kuru otlu vadi topraklarından kademeli dağ kayalıklarına uzanan haritada ilk sunuyu depodaki malzemelerle tamamlayabilirsin. Altıncı sunu içinse 6 kademeli madeni en derin seviyeye indirip Ramtin çıkarman gerekir.
 
-![Taşata'nın ilk sunusu, işçi atamaları ve merkezdeki altın sunak](docs/koloni.png)
+![Yugg Lord ana menüsü: dağlık vadi, raylar, dökümhaneler ve altın sunak](docs/menu.png)
 
 ## İndirme ve Kurulum (Windows & macOS)
 
@@ -53,13 +53,15 @@ Geliştirme yapmak veya kaynak koddan derlemek için **JDK 21** ve **Maven** kur
 
 ## İlk sunudan yükselişe
 
-Bir Lord seç. **Tab** ile İşçiler panelini açıp **Sunak taşıyıcısı** satırında `+` düğmesine bas. Taşıyıcı eksik malzemeyi depodan alır. Sağdaki panelde kotayı ve bir sonraki ödülü izleyebilirsin.
+Bir Lord seç. **Tab** ile İşçiler panelini açıp **Sunak taşıyıcısı** satırında `+` düğmesine bas. Taşıyıcı eksik malzemeyi depodan alır. Sağdaki panelde kotayı, sabır sayacını ve bir sonraki ödülü izleyebilirsin.
+
+![Üç kadim Lord: Korhan, Taşata ve Morya](docs/lordlar.png)
 
 | Lord | İlk sunu | İkinci sunu | Gereken yapı |
 |---|---|---|---|
-| Korhan | 20 bakır | 6 saf bakır | Dökümhane |
-| Taşata | 20 mermer | 6 bazalt blok | Taş atölyesi |
-| Morya | 20 mantar | 6 mantar likörü ve 1 Yugg | İmbik |
+| Korhan | 40 bakır | 40 saf bakır, 55 bazalt | Dökümhane |
+| Taşata | 40 mermer | 54 bazalt blok, 70 mermer, 3 yapı | Taş atölyesi |
+| Morya | 40 mantar | 110 mantar likörü, 120 mantar, 1 kurban | İmbik |
 
 1. **Yiyecek ve yapı malzemesi topla.** Mantar, mermer, bazalt ve bakır toplayıcıları ata. Acil ihtiyaç için yüzey kaynağına tıklayarak en fazla beş birim toplayabilirsin.
 2. **İlk sunudan sonra üretime başla.** **B** ile yapıyı seçip boş bir kareye yerleştir. Üretim işçisi ata. Dökümhanede dört birim cüruf birikirse atık sahası kur. Morya’nın istediği kurban için boşta bir Yugg ayırıp sunu panelindeki düğmeyi kullan.
@@ -67,7 +69,7 @@ Bir Lord seç. **Tab** ile İşçiler panelini açıp **Sunak taşıyıcısı** 
 4. **Taşımayı hızlandır.** İkinci sunu maden panelindeki kanalı, üçüncü sunu ray yükseltmesini açar. Oyun depoya giden yolu otomatik bulur. Her raylı hat üç lokomotifçi, her sefer bir biyoyakıt gerektirir. İmbiğe tıklayarak ürettiği ürünü değiştirebilirsin.
 5. **Koloniyi besle.** Mantar bağını kayalığa veya mağara yakınına kur. Mağara çevresindeki hayvanlara tıklayıp avlanabilir ya da onları yük taşımak için evcilleştirebilirsin. Konutlar yatak sayısını, tapınaklar itaati artırır.
 
-Her sunu komşu bir bölgeyi açar. Dördüncü sunu çift hasat, beşinci sunu iki kat taşıma kapasitesi sağlar. Altıncı sunuda yükselişe ulaştıktan sonra aynı dünyada oynamayı sürdürebilirsin.
+Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır (ilk sunudan sonra işleme ve 1 lütuf kartı, sonraki sunularda 3 karttan 1 lütuf seçimi). Altıncı sunuda yükselişe ulaştıktan sonra aynı dünyada oynamayı sürdürebilirsin.
 
 ## Kontroller ve kayıt
 
@@ -77,7 +79,7 @@ Her sunu komşu bir bölgeyi açar. Dördüncü sunu çift hasat, beşinci sunu 
 | Fare tekerleği, M | Yakınlaştır veya uzaklaştır, makro görünüme geç |
 | Tab, B, I, P | İşçiler, inşa, depo, evcil binek yönetimi |
 | C, N, Home | İlk mağara, son açılan bölgenin ilk mağarası, sunak |
-| H, G | Harita katmanını değiştir, ızgarayı aç veya kapat |
+| H, G, L | Harita katmanını değiştir, ızgarayı aç/kapat, olay günlüğünü aç/kapat |
 | Boşluk, üst çubuk | Duraklat veya sürdür, 1× / 2× / 5× hız seç |
 | F1, F11, V | Rehber, teknik bilgi, ses |
 | Sağ tık, Esc | Yerleştirmeyi iptal et veya paneli kapat. Panel kapalıyken Esc menüyü açar. |
