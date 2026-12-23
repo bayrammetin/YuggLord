@@ -32,11 +32,11 @@ public final class MapPreviewApp extends Playfield {
     private boolean checkIntro,checkBlessing,introActive;
     private int introCapture,blessingCapture;
     private IntroScreen intro;
-    private boolean resume,muted;
-    private final com.badlogic.gdx.audio.Sound[] sounds=new com.badlogic.gdx.audio.Sound[4];
+    private boolean resume,audioPopup;
+    private final SoundSystem audio=new SoundSystem();
 
     private void cue(int id){
-        if(!muted && sounds[id]!=null)sounds[id].play(.32f);
+        audio.playUi(id);
     }
 
 
@@ -65,9 +65,7 @@ public final class MapPreviewApp extends Playfield {
         batch=new SpriteBatch(8191);
         g=new Game(0);
         resetAtmosphere(g);
-        String[] names={"tap","stone","offering","ascent"};
-        for(int i=0;i<names.length;i++) sounds[i]=Gdx.audio.newSound(Gdx.files.internal("assets/sound/"+names[i]+".wav"));
-        muted=capture>=0 || checkIntro || checkBlessing;
+        audio.load(capture<0 && !checkIntro && !checkBlessing);
         engine.registerSystem(t->{
             if(win || g.gameOver)return;
             int n=g.demand.level();
@@ -75,13 +73,13 @@ public final class MapPreviewApp extends Playfield {
             if(g.gameOver){
                 resume=false;
                 open(0);
-                cue(1);
+                audio.playUi(SoundSystem.SFX_HAZARD);
                 vfx.addShake(0.85f);
                 return;
             }
             if(n!=g.demand.level()){
                 win=g.demand.level()==DivineDemand.ASCENSION;
-                cue(win?3:2);
+                audio.playCycleComplete(win);
             }
         });
         Gdx.input.setInputProcessor(new InputAdapter(){
@@ -92,9 +90,13 @@ public final class MapPreviewApp extends Playfield {
         });
         if(capture<0 && !checkBlessing){
             intro=new IntroScreen(art,skin,batch,!checkIntro,new IntroScreen.Listener(){
-                @Override public void onTap(){cue(0);}
-                @Override public boolean isMuted(){return muted;}
-                @Override public void setMuted(boolean m){muted=m;}
+                @Override public void onTap(){audio.playUi(SoundSystem.SFX_TAP);}
+                @Override public boolean isMuted(){return audio.isAllMuted();}
+                @Override public void setMuted(boolean m){audio.setAllMuted(m);}
+                @Override public float getAmbientLevel(){return audio.isAmbientMuted()?0f:audio.getAmbientLevel();}
+                @Override public void setAmbientLevel(float level){audio.setAmbientLevel(level);}
+                @Override public float getSfxLevel(){return audio.isSfxMuted()?0f:audio.getSfxLevel();}
+                @Override public void setSfxLevel(float level){audio.setSfxLevel(level);}
                 @Override public boolean isGridEnabled(){return grid;}
                 @Override public void setGridEnabled(boolean e){grid=e;}
             });
@@ -119,7 +121,9 @@ public final class MapPreviewApp extends Playfield {
         selected=0;
         notice="";
         lifetime=0;
+        audioPopup=false;
         vfx.clear();
+        audio.resetWorldState(next);
         resetAtmosphere(next);
         shakePxX=0;
         shakePxY=0;
@@ -155,7 +159,7 @@ public final class MapPreviewApp extends Playfield {
             intro.dispose();
             intro=null;
         }
-        for(var sound:sounds)if(sound!=null)sound.dispose();
+        audio.dispose();
         batch.dispose();
         if(skin!=null)skin.dispose();
         art.texture.dispose();
@@ -168,10 +172,12 @@ public final class MapPreviewApp extends Playfield {
 
     @Override public void pause(){
         if(introActive && intro!=null)intro.pause();
+        else audio.pause();
     }
 
     @Override public void resume(){
         if(introActive && intro!=null)intro.resume();
+        else audio.resume();
     }
 
     private void leaveIntro(){
@@ -238,7 +244,7 @@ public final class MapPreviewApp extends Playfield {
         if(key(SPACE))engine.getClock().setPaused(!engine.getClock().isPaused());
         if(key(F11))debug=!debug;
         if(key(G))grid=!grid;
-        if(key(V)){muted=!muted;flash(muted?"Ses kapalı":"Ses açık");}
+        if(key(V)){audio.toggleAllMuted();flash(audio.isAllMuted()?"Ses kapalı":"Ses açık");}
         if(key(M))tile=tile<18?43:9;
         if(key(H))mode=(mode+1)%MODES.length;
         if(key(HOME))focus(32,32);
@@ -251,11 +257,12 @@ public final class MapPreviewApp extends Playfield {
         if(key(P))open(panel==MOUNTS?0:MOUNTS);
         if(key(F1))open(panel==HELP?0:HELP);
         if(key(ESCAPE)){
-            if(dropdown>=0)dropdown=-1;
+            if(audioPopup)audioPopup=false;
+            else if(dropdown>=0)dropdown=-1;
             else if(placing>=0 || panel!=0)open(0);
             else menu=true;
         }
-        if(Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT))open(0);
+        if(Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)){audioPopup=false;open(0);}
     }
     private void cave(int a,int b){
         int cell=g.world.getChunk(a,b).getCaveTileIndex(0);
@@ -273,6 +280,7 @@ public final class MapPreviewApp extends Playfield {
         float dt=Math.min(.2f,Gdx.graphics.getDeltaTime());
         if(Gdx.graphics.getWidth()<1 || Gdx.graphics.getHeight()<1)return;
         if(introActive && intro!=null){
+            audio.update(g,dt,true,true,false,cx,cy,0,0,0,0);
             if(checkIntro){
                 float[] times={1.0f,5.8f,9.0f,15.0f};
                 intro.renderAt(times[introCapture]);
@@ -300,11 +308,14 @@ public final class MapPreviewApp extends Playfield {
             if(!menu && capture<0)engine.update(dt);
         }
         layout();
+        float halfW=(w*.5f)/tile, halfH=(h*.5f)/tile;
+        audio.consumeEvents(g,capture<0 && !menu && !g.gameOver,cx,cy,halfW,halfH);
         vfx.consumeEvents(g,capture<0 && !menu);
         int left=(int)Math.floor(cx-w*.5/tile)-2, top=(int)Math.floor(cy-h*.5/tile)-2;
         int endX=left+(int)(w/tile)+5, endY=top+(int)(h/tile)+5;
         boolean simRunning=!menu && !win && !g.gameOver && !g.demand.hasPendingBlessingChoice()
                 && !engine.getClock().isPaused() && capture<0;
+        audio.update(g,dt,false,menu,simRunning,cx,cy,left,top,endX,endY);
         if(capture<0 && !menu){
             vfx.update(g,dt,left,top,endX,endY,simRunning);
         }
@@ -522,19 +533,20 @@ public final class MapPreviewApp extends Playfield {
             }
         }
         // Ornate Region crest banner
-        skin.drawBolgeCrest(batch,h,w-476,8);
-        center("Bölge "+g.world.getLoadedChunkCount(),w-406,18,BODY,GOLD);
+        skin.drawBolgeCrest(batch,h,w-524,8);
+        center("Bölge "+g.world.getLoadedChunkCount(),w-454,18,BODY,GOLD);
         // Time & utility buttons
         var clock=engine.getClock();
-        if(button(clock.isPaused()?"Sürdür":"Duraklat",w-332,12,82,34,GOLD,clock.isPaused()))clock.setPaused(!clock.isPaused());
+        if(button(clock.isPaused()?"Sürdür":"Duraklat",w-380,12,82,34,GOLD,clock.isPaused()))clock.setPaused(!clock.isPaused());
         int j=0;
         for(int v:new int[]{1,2,5}){
             boolean active=clock.getSpeedMultiplier()==v && !clock.isPaused();
-            if(button(v+"×",w-246+j++*42,12,38,34,active?GOLD:TEXT,active)){
+            if(button(v+"×",w-294+j++*42,12,38,34,active?GOLD:TEXT,active)){
                 clock.setSpeedMultiplier(v);clock.setPaused(false);
             }
         }
-        if(button("Kaydet",w-118,12,72,34,TEXT))save();
+        if(button("Kaydet",w-168,12,70,34,TEXT))save();
+        if(button(audio.isAllMuted()?"Ses×":"Ses",w-92,12,46,34,audio.isAllMuted()?RED:(audioPopup?GOLD:TEXT),audioPopup))audioPopup=!audioPopup;
         if(button("?",w-40,12,32,34,GOLD,panel==HELP))open(HELP);
         if(my<=58)clicked=false;
         demand();
@@ -559,6 +571,7 @@ public final class MapPreviewApp extends Playfield {
         if(mode>0)tag(MODES[mode]+"   •   "+new String[]{"","Yugg ve ocaklar","Hareketli yükler","Kriz ve fauna","İtaat ve üretim"}[mode],w/2,102,TINT[mode]);
         overPanel=false;
         if(panel!=0)management();
+        if(audioPopup)audioPopupCard();
         if(clicked)worldClick();
         if(g.collapseTicks>0)tag("İtaat çöküyor! Koloni dağılmak üzere",w/2,h-134,RED);
         else if(g.demand.wrath>0)tag("Lord öfkeli (%"+g.demand.wrath+")    •    Sunuyu acilen tamamla",w/2,h-134,RED);
@@ -572,6 +585,38 @@ public final class MapPreviewApp extends Playfield {
             if(!details.isEmpty())tag(details,w/2,h-108,BLUE);
         }
         if(debug)tag(Gdx.graphics.getFramesPerSecond()+" FPS    "+g.time+" tik    Bölge "+(tx>>6)+", "+(ty>>6),w/2,130,MINT);
+    }
+
+    private void audioPopupCard(){
+        int aw=274,ah=186,ax=w-288,ay=64;
+        card(ax,ay,aw,ah);
+        label("SES KONTROLÜ",ax+14,ay+12,SMALL,GOLD);
+        if(button("×",ax+aw-38,ay+8,24,24,RED)){audioPopup=false;overPanel=true;clicked=false;return;}
+        skin.drawDivider(batch,h,ax+14,ay+36,aw-28);
+        int ambPct=audio.ambientPercent();
+        String ambText=ambPct==0?"Kapalı":"%"+ambPct;
+        label("Ortam Sesi",ax+14,ay+44,SMALL,TEXT);
+        label(ambText,ax+aw-14-width(ambText,SMALL),ay+44,SMALL,ambPct==0?RED:GOLD);
+        if(button(audio.isAmbientMuted()||ambPct==0?"Aç":"Kapat",ax+14,ay+66,58,26,ambPct==0?MUTED:MINT,ambPct>0))
+            audio.toggleAmbientMuted();
+        if(button("–",ax+78,ay+66,28,26,TEXT))audio.stepAmbientLevel(-0.25f);
+        bar(ax+112,ay+75,114,ambPct,100,BAR_GOLD);
+        if(button("+",ax+232,ay+66,28,26,TEXT))audio.stepAmbientLevel(0.25f);
+
+        int sfxPct=audio.sfxPercent();
+        String sfxText=sfxPct==0?"Kapalı":"%"+sfxPct;
+        label("Efekt Sesleri",ax+14,ay+98,SMALL,TEXT);
+        label(sfxText,ax+aw-14-width(sfxText,SMALL),ay+98,SMALL,sfxPct==0?RED:MINT);
+        if(button(audio.isSfxMuted()||sfxPct==0?"Aç":"Kapat",ax+14,ay+120,58,26,sfxPct==0?MUTED:MINT,sfxPct>0))
+            audio.toggleSfxMuted();
+        if(button("–",ax+78,ay+120,28,26,TEXT))audio.stepSfxLevel(-0.25f);
+        bar(ax+112,ay+129,114,sfxPct,100,MINT);
+        if(button("+",ax+232,ay+120,28,26,TEXT))audio.stepSfxLevel(0.25f);
+
+        if(button(audio.isAllMuted()?"Tüm Sesleri Aç   (V)":"Tüm Sesleri Kapat   (V)",ax+14,ay+152,aw-28,26,audio.isAllMuted()?MINT:RED))
+            audio.toggleAllMuted();
+        if(hover(ax,ay,aw,ah)){overPanel=true;clicked=false;}
+        else if(clicked){audioPopup=false;clicked=false;}
     }
 
     private void lordEventCard(){
@@ -712,7 +757,7 @@ public final class MapPreviewApp extends Playfield {
         if(placing==PLACE_STORAGE){
             int slot=g.store.buildStorage(g,tx,ty);
             if(slot>=0){
-                cue(1);
+                audio.playUi(SoundSystem.SFX_BUILD);
                 selected=slot;
                 open(STOCK);
             }else flash("Boş araziyi ve inşa bedelini kontrol et");
@@ -720,7 +765,7 @@ public final class MapPreviewApp extends Playfield {
         }
         if(placing>=0){
             if(g.sites.build(g,placing,tx,ty)){
-                cue(1);
+                audio.playUi(SoundSystem.SFX_BUILD);
                 selected=g.sites.size-1;
                 open(SITE);
             }else flash("Boş araziyi ve inşa bedelini kontrol et");
@@ -808,9 +853,10 @@ public final class MapPreviewApp extends Playfield {
                 label(mCost+" mermer  •  "+mCost+" bazalt  (Fiziksel şantiye)",x,y,BODY,TEXT);
                 if(button("Maden şantiyesi kur",x,y+46,350,40,MINT)){
                     if(g.mines.getMineCount()<MAX_MINES && g.canAffordBlueprint(mCost,mCost)
-                            && g.mines.constructMineOnCave(g.world,caveX,caveY,g.store)>=0)
+                            && g.mines.constructMineOnCave(g.world,caveX,caveY,g.store)>=0){
+                        audio.playUi(SoundSystem.SFX_BUILD);
                         inspectCave();
-                    else flash("Maden sınırını ve serbest stokları kontrol et");
+                    }else flash("Maden sınırını ve serbest stokları kontrol et");
                 }
             }
         }
@@ -926,6 +972,7 @@ public final class MapPreviewApp extends Playfield {
             if(button("S"+(lvl+1)+" Yükselt  •  "+upCost+" + "+upCost,x,rowY,214,29,MINT)){
                 if(!s.upgradeStorage(slot))flash("Yükseltme için "+upCost+" mermer ve "+upCost+" bazalt gerekli");
                 else {
+                    audio.playUi(SoundSystem.SFX_BUILD);
                     float sxPos=s.getStorageWorldX(slot)+.5f,syPos=s.getStorageWorldY(slot)+.5f;
                     g.events().push(WorldEvents.EVT_SPEND,sxPos,syPos,RESOURCE_MARBLE,upCost,0);
                     g.events().push(WorldEvents.EVT_SPEND,sxPos,syPos,RESOURCE_BASALT,upCost,0);
@@ -936,6 +983,7 @@ public final class MapPreviewApp extends Playfield {
         }
         if((!isBuilt || s.getBuiltStorageCount()>1) && button(isBuilt?"Yık (+%50)":"İptal et",x+224,rowY,128,29,RED)){
             if(s.demolishStorage(g,slot)){
+                audio.playUi(SoundSystem.SFX_STONE);
                 selected=Math.clamp(slot,0,s.getStorageCount()-1);
                 flash(isBuilt?"Depo yıkıldı • Stoklar aktarıldı ve %50 iade edildi":"Depo şantiyesi iptal edildi");
                 return;
@@ -980,6 +1028,7 @@ public final class MapPreviewApp extends Playfield {
             label("Kalan malzeme: "+s.marbleNeed[selected]+" mermer, "+s.basaltNeed[selected]+" bazalt",x,y+132,SMALL,MUTED);
             if(button("Şantiyeyi iptal et",x,y+208,352,34,RED)){
                 if(s.demolish(g,selected)){
+                    audio.playUi(SoundSystem.SFX_STONE);
                     flash(Sites.NAMES[t]+" şantiyesi iptal edildi");
                     open(0);
                 }
@@ -1011,8 +1060,10 @@ public final class MapPreviewApp extends Playfield {
                 }
                 if(lvl<Sites.FOUNDRY_MAX_LEVEL){
                     int mc=Sites.upgradeMarbleCost(lvl),bc=Sites.upgradeBasaltCost(lvl);
-                    if(button("Dökümhaneyi S"+(lvl+1)+" yap   "+mc+" mermer / "+bc+" bazalt",x,y+268,352,32,GOLD)
-                            && !s.upgrade(g,selected))flash("Yeterli mermer ve bazalt yok");
+                    if(button("Dökümhaneyi S"+(lvl+1)+" yap   "+mc+" mermer / "+bc+" bazalt",x,y+268,352,32,GOLD)){
+                        if(!s.upgrade(g,selected))flash("Yeterli mermer ve bazalt yok");
+                        else audio.playUi(SoundSystem.SFX_BUILD);
+                    }
                 }else{
                     label("Maksimum seviye (S"+Sites.FOUNDRY_MAX_LEVEL+")",x,y+272,SMALL,MINT);
                 }
@@ -1032,6 +1083,7 @@ public final class MapPreviewApp extends Playfield {
         int refund=g.siteBuildCost(t)/2;
         if(button("Yapıyı yık   (+"+refund+" mermer / bazalt)",x,demolishY,352,34,RED)){
             if(s.demolish(g,selected)){
+                audio.playUi(SoundSystem.SFX_STONE);
                 flash(Sites.NAMES[t]+" yıkıldı • +"+refund+" mermer ve bazalt iade edildi");
                 open(0);
             }
@@ -1050,6 +1102,7 @@ public final class MapPreviewApp extends Playfield {
         label(mineBuilt?("Seviye "+level+"    •    "+m.getTotalInsideWorkersInMine(i)+" içeride"):("Şantiye  %"+m.buildProgressPercent(i)),x,y+2,SMALL,mineBuilt?GOLD:MINT);
         if(button("Yık",x+284,y-2,68,26,RED)){
             if(m.demolishMine(g,i)){
+                audio.playUi(SoundSystem.SFX_STONE);
                 flash("Maden yıkıldı • %50 malzeme iade edildi");
                 inspectCave();
                 return;
@@ -1067,6 +1120,7 @@ public final class MapPreviewApp extends Playfield {
             int bc=m.getEffectiveUpgradeBasaltCost(level),cc=m.getEffectiveUpgradeCopperCost(level);
             if(!m.upgradeMineLevel(i,g.store))flash("Yeterli bazalt ve bakır yok");
             else {
+                audio.playUi(SoundSystem.SFX_BUILD);
                 float mxp=m.getMineWorldX(i)+.5f,myp=m.getMineWorldY(i)+.5f;
                 g.events().push(WorldEvents.EVT_SPEND,mxp,myp,RESOURCE_BASALT,bc,0);
                 g.events().push(WorldEvents.EVT_SPEND,mxp,myp,RESOURCE_COPPER,cc,0);
@@ -1076,6 +1130,7 @@ public final class MapPreviewApp extends Playfield {
             int tc=m.getEffectiveUnlockTunnelCost(n);
             if(!m.unlockNewTunnel(i,g.store))flash("Yeterli mermer ve bakır yok");
             else {
+                audio.playUi(SoundSystem.SFX_BUILD);
                 float mxp=m.getMineWorldX(i)+.5f,myp=m.getMineWorldY(i)+.5f;
                 g.events().push(WorldEvents.EVT_SPEND,mxp,myp,RESOURCE_COPPER,tc,0);
                 g.events().push(WorldEvents.EVT_SPEND,mxp,myp,RESOURCE_MARBLE,tc,0);
@@ -1114,7 +1169,7 @@ public final class MapPreviewApp extends Playfield {
 
     private void help(int x,int y){
         label("Kontroller ve oyun rehberi",x,y+3,SMALL,MUTED);
-        if(button(muted?"Ses kapalı   V":"Ses açık   V",x+228,y-2,124,26,GOLD,!muted))muted=!muted;
+        if(button(audio.isAllMuted()?"Ses kapalı   V":"Ses açık   V",x+228,y-2,124,26,GOLD,!audio.isAllMuted()))audio.toggleAllMuted();
         skin.drawDivider(batch,h,x,y+30,352);
         String[] lines={"01    İlk sunu","İşçilerden bir sunak taşıyıcısı ata.",
                 "Mantar topla. Açlık itaati düşürür.",

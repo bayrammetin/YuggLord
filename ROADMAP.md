@@ -77,7 +77,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **4.2 — Yaşayan Dünya Görselliği:**
   - Açılmamış Chunk'ların üzerindeki Kara Bulutların statik boşluk yerine **hareketli karanlık sis/bulut katmanı** olarak çizilmesi ve Chunk açılırken dağılma animasyonu.
   - Ocak, dökümhane, tapınak ve altın sunak çevresinde sıcak/mistik ışık auraları ve çalışan binalarda canlı animasyon durumları.
-- [ ] **4.3 — Ortam Sesi ve Zenginleştirilmiş Ses Efektleri:**
+- [x] **4.3 — Ortam Sesi ve Zenginleştirilmiş Ses Efektleri:**
   - Kısılabilir karanlık fantezi ortam sesi (dağ rüzgârı / derin uğultu).
   - Kazma, inşa, dökümhane, raylı vagon, maden tehlikesi, isyan/panik ve sunu tamamlanma ses efektleri.
 

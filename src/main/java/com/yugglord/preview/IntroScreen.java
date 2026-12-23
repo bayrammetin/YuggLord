@@ -76,6 +76,10 @@ public final class IntroScreen extends ScreenAdapter {
         void onTap();
         boolean isMuted();
         void setMuted(boolean muted);
+        float getAmbientLevel();
+        void setAmbientLevel(float level);
+        float getSfxLevel();
+        void setSfxLevel(float level);
         boolean isGridEnabled();
         void setGridEnabled(boolean enabled);
     }
@@ -100,7 +104,6 @@ public final class IntroScreen extends ScreenAdapter {
     private final ColonistDraw[] colonistDraws = new ColonistDraw[COLONISTS.length];
 
     private float elapsed;
-    private float musicLevel = 0.85f;
     private boolean paused, settingsOpen;
     private int hoverBtn = -1;
     private int pendingAction = ACTION_NONE;
@@ -322,7 +325,7 @@ public final class IntroScreen extends ScreenAdapter {
     }
 
     private void handleSettingsClick(float mx, float my) {
-        int pw = 360, ph = 304;
+        int pw = 360, ph = 340;
         int px = (W - pw) / 2, py = (H - ph) / 2;
         if (mx < px || mx > px + pw || my < py || my > py + ph) {
             settingsOpen = false;
@@ -330,28 +333,34 @@ public final class IntroScreen extends ScreenAdapter {
             return;
         }
         int bx = px + 24, bw = pw - 48, bh = 32;
-        if (inBox(mx, my, bx, py + 68, bw, bh)) {
+        if (inBox(mx, my, bx, py + 64, bw, bh)) {
             listener.setMuted(!listener.isMuted());
             listener.onTap();
-        } else if (inBox(mx, my, bx, py + 108, bw, bh)) {
-            musicLevel = musicLevel >= 0.99f ? 0.25f : Math.min(1f, musicLevel + 0.25f);
-            if (listener.isMuted()) listener.setMuted(false);
+        } else if (inBox(mx, my, bx, py + 102, bw, bh)) {
+            float cur = listener.getAmbientLevel();
+            float next = cur >= 0.99f ? 0f : Math.min(1f, Math.round((cur + 0.25f) * 4f) / 4f);
+            listener.setAmbientLevel(next);
             listener.onTap();
-        } else if (inBox(mx, my, bx, py + 148, bw, bh)) {
+        } else if (inBox(mx, my, bx, py + 140, bw, bh)) {
+            float cur = listener.getSfxLevel();
+            float next = cur >= 0.99f ? 0f : Math.min(1f, Math.round((cur + 0.25f) * 4f) / 4f);
+            listener.setSfxLevel(next);
+            listener.onTap();
+        } else if (inBox(mx, my, bx, py + 178, bw, bh)) {
             if (Gdx.graphics.isFullscreen()) {
                 Gdx.graphics.setWindowedMode(1280, 760);
             } else {
                 Gdx.graphics.setFullscreenMode(Gdx.graphics.getDisplayMode());
             }
             listener.onTap();
-        } else if (inBox(mx, my, bx, py + 188, bw, bh)) {
+        } else if (inBox(mx, my, bx, py + 216, bw, bh)) {
             listener.setGridEnabled(!listener.isGridEnabled());
             listener.onTap();
-        } else if (inBox(mx, my, bx, py + 240, 184, bh)) {
+        } else if (inBox(mx, my, bx, py + 270, 184, bh)) {
             settingsOpen = false;
             elapsed = 0f;
             listener.onTap();
-        } else if (inBox(mx, my, bx + 194, py + 240, bw - 194, bh)) {
+        } else if (inBox(mx, my, bx + 194, py + 270, bw - 194, bh)) {
             settingsOpen = false;
             listener.onTap();
         }
@@ -362,14 +371,15 @@ public final class IntroScreen extends ScreenAdapter {
     }
 
     private void mixMusic() {
-        if (listener.isMuted()) {
+        float level = listener.getAmbientLevel();
+        if (listener.isMuted() || level <= 0.001f) {
             drums.setVolume(0f);
             melody.setVolume(0f);
             return;
         }
         float descent = smoothstep(2.0f, 11.2f, elapsed);
-        float distantVol = (0.74f - 0.34f * descent) * musicLevel;
-        float fullVol = 0.84f * (float) Math.pow(descent, 1.25) * musicLevel;
+        float distantVol = (0.74f - 0.34f * descent) * level;
+        float fullVol = 0.84f * (float) Math.pow(descent, 1.25) * level;
         drums.setVolume(distantVol);
         melody.setVolume(fullVol);
     }
@@ -705,19 +715,22 @@ public final class IntroScreen extends ScreenAdapter {
 
     private void drawSettingsModal() {
         rect(0, 0, W, H, 0x04060c, 0.76f);
-        int pw = 360, ph = 304;
+        int pw = 360, ph = 340;
         int px = (W - pw) / 2, py = (H - ph) / 2;
         skin.drawPanel(batch, H, px, py, pw, ph);
         skin.drawPanelHeader(batch, H, px, py, pw, "Ayarlar", art);
 
         int bx = px + 24, bw = pw - 48, bh = 32;
-        drawModalButton("Ses:   " + (listener.isMuted() ? "Kapalı" : "Açık"), bx, py + 68, bw, bh, !listener.isMuted());
-        drawModalButton("Müzik Seviyesi:   %" + Math.round(musicLevel * 100), bx, py + 108, bw, bh, true);
-        drawModalButton("Görünüm:   " + (Gdx.graphics.isFullscreen() ? "Tam Ekran" : "Pencere (1280×760)"), bx, py + 148, bw, bh, false);
-        drawModalButton("Harita Izgarası:   " + (listener.isGridEnabled() ? "Açık" : "Kapalı"), bx, py + 188, bw, bh, listener.isGridEnabled());
-        skin.drawDivider(batch, H, bx, py + 229, bw);
-        drawModalButton("Açılışı İzle", bx, py + 240, 184, bh, false);
-        drawModalButton("Kapat", bx + 194, py + 240, bw - 194, bh, true);
+        int ambPct = Math.round(listener.getAmbientLevel() * 100f);
+        int sfxPct = Math.round(listener.getSfxLevel() * 100f);
+        drawModalButton("Tüm Sesler:   " + (listener.isMuted() ? "Kapalı" : "Açık"), bx, py + 64, bw, bh, !listener.isMuted());
+        drawModalButton("Ortam / Müzik:   " + (ambPct == 0 ? "Kapalı" : "%" + ambPct), bx, py + 102, bw, bh, ambPct > 0);
+        drawModalButton("Efekt Sesleri:   " + (sfxPct == 0 ? "Kapalı" : "%" + sfxPct), bx, py + 140, bw, bh, sfxPct > 0);
+        drawModalButton("Görünüm:   " + (Gdx.graphics.isFullscreen() ? "Tam Ekran" : "Pencere (1280×760)"), bx, py + 178, bw, bh, false);
+        drawModalButton("Harita Izgarası:   " + (listener.isGridEnabled() ? "Açık" : "Kapalı"), bx, py + 216, bw, bh, listener.isGridEnabled());
+        skin.drawDivider(batch, H, bx, py + 258, bw);
+        drawModalButton("Açılışı İzle", bx, py + 270, 184, bh, false);
+        drawModalButton("Kapat", bx + 194, py + 270, bw - 194, bh, true);
     }
 
     private void drawModalButton(String text, int x, int y, int w, int h, boolean accent) {
