@@ -95,6 +95,31 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 
 ---
 
+## Aşama 6: Yayına Hazırlık
+*Amaç: İlerlemeyi kaybettirmeyen, iki dilde oynanabilen ve yayımlanabilecek bir sürüme ulaşmak.*
+
+- [x] **6.1 — Kayıp Yaşatmayan Oyun:**
+  - Yıkım ve şantiye iptalindeki eksik iadelerin düzeltilmesi.
+  - Üç kayıt yuvası, ayrı otomatik kayıt, kaydedilmemiş ilerleme sorusu ve bozuk kayda dayanıklı yuva ekranı.
+  - Beş adımlı, atlanabilir başlangıç rehberi.
+- [x] **6.2 — Canlı Çalışma ve Binalar:**
+  - Mesleğe özel çalışma kareleri; ses, toz ve kıvılcımın vuruş karesine bağlanması.
+  - Binalarda hareketli ateş, çark ve duman; üç aşamalı inşaat görünümü.
+- [x] **6.3 — Kalıcı Ayarlar:** Ses, tam ekran, ızgara, yazı boyutu, renk körlüğü paleti ve tuş atama.
+- [x] **6.4 — İngilizce:** Metinlerin `assets/lang` dosyalarına taşınması ve eksik çeviriyi yakalayan `LangTest`.
+- [ ] **6.5 — Belgelerin Güncellenmesi:**
+  - Aşama 2.2'de eklenen kanal, ray ve vagon sistemi sonradan oyundan kaldırıldı. `ARCHITECTURE.md`, `README.md` (4. adım) ve `assets/ART.md` içindeki eski anlatımın temizlenmesi.
+  - README'deki sunu ödülleri ile test sayısının güncel oyuna göre düzeltilmesi.
+- [ ] **6.6 — Gömülü Yazı Tipi:**
+  - Türkçe destekli, açık lisanslı bir yazı tipinin lisans dosyasıyla birlikte eklenmesi; `Art.pickFont` işlevinin sistem yazı tiplerine bağlı kalmaması.
+  - Yazı tipi dosyası proje sahibinin onayıyla indirilir.
+- [ ] **6.7 — Tanıtım:** 30 saniyelik oynanış videosu, ekran görüntüleri ve itch.io sayfa metni. Sayfanın yayımlanması ayrı onay ister.
+- [ ] **6.8 — Yayın Öncesi Denemeler:**
+  - Gerçek tam ekran geçişi, Windows'ta çalıştırma, GitHub'daki otomatik derleme ve paketlenmiş uygulamalar henüz denenmedi.
+  - Bütün depolar doluyken yıkım iadesinin sığmayan kısmı kayboluyor, bildirim ise iade edildiğini söylüyor; düzeltilmesi.
+
+---
+
 ## Çalışma ve Doğrulama Kuralı
 
 1. Her alt-adım (`1.1`, `1.2`, vb.) başlamadan önce kapsamı netleştirilir; gerekirse ara fazlar (`1.1b`, `2.1b` gibi) eklenir.
