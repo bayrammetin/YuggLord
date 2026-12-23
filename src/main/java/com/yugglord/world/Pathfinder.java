@@ -15,8 +15,8 @@ import static com.yugglord.world.TileConstants.*;
  */
 public final class Pathfinder {
 
-    private static final int MAX_NODES = 4096;
-    private static final int TABLE_SIZE = 8192; // 2'nin kuvveti (> MAX_NODES * 1.5)
+    private static final int MAX_NODES = 16384; // 4 tam bölge; daha küçük havuz uzak ama ulaşılabilir hedefleri "yol yok" sayıyordu
+    private static final int TABLE_SIZE = 32768; // 2'nin kuvveti (> MAX_NODES * 1.5)
     private static final int TABLE_MASK = TABLE_SIZE - 1;
 
     private static final int[] DX = {1, -1, 0, 0, 1, 1, -1, -1};

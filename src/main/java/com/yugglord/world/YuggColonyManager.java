@@ -972,6 +972,28 @@ public final class YuggColonyManager implements java.io.Serializable {
         return false;
     }
 
+    /** Hayvanın yanında onu avlayan veya evcilleştiren bir Yugg hâlâ var mı? */
+    boolean isAnimalBeingHandled(int animalIdx) {
+        for (int j = 0; j < yuggCount; j++) {
+            if ((states[j] == STATE_HUNT_WALK || states[j] == STATE_TAME_WALK) && targetRef[j] == animalIdx) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Rol değişiminde önceki göreve ait tüm bağları koparır. Eski şantiye kaydı kalırsa o şantiye yıkıldığında
+     * madendeki işçinin durumu sıfırlanıp tünelde iki kez sayılır; uyku bayrağı kalırsa Yugg uyurken çalışır.
+     */
+    private void abandonTask(int i) {
+        station[i] = -1;
+        buildKind[i] = BUILD_NONE;
+        buildSlot[i] = -1;
+        targetRef[i] = -1;
+        sleeping[i] = false;
+    }
+
     private boolean isLairClaimed(int lairIdx, int excludeYugg) {
         for (int j = 0; j < yuggCount; j++) {
             if (j == excludeYugg) continue;
@@ -1468,6 +1490,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 jobCounts[JOB_IDLE]++;
                 assignedMineSlot[i] = -1;
                 assignedTunnelIdx[i] = -1;
+                abandonTask(i);
                 states[i] = STATE_IDLE_WANDER;
                 timerTicks[i] = 0;
             } else if (jobRoles[i] == JOB_MINE_WORKER && assignedMineSlot[i] == lastSlot) {
@@ -1569,6 +1592,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 jobCounts[JOB_IDLE]--;
                 jobRoles[i] = newJob;
                 jobCounts[newJob]++;
+                abandonTask(i);
                 states[i] = STATE_IDLE_WANDER;
                 timerTicks[i] = 0;
                 return true;
@@ -1589,13 +1613,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         }
         for (int i = yuggCount - 1; i >= 0; i--) {
             if (jobRoles[i] == currentJob) {
-                if ((states[i] == STATE_HUNT_WALK || states[i] == STATE_TAME_WALK
-                        || states[i] == STATE_LAIR_FEED_PICKUP || states[i] == STATE_LAIR_WORK) && targetRef[i] >= 0) {
-                    targetRef[i] = -1;
-                }
-                station[i] = -1;
-                buildKind[i] = BUILD_NONE;
-                buildSlot[i] = -1;
+                abandonTask(i);
                 jobCounts[currentJob]--;
                 jobRoles[i] = JOB_IDLE;
                 jobCounts[JOB_IDLE]++;
@@ -1649,6 +1667,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         jobRoles[bestYugg] = JOB_MINE_WORKER;
         jobCounts[JOB_MINE_WORKER]++;
 
+        abandonTask(bestYugg);
         assignedMineSlot[bestYugg] = mineSlot;
         assignedTunnelIdx[bestYugg] = tunnelIdx;
         targetTileX[bestYugg] = mineWx;
@@ -1710,6 +1729,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         jobCounts[JOB_IDLE]++;
         assignedMineSlot[chosenYugg] = -1;
         assignedTunnelIdx[chosenYugg] = -1;
+        abandonTask(chosenYugg);
         states[chosenYugg] = STATE_IDLE_WANDER;
         timerTicks[chosenYugg] = 0;
         return true;

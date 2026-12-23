@@ -40,8 +40,14 @@ public final class MapPreviewApp extends Playfield {
     private int panel,placing=-1,selected,dropdown=-1,caveX,caveY,focusX,focusY;
     private int px=18,py=68,dragX,dragY;
     private boolean clicked,dragging,menu=true,win,overPanel;
+    private static final int LAYER_NONE=0, LAYER_PANEL=1, LAYER_AUDIO=2, LAYER_EVENT=3;
+    private static final int AUDIO_W=274, AUDIO_H=186, AUDIO_Y=64;
+    private boolean escUsed;
+    private int eventX,eventW,eventH;
+    private final int eventY=68;
+    private String[] eventBodyLines={},eventEffectLines={};
     private boolean minimapCollapsed,minimapDragging,logExpanded=true;
-    private int lastSeenLogCount,stockTab;
+    private int lastSeenLogSerial,stockTab;
     private final int[] minimapBounds=new int[4];
     private final String[] bottleneckMsgs=new String[6];
     private final byte[] bottleneckTones=new byte[6];
@@ -149,7 +155,7 @@ public final class MapPreviewApp extends Playfield {
         audioPopup=false;
         minimapDragging=false;
         stockTab=0;
-        lastSeenLogCount=next.getLogCount();
+        lastSeenLogSerial=next.getLogSerial();
         engine.resetTelemetry();
         vfx.clear();
         audio.resetWorldState(next);
@@ -222,6 +228,8 @@ public final class MapPreviewApp extends Playfield {
         intro.openAtMenu();
     }
     private boolean key(int code){return Gdx.input.isKeyJustPressed(code);}
+    /** Menüyü açan Esc basışı aynı karede menüyü geri kapatmasın. */
+    private boolean escape(){return !escUsed && key(ESCAPE);}
     private boolean held(int code){return Gdx.input.isKeyPressed(code);}
     private boolean hover(int x,int y,int a,int b){return mx>=x && mx<x+a && my>=y && my<y+b;}
     private boolean hit(int x,int y,int a,int b){
@@ -291,7 +299,7 @@ public final class MapPreviewApp extends Playfield {
             if(audioPopup)audioPopup=false;
             else if(dropdown>=0)dropdown=-1;
             else if(placing>=0 || panel!=0)open(0);
-            else menu=true;
+            else {menu=true;escUsed=true;}
         }
         if(Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)){audioPopup=false;open(0);}
     }
@@ -333,6 +341,7 @@ public final class MapPreviewApp extends Playfield {
             return;
         }
         lifetime-=dt;
+        escUsed=false;
         clicked=Gdx.input.isButtonJustPressed(Input.Buttons.LEFT);
         if(!menu && !win && !g.gameOver && !g.demand.hasPendingBlessingChoice()){
             keys(dt);
@@ -368,7 +377,10 @@ public final class MapPreviewApp extends Playfield {
         else if(g.gameOver)defeat();
         else if(win)victory();
         else if(g.demand.hasPendingBlessingChoice()){
+            boolean pick=clicked;
+            clicked=false; // Kart seçimi açıkken tıklama arkadaki arayüze ve haritaya geçmesin
             hud();
+            clicked=pick;
             blessingSelection();
         }
         else hud();
@@ -440,8 +452,8 @@ public final class MapPreviewApp extends Playfield {
             if(hit(x,y,298,392))start(new Game(i));
         }
         center("Altı sunuyu tamamla ve dağın hâkimi ol.",mid,top+566,BODY,TEXT);
-        if(resume && (menuButton("Oyuna dön",mid-105,top+598,210,44)||key(ESCAPE)))menu=false;
-        else if(!resume && intro!=null && (menuButton("Ana menü",mid-105,top+598,210,44)||key(ESCAPE)))returnToIntroMenu();
+        if(resume && (menuButton("Oyuna dön",mid-105,top+598,210,44)||escape()))menu=false;
+        else if(!resume && intro!=null && (menuButton("Ana menü",mid-105,top+598,210,44)||escape()))returnToIntroMenu();
     }
 
     private void victory(){
@@ -583,6 +595,10 @@ public final class MapPreviewApp extends Playfield {
         if(button(audio.isAllMuted()?"Ses×":"Ses",w-92,12,46,34,audio.isAllMuted()?RED:(audioPopup?GOLD:TEXT),audioPopup))audioPopup=!audioPopup;
         if(button("?",w-40,12,32,34,GOLD,panel==HELP))open(HELP);
         if(my<=58)clicked=false;
+        // Tıklama üstte çizilen katmana aittir; alttaki bileşenler onu tüketemez.
+        layoutLordEvent();
+        int layer=clicked?topLayerUnderMouse():LAYER_NONE;
+        if(layer!=LAYER_NONE)clicked=false;
         demand();
         // Winged bottom dock
         int dockW=HudLayout.dockWidth(w),dockH=HudLayout.DOCK_H,dockX=HudLayout.dockX(w),dockY=HudLayout.dockY(h);
@@ -607,7 +623,9 @@ public final class MapPreviewApp extends Playfield {
         overPanel=false;
         eventLogWidget();
         minimapWidget();
+        if(layer==LAYER_PANEL)clicked=true;
         if(panel!=0)management();
+        if(layer==LAYER_AUDIO)clicked=true;
         if(audioPopup)audioPopupCard();
         if(clicked)worldClick();
         if(g.collapseTicks>0)tag("İtaat çöküyor! Koloni dağılmak üzere",w/2,h-134,RED);
@@ -616,7 +634,9 @@ public final class MapPreviewApp extends Playfield {
         else if(g.danger>0)tag("İtaat düşüyor    •    Yiyecek ve tapınak gerekli",w/2,h-134,RED);
         if(placing>=0)tag((placing==PLACE_STORAGE?"Depo":Sites.NAMES[placing])+"   •   Boş kare seç    /    Sağ tık iptal",w/2,75,MINT);
         else if(g.time<g.newsUntil && !g.hasActiveLordEvent())tag(g.news,w/2,75,GOLD);
-        if(g.hasActiveLordEvent() && placing<0)lordEventCard();
+        layoutLordEvent();
+        if(eventW>0)lordEventCard();
+        if(layer==LAYER_EVENT){cue(0);g.dismissLordEvent();}
         if(!overPanel && my>58 && my<h-62 && mx<w-298){
             tag(inspection+"   •   "+tx+", "+ty,w/2,h-84,TEXT);
             if(!details.isEmpty())tag(details,w/2,h-108,BLUE);
@@ -655,8 +675,8 @@ public final class MapPreviewApp extends Playfield {
         int lx=HudLayout.LOG_X,ly=HudLayout.LOG_Y;
         int lw=HudLayout.logWidth(logExpanded),lh=HudLayout.logHeight(logExpanded);
         int count=g.getLogCount();
-        boolean hasUnread=count>lastSeenLogCount;
-        if(logExpanded)lastSeenLogCount=count;
+        boolean hasUnread=g.getLogSerial()!=lastSeenLogSerial;
+        if(logExpanded)lastSeenLogSerial=g.getLogSerial();
         card(lx,ly,lw,lh);
         if(!logExpanded){
             int hdrColor=hasUnread?GOLD:TEXT;
@@ -664,7 +684,7 @@ public final class MapPreviewApp extends Playfield {
             label("OLAYLAR ("+count+")",lx+(hasUnread?22:12),ly+6,SMALL,hdrColor);
             if(button("+",lx+lw-28,ly+4,22,22,GOLD)){
                 logExpanded=true;
-                lastSeenLogCount=count;
+                lastSeenLogSerial=g.getLogSerial();
                 overPanel=true;
                 return;
             }
@@ -674,7 +694,7 @@ public final class MapPreviewApp extends Playfield {
                     clicked=false;
                     cue(0);
                     logExpanded=true;
-                    lastSeenLogCount=count;
+                    lastSeenLogSerial=g.getLogSerial();
                 }
             }
             return;
@@ -849,7 +869,7 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void audioPopupCard(){
-        int aw=274,ah=186,ax=w-288,ay=64;
+        int aw=AUDIO_W,ah=AUDIO_H,ax=HudLayout.demandX(w),ay=AUDIO_Y;
         card(ax,ay,aw,ah);
         label("SES KONTROLÜ",ax+14,ay+12,SMALL,GOLD);
         if(button("×",ax+aw-38,ay+8,24,24,RED)){audioPopup=false;overPanel=true;clicked=false;return;}
@@ -880,46 +900,52 @@ public final class MapPreviewApp extends Playfield {
         else if(clicked){audioPopup=false;clicked=false;}
     }
 
-    private void lordEventCard(){
-        int panelW=panel==STOCK?416:392;
-        int leftBound=panel!=0?(px+panelW+12):(logExpanded?HudLayout.LOG_X+HudLayout.logWidth(true)+12:14);
-        int rightBound=HudLayout.demandX(w)-12;
-        int availW=Math.max(280,rightBound-leftBound);
-        int cw=Math.min(548,availW);
-        int x=leftBound+(availW-cw)/2,y=68;
-        int textMaxW=Math.max(160,cw-140);
-        String line1=g.eventBody,line2="";
-        if(width(line1,SMALL)>textMaxW){
-            int split=-1;
-            for(int k=0;k<line1.length();k++){
-                if(line1.charAt(k)==' ' && width(line1.substring(0,k),SMALL)<=textMaxW)split=k;
+    private String[] wrapLines(String s,int maxW){
+        java.util.ArrayList<String> lines=new java.util.ArrayList<>();
+        StringBuilder line=new StringBuilder();
+        for(String word:s.split(" ")){
+            if(line.length()>0 && width(line+" "+word,SMALL)>maxW){
+                lines.add(line.toString());
+                line.setLength(0);
             }
-            if(split>0){
-                line2=line1.substring(split+1).trim();
-                line1=line1.substring(0,split).trim();
-            }
+            if(line.length()>0)line.append(' ');
+            line.append(word);
         }
-        int ch=line2.isEmpty()?98:116;
+        if(line.length()>0)lines.add(line.toString());
+        return lines.toArray(new String[0]);
+    }
+
+    /** Kartı açık panel ile sunu paneli arasına sığdırır; yer yoksa çizmez (olay günlükte kalır). */
+    private void layoutLordEvent(){
+        eventW=0;
+        if(!g.hasActiveLordEvent() || placing>=0)return;
+        int leftBound=panel!=0?(HudLayout.clampPanelX(px,w,panelWidth())+panelWidth()+12)
+                :(logExpanded?HudLayout.LOG_X+HudLayout.logWidth(true)+12:14);
+        int availW=HudLayout.demandX(w)-12-leftBound;
+        if(availW<280)return;
+        eventW=Math.min(548,availW);
+        eventX=leftBound+(availW-eventW)/2;
+        eventBodyLines=wrapLines(g.eventBody,eventW-116);
+        eventEffectLines=wrapLines(g.eventEffect,eventW-116);
+        eventH=Math.max(98,39+eventBodyLines.length*19+(eventEffectLines.length>0?6+eventEffectLines.length*19:0)+14);
+    }
+
+    private void lordEventCard(){
+        int x=eventX,y=eventY;
         int accent=switch(g.eventTone){
             case Game.EVENT_TONE_RED -> RED;
             case Game.EVENT_TONE_RITUAL -> RITUAL;
             default -> GOLD;
         };
-        card(x,y,cw,ch);
-        skin.drawPanelGlowFrame(batch,h,x,y,cw,ch,accent);
-        skin.drawPortraitFrame(batch,h,x+16,y+(ch-68)/2,68,art.lords[g.demand.lord]);
-        label(g.eventTitle,x+98,y+12,BODY,accent);
-        if(line2.isEmpty()){
-            label(line1,x+98,y+39,SMALL,TEXT);
-            if(!g.eventEffect.isEmpty())label(g.eventEffect,x+98,y+64,SMALL,MUTED);
-        }else{
-            label(line1,x+98,y+36,SMALL,TEXT);
-            label(line2,x+98,y+55,SMALL,TEXT);
-            if(!g.eventEffect.isEmpty())label(g.eventEffect,x+98,y+80,SMALL,MUTED);
-        }
-        if(button("×",x+cw-42,y+12,26,26,accent))g.dismissLordEvent();
-        else if(hit(x,y,cw,ch))g.dismissLordEvent();
-        if(hover(x,y,cw,ch))clicked=false;
+        card(x,y,eventW,eventH);
+        skin.drawPanelGlowFrame(batch,h,x,y,eventW,eventH,accent);
+        skin.drawPortraitFrame(batch,h,x+16,y+(eventH-68)/2,68,art.lords[g.demand.lord]);
+        label(truncateToWidth(g.eventTitle,BODY,eventW-146),x+98,y+12,BODY,accent);
+        int ty0=y+39;
+        for(String line:eventBodyLines){label(line,x+98,ty0,SMALL,TEXT);ty0+=19;}
+        ty0+=6;
+        for(String line:eventEffectLines){label(line,x+98,ty0,SMALL,MUTED);ty0+=19;}
+        button("×",x+eventW-42,y+12,26,26,accent);
     }
 
     private void demand(){
@@ -1088,9 +1114,9 @@ public final class MapPreviewApp extends Playfield {
         }
     }
 
-    private void management(){
-        String[] titles={"","İşçiler","İnşa","Depo / Ekonomi","Rehber","Maden","Yapı","Fauna","Mağara","Binekler","Kadim Harabe","Zengin Damar","Fauna Yuvası"};
-        int height=switch(panel){
+    private int panelWidth(){return panel==STOCK?416:392;}
+    private int panelHeight(){
+        return switch(panel){
             case MINE -> 244+33*g.mines.getUnlockedTunnelCount(selected);
             case STOCK -> 516;
             case BUILD -> 522;
@@ -1105,7 +1131,25 @@ public final class MapPreviewApp extends Playfield {
             case LAIR -> 256;
             default -> 180;
         };
-        int width=panel==STOCK?416:392;
+    }
+
+    private int topLayerUnderMouse(){
+        if(audioPopup && hover(HudLayout.demandX(w),AUDIO_Y,AUDIO_W,AUDIO_H))return LAYER_AUDIO;
+        if(eventW>0 && hover(eventX,eventY,eventW,eventH))return LAYER_EVENT;
+        if(panel==0)return LAYER_NONE;
+        int pw=panelWidth(),ph=panelHeight();
+        int x=HudLayout.clampPanelX(px,w,pw),y=HudLayout.clampPanelY(py,h,ph);
+        if(hover(x,y,pw,ph))return LAYER_PANEL;
+        if(panel==MINE && dropdown>=0){
+            byte level=g.mines.getMineLevel(selected);
+            if(hover(x+50,dropdownTop(y+62,level)-2,140,25*getAvailableResourceCountForLevel(level)+4))return LAYER_PANEL;
+        }
+        return LAYER_NONE;
+    }
+
+    private void management(){
+        String[] titles={"","İşçiler","İnşa","Depo / Ekonomi","Rehber","Maden","Yapı","Fauna","Mağara","Binekler","Kadim Harabe","Zengin Damar","Fauna Yuvası"};
+        int height=panelHeight(),width=panelWidth();
         if(!Gdx.input.isButtonPressed(Input.Buttons.LEFT))dragging=false;
         if(dragging){px=mx-dragX;py=my-dragY;}
         px=HudLayout.clampPanelX(px,w,width);

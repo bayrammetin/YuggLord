@@ -206,6 +206,7 @@ public final class Game implements Serializable {
     private int logHead;
     private int logCount;
     private transient long lastUnrestLogTick = -1000L;
+    private transient int logSerial;
     private transient int loadedSaveVersion = GameSave.CURRENT_FORMAT_VERSION;
     private transient WorldEvents events;
 
@@ -255,6 +256,12 @@ public final class Game implements Serializable {
         logTone[slot] = tone;
         logX[slot] = wx;
         logY[slot] = wy;
+        logSerial++;
+    }
+
+    /** Bu oturumda eklenen olay sayısı. Günlük 32 kayıtta dolduğu için yeni olaylar getLogCount ile ayırt edilemez. */
+    public int getLogSerial() {
+        return logSerial;
     }
 
     public int getLogCount() {

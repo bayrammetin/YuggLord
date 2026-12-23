@@ -401,7 +401,10 @@ public final class Fauna implements java.io.Serializable {
                 }
                 continue;
             }
-            if (engaged[i]) continue;
+            if (engaged[i]) {
+                if (g.people.isAnimalBeingHandled(i)) continue;
+                engaged[i] = false; // Avcı görevden alındı; hayvan yerinde donup kalmasın
+            }
             if ((g.time + i * 11) % 65 != 0) continue;
             int range = animalLair[i] >= 0 ? 4 : 3;
             int a = x[i] + g.rng.nextInt(3)-1, b = y[i] + g.rng.nextInt(3)-1;

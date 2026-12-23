@@ -1631,6 +1631,85 @@ public class CampaignTest {
         check(avgMs < 20.0, "Crowded colony tick budget < 20 ms (actual: " + avgMs + " ms)");
     }
 
+    private static void testReassignmentLeavesNoStaleTask() {
+        // Avcı görevden alınınca yanındaki hayvan donup kalmamalı
+        Game g = new Game(0);
+        assign(g, JOB_HUNTER);
+        int animal = -1;
+        for (int i = 0; i < 2000 && animal < 0; i++) {
+            g.tick();
+            for (int a = 0; a < g.fauna.size; a++) if (g.fauna.engaged[a]) animal = a;
+        }
+        check(animal >= 0, "Hunter reached an animal");
+        g.people.unassignWorkerFromJob(JOB_HUNTER);
+        run(g, 2);
+        check(!g.fauna.engaged[animal], "Animal is released when its hunter is unassigned");
+
+        // Uyuyan Yugg yeni göreve atanınca uyanmalı
+        g = new Game(0);
+        for (int i = 0; i < g.people.getYuggCount(); i++) g.people.energy[i] = 5;
+        for (int i = 0; i < 600 && !g.people.sleeping[0]; i++) g.tick();
+        check(g.people.sleeping[0], "Exhausted Yugg falls asleep");
+        assign(g, JOB_GATHER_COPPER);
+        check(g.people.getJobRole(0) == JOB_GATHER_COPPER && !g.people.sleeping[0], "Reassigned Yugg wakes up");
+
+        // Eski şantiye yıkılınca madendeki işçi tünelde iki kez sayılmamalı
+        g = new Game(0);
+        int cave = g.world.getChunk(0, 0).getCaveTileIndex(0);
+        int m = g.mines.constructMineOnCave(g.world, cave & 63, cave >> 6, null);
+        int house = build(g, Sites.HOME);
+        run(g, 1);
+        for (int i = 0; i < 5; i++) g.people.assignIdleWorkerToMineTunnel(g.mines, m, 0);
+        for (int i = 0; i < 1500 && g.mines.getTunnelInsideWorkers(m, 0) < 5; i++) {
+            g.sites.marbleNeed[house] = 8; // Şantiye yıkıma kadar tamamlanmasın
+            g.tick();
+        }
+        check(g.mines.getTunnelInsideWorkers(m, 0) == 5, "Five miners inside");
+        g.sites.demolish(g, house);
+        run(g, 200);
+        int inside = 0;
+        for (int i = 0; i < g.people.getYuggCount(); i++) if (g.people.isYuggInsideMine(i)) inside++;
+        check(g.mines.getTunnelInsideWorkers(m, 0) == inside,
+                "No phantom miners (" + g.mines.getTunnelInsideWorkers(m, 0) + " counted, " + inside + " inside)");
+    }
+
+    private static void testLongDistancePathsAcrossSevenChunks() {
+        Game g = new Game(0);
+        java.util.Random rng = new java.util.Random(5);
+        while (g.world.getLoadedChunkCount() < 7) g.world.unlockRandomAdjacentChunk(rng);
+        // Kamptan yürünerek ulaşılabilen tüm kareler
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        java.util.List<int[]> tiles = new java.util.ArrayList<>();
+        tiles.add(new int[]{32, 34});
+        seen.add(WorldGrid.getChunkKey(32, 34));
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int i = 0; i < tiles.size(); i++) {
+            for (int[] d : dirs) {
+                int x = tiles.get(i)[0] + d[0], y = tiles.get(i)[1] + d[1];
+                if (!Pathfinder.isHardObstacle(g.world, x, y) && seen.add(WorldGrid.getChunkKey(x, y))) {
+                    tiles.add(new int[]{x, y});
+                }
+            }
+        }
+        Pathfinder pf = new Pathfinder();
+        short[] wx = new short[24], wy = new short[24];
+        int failed = 0;
+        for (int i = 0; i < 1500; i++) {
+            int[] a = tiles.get(rng.nextInt(tiles.size())), b = tiles.get(rng.nextInt(tiles.size()));
+            if (pf.findPath(g.world, a[0], a[1], b[0], b[1], wx, wy, 0, 24) <= 0) failed++;
+        }
+        check(failed == 0, "Reachable tiles always have a path (" + failed + " / 1500 failed)");
+    }
+
+    private static void testLogSerialKeepsCountingWhenFull() {
+        Game g = new Game(0);
+        for (int i = 0; i < 40; i++) g.logEvent("olay " + i, Game.EVENT_TONE_GOLD, 1, 1);
+        int before = g.getLogSerial();
+        g.logEvent("yeni", Game.EVENT_TONE_RED, 1, 1);
+        check(g.getLogCount() == Game.EVENT_LOG_CAPACITY && g.getLogSerial() == before + 1,
+                "New events stay detectable after the log is full");
+    }
+
     public static void main(String[] args) throws Exception {
         for(int i=0;i<3;i++)campaign(i);
         productionAndSave();
@@ -1647,6 +1726,9 @@ public class CampaignTest {
         testDiscoveryFeaturesAndSaveCompatibility();
         testEconomyFlowAndBottlenecks();
         testEventLogAndSaveVersioning();
+        testReassignmentLeavesNoStaleTask();
+        testLongDistancePathsAcrossSevenChunks();
+        testLogSerialKeepsCountingWhenFull();
         testCrowdedColonyPerformance();
         System.out.println("CampaignTest: "+tests+" checks passed");
     }
