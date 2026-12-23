@@ -466,6 +466,10 @@ public final class MapPreviewApp extends Playfield {
             boolean allowDissolve=!halted() && !g.demand.hasPendingBlessingChoice();
             updateAtmosphere(g,dt,worldSpeed,allowDissolve,left,top,endX,endY);
             units.update(g,dt,simRunning?engine.getClock().getSpeedMultiplier():0f);
+            if(simRunning){
+                audio.impacts(units,cx,cy,halfW,halfH);
+                vfx.impacts(units,left,top,endX,endY);
+            }
         }
         shakePxX=(menu || capture>=0)?0f:vfx.shakeX();
         shakePxY=(menu || capture>=0)?0f:vfx.shakeY();

@@ -271,7 +271,8 @@ final class VfxSystem {
                     }
                 }
                 case WorldEvents.EVT_HARVEST -> {
-                    spawnDustBurst(x, y, extra == 1 ? 6 : 4, resourceDustColor(item), false);
+                    // Yugg'un kaldırdığı toz impacts() içinde, alet indiği anda çıkar
+                    if (extra == 1) spawnDustBurst(x, y, 6, resourceDustColor(item), false);
                     if (extra == 1 && amt > 0 && item > RESOURCE_NONE && item < MAX_ITEM_TYPES) {
                         spawnFloat(x, y - 0.35f, "+" + amt + " " + getResourceDisplayName(item), Playfield.MINT, 1.35f);
                         addShake(0.12f);
@@ -518,23 +519,6 @@ final class VfxSystem {
             }
         }
 
-        // Taş/maden kazan veya inşa yapan Yugg'lardan hafif toz parçacıkları
-        YuggColonyManager p = g.people;
-        int yc = p.getYuggCount();
-        for (int i = 0; i < yc; i++) {
-            byte st = p.getState(i);
-            if (st != YuggColonyManager.STATE_HARVESTING && st != YuggColonyManager.STATE_BUILD_WORK) continue;
-            float x = p.getTilePosX(i), y = p.getTilePosY(i);
-            if (x < minX || x > maxX || y < minY || y > maxY) continue;
-            if (rand01() < 0.35f) {
-                int col = st == YuggColonyManager.STATE_BUILD_WORK ? COLOR_DUST_MARBLE : COLOR_DUST_DIRT;
-                spawn(x + range(-0.18f, 0.18f), y + 0.15f,
-                        range(-0.4f, 0.4f), range(-0.45f, -0.12f), 0.22f,
-                        range(0.38f, 0.65f), 0.16f, 0.38f,
-                        0.55f, col, SHAPE_SMOKE, true);
-            }
-        }
-
         // Merkezi Altın Sunak çevresinde hafif mistik/altın parıltı
         if (32 >= minX && 32 <= maxX && 31 >= minY && 31 <= maxY && rand01() < 0.38f) {
             boolean miracle = g.isMiracleActive();
@@ -588,6 +572,28 @@ final class VfxSystem {
                         range(-0.22f, 0.22f), range(-0.55f, -0.22f), -0.06f,
                         range(0.75f, 1.25f), 0.22f, 0.58f,
                         0.55f, COLOR_CRIMSON_SMOKE, SHAPE_SMOKE, true);
+            }
+        }
+    }
+
+    /** Aletin indiği karede çıkan toz ve kıvılcım. */
+    void impacts(UnitAnimator units, int left, int top, int endX, int endY) {
+        for (int i = 0; i < units.impactCount; i++) {
+            float x = units.impactX[i], y = units.impactY[i];
+            if (x < left || x > endX || y < top || y > endY) continue;
+            byte on = units.impactOn[i];
+            switch (units.impactKind[i]) {
+                case UnitAnimator.WORK_PICK -> {
+                    spawnDustBurst(x, y, 3, resourceDustColor(on), true);
+                    spawnSparkBurst(x, y - 0.05f, 3, COLOR_SPARK_HOT, 0.7f, true);
+                }
+                case UnitAnimator.WORK_HAMMER -> spawnDustBurst(x, y, 3, COLOR_DUST_MARBLE, true);
+                case UnitAnimator.WORK_GATHER -> spawnDustBurst(x, y, 1, COLOR_DUST_DIRT, true);
+                case UnitAnimator.WORK_SPEAR -> spawnDustBurst(x, y, 2, COLOR_DUST_DIRT, true);
+                default -> {
+                    if (on == Sites.FOUNDRY) spawnSparkBurst(x, y - 0.12f, 4, COLOR_EMBER, 0.75f, true);
+                    else if (on == Sites.CUTTER) spawnDustBurst(x, y, 2, COLOR_DUST_BASALT, true);
+                }
             }
         }
     }

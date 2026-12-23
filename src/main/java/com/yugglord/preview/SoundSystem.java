@@ -281,9 +281,7 @@ final class SoundSystem {
                 case WorldEvents.EVT_HARVEST -> {
                     if (extra == 1) {
                         playWorld(SFX_PICKAXE, x, y, cx, cy, halfW, halfH, 1.0f, 0.10f, 0.85f, 1.0f);
-                    } else {
-                        playWorld(SFX_PICKAXE, x, y, cx, cy, halfW, halfH, 0.56f, 0.34f, 0f, 0.98f);
-                    }
+                    } // Yugg'un kazması impacts() içinde, alet indiği anda duyulur
                 }
                 case WorldEvents.EVT_BUILD_COMPLETE ->
                         playWorld(SFX_BUILD, x, y, cx, cy, halfW, halfH, 0.95f, 0.25f, 0.65f, 1.0f);
@@ -312,6 +310,26 @@ final class SoundSystem {
                         playWorld(SFX_HAZARD, x, y, cx, cy, halfW, halfH, 0.82f, 0.65f, 0.72f, 1.12f);
                 case WorldEvents.EVT_LAIR_RESOLVED ->
                         playWorld(extra == 1 ? SFX_OFFERING : SFX_BUILD, x, y, cx, cy, halfW, halfH, 0.95f, 0.60f, 0.75f, 1.0f);
+                default -> {
+                }
+            }
+        }
+    }
+
+    /** Aletin indiği karede çalan vuruş sesleri. Aynı anda vuran kalabalık tek bir gürültüye dönüşmesin diye aralıklıdır. */
+    void impacts(UnitAnimator units, float cx, float cy, float halfW, float halfH) {
+        if (!audioEnabled || effectiveSfx() <= 0.001f) return;
+        for (int i = 0; i < units.impactCount; i++) {
+            float x = units.impactX[i], y = units.impactY[i];
+            switch (units.impactKind[i]) {
+                case UnitAnimator.WORK_PICK -> playWorld(SFX_PICKAXE, x, y, cx, cy, halfW, halfH, 0.56f, 0.14f, 0f, 0.98f);
+                case UnitAnimator.WORK_HAMMER -> playWorld(SFX_PICKAXE, x, y, cx, cy, halfW, halfH, 0.46f, 0.14f, 0f, 0.74f);
+                case UnitAnimator.WORK_SPEAR -> playWorld(SFX_PICKAXE, x, y, cx, cy, halfW, halfH, 0.30f, 0.14f, 0f, 1.35f);
+                case UnitAnimator.WORK_CRAFT -> {
+                    if (units.impactOn[i] == Sites.FOUNDRY || units.impactOn[i] == Sites.CUTTER) {
+                        playWorld(SFX_PICKAXE, x, y, cx, cy, halfW, halfH, 0.34f, 0.14f, 0f, units.impactOn[i] == Sites.FOUNDRY ? 1.18f : 0.88f);
+                    }
+                }
                 default -> {
                 }
             }
