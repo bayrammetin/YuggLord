@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 
 DEST="build/macos"
 ARCH=""
-APP_VERSION="0.5.3"
+APP_VERSION="1.0.0"
 DMG_OUT=""
 FORCE=0
 
@@ -60,6 +60,12 @@ if [[ ! "$APP_VERSION" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
     exit 1
 fi
 
+MAJOR_VERSION="${APP_VERSION%%.*}"
+if [[ "$MAJOR_VERSION" -lt 1 ]]; then
+    echo "Note: macOS jpackage requires major version >= 1; mapping $APP_VERSION -> 1.0.0"
+    APP_VERSION="1.0.0"
+fi
+
 if [[ -z "$DMG_OUT" ]]; then
     DMG_OUT="$DEST/YuggLord-macOS-$ARCH.dmg"
 fi
@@ -80,7 +86,8 @@ if [[ ! -f "build/lib/ready-1.13.1" ]]; then
     echo ok > build/lib/ready-1.13.1
 fi
 
-STAGE="$(mktemp -d "${TMPDIR:-/tmp}/yugglord-mac.XXXXXX")"
+TMP_BASE="${TMPDIR:-/tmp}"
+STAGE="$(mktemp -d "${TMP_BASE%/}/yugglord-mac.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 
 INPUT_DIR="$STAGE/app"
@@ -160,7 +167,19 @@ ditto "$APP_BUNDLE" "$DMG_STAGE/YuggLord.app"
 ln -s /Applications "$DMG_STAGE/Applications"
 
 rm -f "$DMG_OUT"
-hdiutil create -volname "Yugg Lord" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT"
+DMG_CREATED=0
+for attempt in 1 2 3; do
+    if hdiutil create -volname "Yugg Lord" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT"; then
+        DMG_CREATED=1
+        break
+    fi
+    echo "hdiutil create failed on attempt $attempt; retrying in 3s..." >&2
+    sleep 3
+done
+if [[ "$DMG_CREATED" -ne 1 ]]; then
+    echo "ERROR: hdiutil create failed after 3 attempts" >&2
+    exit 1
+fi
 hdiutil verify "$DMG_OUT"
 
 echo "Built app: $APP_BUNDLE"
