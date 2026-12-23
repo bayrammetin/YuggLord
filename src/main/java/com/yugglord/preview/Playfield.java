@@ -4,6 +4,7 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.graphics.g2d.*;
 import com.badlogic.gdx.math.Matrix4;
+import com.yugglord.core.HudLayout;
 import com.yugglord.world.*;
 import java.util.Arrays;
 import static com.yugglord.world.TileConstants.*;
@@ -109,8 +110,7 @@ class Playfield extends ApplicationAdapter {
 
     void layout(){
         int width=Gdx.graphics.getWidth(),height=Gdx.graphics.getHeight();
-        ui=Math.min(1,Math.min(width/1120f,height/720f));
-        if(ui<=0) ui=1;
+        ui=HudLayout.computeUiScale(width,height);
         w=Math.round(width/ui);
         h=Math.round(height/ui);
         batch.setProjectionMatrix(matrix.setToOrtho2D(0,0,w,h));

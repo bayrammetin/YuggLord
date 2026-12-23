@@ -30,6 +30,8 @@ public final class Phase2TickTest {
         testPauseAndSpeedMultiplier();
         testSpiralOfDeathProtection();
         testLiveWorldMiningSimulation();
+        testTelemetryAndTargetTps();
+        testResponsiveHudLayoutAndMinimap();
 
         System.out.println("-----------------------------------------------------------------");
         System.out.printf("TEST SONUCU: %d Basarili, %d Basarisiz%n", passedTests, failedTests);
@@ -123,6 +125,96 @@ public final class Phase2TickTest {
 
         assertEquals(5, engine.getClock().getCurrentTick(), "15 Render karesinde (60 FPS) tam 5 Simulation Tick (20 TPS) calismali");
         assertEquals(75, world.getSurfaceResourceAmountAt(10, 10), "5 Tick sonunda 100 Bakirdan 75 Bakir kalmali");
+    }
+
+    private static void testTelemetryAndTargetTps() {
+        System.out.println("\n[TEST 5] Telemetri (FPS/TPS/Tik Suresi) ve Hedef TPS Testi...");
+        SimulationEngine engine = new SimulationEngine();
+        SimulationClock clock = engine.getClock();
+        assertTrue(Math.abs(clock.getEffectiveTargetTps() - 20.0f) < 0.01f, "Normal hedef TPS 20 olmali");
+        clock.setSpeedMultiplier(2.0f);
+        assertTrue(Math.abs(clock.getEffectiveTargetTps() - 40.0f) < 0.01f, "2x hedef TPS 40 olmali");
+        clock.setPaused(true);
+        assertTrue(clock.getEffectiveTargetTps() == 0.0f, "Duraklatilmis hedef TPS 0 olmali");
+        clock.setPaused(false);
+        clock.setSpeedMultiplier(1.0f);
+
+        engine.registerSystem(tick -> {
+            long x = tick;
+            for (int i = 0; i < 100; i++) x = x * 31 + i;
+            if (x == -1) System.out.print("");
+        });
+        for (int i = 0; i < 61; i++) {
+            engine.update(1.0f / 60.0f);
+        }
+        assertTrue(engine.getMeasuredFps() >= 58.0f && engine.getMeasuredFps() <= 62.0f,
+                "Olculen FPS ~60 olmali: " + engine.getMeasuredFps());
+        assertTrue(engine.getMeasuredTps() >= 18.0f && engine.getMeasuredTps() <= 22.0f,
+                "Olculen TPS ~20 olmali: " + engine.getMeasuredTps());
+        assertTrue(engine.getAvgTickMillis() >= 0.0f && engine.getMaxTickMillis() >= engine.getAvgTickMillis(),
+                "Ortalama ve maksimum tik suresi gecerli olmali");
+        engine.resetTelemetry();
+        assertTrue(engine.getMeasuredFps() == 0.0f && engine.getMeasuredTps() == 0.0f,
+                "resetTelemetry() sayaclari sifirlamali");
+    }
+
+    private static void testResponsiveHudLayoutAndMinimap() {
+        System.out.println("\n[TEST 6] Cozunurluk Olcekleme, Panel Yerlesimi ve Kucuk Harita Donusum Testi...");
+        int[][] resolutions = {
+            {880, 560}, {1024, 600}, {1120, 720}, {1280, 760},
+            {1366, 768}, {1920, 1080}, {2560, 1440}, {880, 900}
+        };
+        int[] panelHeights = {442, 492, 496, 498, 516, 522};
+        for (int[] res : resolutions) {
+            int w = HudLayout.virtualWidth(res[0], res[1]);
+            int h = HudLayout.virtualHeight(res[0], res[1]);
+            String tag = res[0] + "x" + res[1] + " (sanal " + w + "x" + h + ")";
+
+            int resRight = HudLayout.TOP_RES_X + HudLayout.topResBoxWidth(w, 4);
+            assertTrue(resRight < HudLayout.topCrestX(w), tag + " ust kaynak bolmesi bolge armasi ile cakismamali");
+
+            int minimapRight = HudLayout.MINIMAP_X + HudLayout.MINIMAP_W;
+            int dockLeftWing = HudLayout.dockX(w) - 28;
+            assertTrue(minimapRight < dockLeftWing, tag + " kucuk harita alt dock ile cakismamali");
+
+            int logBottom = HudLayout.LOG_Y + HudLayout.logHeight(true);
+            int minimapTop = HudLayout.minimapY(h, false);
+            assertTrue(logBottom < minimapTop, tag + " olay gunlugu kucuk harita ile cakismamali");
+
+            boolean compact = HudLayout.useCompactDemand(h, 4, true, true, true, true, 6);
+            int dH = compact
+                    ? HudLayout.demandCompactHeight(4, true, true, true, true)
+                    : HudLayout.demandNormalHeight(4, true, true, true, true);
+            int bH = HudLayout.blessingsCardHeight(6, compact);
+            assertTrue(HudLayout.DEMAND_Y + dH + 10 + bH <= h - 62,
+                    tag + " en kotu durum Sunu + 5 Lutuf karti sigmali (compact=" + compact + ")");
+
+            for (int pH : panelHeights) {
+                int pW = pH == 516 ? 416 : 392;
+                int px = HudLayout.clampPanelX(HudLayout.defaultPanelX(w, pW, true), w, pW);
+                int py = HudLayout.clampPanelY(68, h, pH);
+                assertTrue(px >= 6 && px + pW <= HudLayout.demandX(w) - 6,
+                        tag + " panel (" + pW + "x" + pH + ") Demand paneli ile cakismamali");
+                assertTrue(py >= 64 && py + pH <= h - 62,
+                        tag + " panel (" + pW + "x" + pH + ") alt dock icinde kalmali");
+            }
+        }
+
+        // Kucuk harita cift yonlu koordinat donusumu (tek chunk ve coklu chunk)
+        int[][] chunkSets = {{0, 0, 0, 0}, {-1, 2, -2, 1}};
+        for (int[] b : chunkSets) {
+            int minCx = b[0], maxCx = b[1], minCy = b[2], maxCy = b[3];
+            float wx = (minCx + maxCx + 1) * 32.0f + 11.25f;
+            float wy = (minCy + maxCy + 1) * 32.0f - 7.75f;
+            int mapX = HudLayout.minimapMapX();
+            int mapY = HudLayout.minimapMapY(760);
+            float sx = HudLayout.worldToMinimapX(wx, minCx, maxCx, minCy, maxCy, mapX, HudLayout.MINIMAP_MAP_W, HudLayout.MINIMAP_MAP_H);
+            float sy = HudLayout.worldToMinimapY(wy, minCx, maxCx, minCy, maxCy, mapY, HudLayout.MINIMAP_MAP_W, HudLayout.MINIMAP_MAP_H);
+            float rx = HudLayout.minimapToWorldX(sx, minCx, maxCx, minCy, maxCy, mapX, HudLayout.MINIMAP_MAP_W, HudLayout.MINIMAP_MAP_H);
+            float ry = HudLayout.minimapToWorldY(sy, minCx, maxCx, minCy, maxCy, mapY, HudLayout.MINIMAP_MAP_W, HudLayout.MINIMAP_MAP_H);
+            assertTrue(Math.abs(wx - rx) < 0.5f && Math.abs(wy - ry) < 0.5f,
+                    "Kucuk harita donusum hatasi < 0.5 kare olmali");
+        }
     }
 
     private static void assertEquals(long expected, long actual, String message) {

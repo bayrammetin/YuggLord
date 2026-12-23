@@ -100,6 +100,10 @@ public final class SimulationClock {
         return speedMultiplier;
     }
 
+    public float getEffectiveTargetTps() {
+        return paused ? 0.0f : targetTps * speedMultiplier;
+    }
+
     public long getCurrentTick() {
         return currentTick;
     }

@@ -88,7 +88,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 
 - [x] **5.1 — Yeni Bölgelerde Keşif Unsurları:**
   - Açılan yeni Chunk'larda yalnızca standart zemin ve mağara yerine: **Kadim Harabeler** (incelendiğinde tek seferlik nadir cevher/bilgi veren), **Zengin ama Tehlikeli Damarlar** ve bölgeyi koruyan/etkileyen **Mağara Faunası yuvaları**.
-- [ ] **5.2 — Arayüz Cilası, Ekonomi Görünürlüğü ve Teknik Sağlamlaştırma:**
+- [x] **5.2 — Arayüz Cilası, Ekonomi Görünürlüğü ve Teknik Sağlamlaştırma:**
   - Ekran köşesinde tıklanabilir **Küçük Harita (Minimap)** ve son önemli gelişmeleri gösteren daraltılabilir **Olay Günlüğü (Event Log)**.
   - Depo/Ekonomi panelinde kaynakların dakikalık üretim-tüketim akışı (`+18/dk`, `-12/dk`) ile darboğazların net görünmesi.
   - Düşük çözünürlük / farklı ekran ölçeklerinde panel yerleşim doğrulaması, kalabalık kolonide FPS/TPS performans ölçümü ve kayıt dosyası (`GameSave`) sürüm uyumluluğu.

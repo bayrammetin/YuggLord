@@ -21,6 +21,9 @@ public final class StorageManager implements java.io.Serializable {
     public static final int MAX_STORAGE_BUILDINGS = 64;
     public static final int BUILD_STORAGE_COST = 15; // 15 Mermer + 15 Bazalt
     public static final int BUILD_STORAGE_WORK_TICKS = 18;
+    public static final int FLOW_BUCKETS = 12;
+    public static final int FLOW_BUCKET_TICKS = 100; // 5 sn @ 20 TPS
+    public static final int FLOW_WINDOW_TICKS = FLOW_BUCKETS * FLOW_BUCKET_TICKS; // 1200 tik = 60 sn
 
     private int storageCount = 0;
     private final int[] worldX = new int[MAX_STORAGE_BUILDINGS];
@@ -35,12 +38,22 @@ public final class StorageManager implements java.io.Serializable {
     // Düzleştirilmiş 1D stok dizisi: [slot * MAX_ITEM_TYPES + itemType]
     private int[] inventory = new int[MAX_STORAGE_BUILDINGS * MAX_ITEM_TYPES];
     private int[] tempTransfer = new int[MAX_ITEM_TYPES];
+    private int[] flowIn = new int[FLOW_BUCKETS * MAX_ITEM_TYPES];
+    private int[] flowOut = new int[FLOW_BUCKETS * MAX_ITEM_TYPES];
+    private int flowBucketIndex;
+    private int flowBucketTicks;
+    private int flowTotalTicks;
+    private transient boolean suppressFlowTracking;
     private int capacityBonusPct;
     private int upgradeDiscountPct;
     private int buildDiscountPct;
 
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
+        ensureMigrated();
+    }
+
+    void ensureMigrated() {
         if (inventory == null) {
             inventory = new int[MAX_STORAGE_BUILDINGS * MAX_ITEM_TYPES];
         } else if (inventory.length != MAX_STORAGE_BUILDINGS * MAX_ITEM_TYPES) {
@@ -55,9 +68,87 @@ public final class StorageManager implements java.io.Serializable {
         if (tempTransfer == null || tempTransfer.length != MAX_ITEM_TYPES) {
             tempTransfer = new int[MAX_ITEM_TYPES];
         }
+        if (flowIn == null || flowIn.length != FLOW_BUCKETS * MAX_ITEM_TYPES
+                || flowOut == null || flowOut.length != FLOW_BUCKETS * MAX_ITEM_TYPES) {
+            flowIn = new int[FLOW_BUCKETS * MAX_ITEM_TYPES];
+            flowOut = new int[FLOW_BUCKETS * MAX_ITEM_TYPES];
+            flowBucketIndex = 0;
+            flowBucketTicks = 0;
+            flowTotalTicks = 0;
+        } else {
+            flowBucketIndex = Math.max(0, Math.min(FLOW_BUCKETS - 1, flowBucketIndex));
+            flowBucketTicks = Math.max(0, Math.min(FLOW_BUCKET_TICKS - 1, flowBucketTicks));
+            flowTotalTicks = Math.max(0, Math.min(FLOW_WINDOW_TICKS, flowTotalTicks));
+        }
+        suppressFlowTracking = false;
         capacityBonusPct = Math.max(0, Math.min(200, capacityBonusPct));
         upgradeDiscountPct = Math.max(0, Math.min(75, upgradeDiscountPct));
         buildDiscountPct = Math.max(0, Math.min(75, buildDiscountPct));
+    }
+
+    public void resetFlow() {
+        if (flowIn == null || flowIn.length != FLOW_BUCKETS * MAX_ITEM_TYPES) {
+            flowIn = new int[FLOW_BUCKETS * MAX_ITEM_TYPES];
+        } else {
+            java.util.Arrays.fill(flowIn, 0);
+        }
+        if (flowOut == null || flowOut.length != FLOW_BUCKETS * MAX_ITEM_TYPES) {
+            flowOut = new int[FLOW_BUCKETS * MAX_ITEM_TYPES];
+        } else {
+            java.util.Arrays.fill(flowOut, 0);
+        }
+        flowBucketIndex = 0;
+        flowBucketTicks = 0;
+        flowTotalTicks = 0;
+    }
+
+    public void tickFlow() {
+        if (flowTotalTicks < FLOW_WINDOW_TICKS) {
+            flowTotalTicks++;
+        }
+        if (++flowBucketTicks >= FLOW_BUCKET_TICKS) {
+            flowBucketTicks = 0;
+            flowBucketIndex = (flowBucketIndex + 1) % FLOW_BUCKETS;
+            int base = flowBucketIndex * MAX_ITEM_TYPES;
+            for (int k = 0; k < MAX_ITEM_TYPES; k++) {
+                flowIn[base + k] = 0;
+                flowOut[base + k] = 0;
+            }
+        }
+    }
+
+    public int getProducedPerMinute(byte itemType) {
+        if (itemType <= RESOURCE_NONE || itemType >= MAX_ITEM_TYPES || flowTotalTicks <= 0 || flowIn == null) {
+            return 0;
+        }
+        int sum = 0;
+        for (int b = 0; b < FLOW_BUCKETS; b++) {
+            sum += flowIn[b * MAX_ITEM_TYPES + itemType];
+        }
+        if (sum == 0) {
+            return 0;
+        }
+        int denom = Math.max(200, flowTotalTicks);
+        return (int) (((long) sum * FLOW_WINDOW_TICKS + denom / 2) / denom);
+    }
+
+    public int getConsumedPerMinute(byte itemType) {
+        if (itemType <= RESOURCE_NONE || itemType >= MAX_ITEM_TYPES || flowTotalTicks <= 0 || flowOut == null) {
+            return 0;
+        }
+        int sum = 0;
+        for (int b = 0; b < FLOW_BUCKETS; b++) {
+            sum += flowOut[b * MAX_ITEM_TYPES + itemType];
+        }
+        if (sum == 0) {
+            return 0;
+        }
+        int denom = Math.max(200, flowTotalTicks);
+        return (int) (((long) sum * FLOW_WINDOW_TICKS + denom / 2) / denom);
+    }
+
+    public int getNetPerMinute(byte itemType) {
+        return getProducedPerMinute(itemType) - getConsumedPerMinute(itemType);
     }
 
     void setBlessingModifiers(int capBonusPct, int upDiscPct, int buildDiscPct) {
@@ -285,12 +376,17 @@ public final class StorageManager implements java.io.Serializable {
         basaltNeed[last] = 0;
         workNeed[last] = 0;
 
-        // Yıkılan deponun içindeki stokları kalan en yakın depolara aktar
-        for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
-            if (tempTransfer[k] > 0) {
-                depositNearest(wx, wy, k, tempTransfer[k]);
-                tempTransfer[k] = 0;
+        // Yıkılan deponun içindeki stokları kalan en yakın depolara aktar (iç aktarım üretim akışına sayılmaz)
+        suppressFlowTracking = true;
+        try {
+            for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
+                if (tempTransfer[k] > 0) {
+                    depositNearest(wx, wy, k, tempTransfer[k]);
+                    tempTransfer[k] = 0;
+                }
             }
+        } finally {
+            suppressFlowTracking = false;
         }
 
         if (refundMarble > 0) {
@@ -345,6 +441,9 @@ public final class StorageManager implements java.io.Serializable {
         }
         inventory[slot * MAX_ITEM_TYPES + itemType] += toStore;
         totalStored[slot] += toStore;
+        if (!suppressFlowTracking) {
+            flowIn[flowBucketIndex * MAX_ITEM_TYPES + itemType] += toStore;
+        }
         return toStore;
     }
 
@@ -366,6 +465,9 @@ public final class StorageManager implements java.io.Serializable {
         }
         inventory[idx] -= taken;
         totalStored[slot] -= taken;
+        if (!suppressFlowTracking) {
+            flowOut[flowBucketIndex * MAX_ITEM_TYPES + itemType] += taken;
+        }
         return taken;
     }
 

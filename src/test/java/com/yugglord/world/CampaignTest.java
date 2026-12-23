@@ -1402,6 +1402,235 @@ public class CampaignTest {
         check(gDep >= 0 && vRes != RESOURCE_NONE, "Auxiliary discovery check");
     }
 
+    private static boolean hasBottleneck(String[] msgs, int count, String needle) {
+        for (int i = 0; i < count; i++) {
+            if (msgs[i] != null && msgs[i].contains(needle)) return true;
+        }
+        return false;
+    }
+
+    private static void testEconomyFlowAndBottlenecks() {
+        Game g = new Game(DivineDemand.LORD_KORHAN);
+        check(g.store.getProducedPerMinute(RESOURCE_COPPER) == 0
+                && g.store.getConsumedPerMinute(RESOURCE_COPPER) == 0,
+                "Initial stocked resources do not create fake per-minute flow");
+
+        g.store.deposit(0, RESOURCE_COPPER, 18);
+        g.store.withdraw(0, RESOURCE_COPPER, 12);
+        for (int i = 0; i < 200; i++) g.store.tickFlow();
+        check(g.store.getProducedPerMinute(RESOURCE_COPPER) == 108, "Produced/min extrapolated cleanly over 10s window");
+        check(g.store.getConsumedPerMinute(RESOURCE_COPPER) == 72, "Consumed/min extrapolated cleanly over 10s window");
+        check(g.store.getNetPerMinute(RESOURCE_COPPER) == 36, "Net/min matches produced - consumed");
+
+        // 1200 tik sonra eski akış pencereden düşmeli
+        for (int i = 0; i < StorageManager.FLOW_WINDOW_TICKS; i++) g.store.tickFlow();
+        check(g.store.getProducedPerMinute(RESOURCE_COPPER) == 0
+                && g.store.getConsumedPerMinute(RESOURCE_COPPER) == 0,
+                "Old flow ages out after 60s rolling window");
+
+        // Depo yıkımındaki iç aktarım üretim akışını şişirmemeli
+        int dep2 = g.store.addStorageBuilding(g.world, 37, 32);
+        g.store.resetFlow();
+        g.store.tickFlow();
+        g.store.deposit(dep2, RESOURCE_TIN, 30);
+        int tinInBefore = g.store.getProducedPerMinute(RESOURCE_TIN);
+        check(g.store.demolishStorage(g, dep2), "Demolish second storage");
+        check(g.store.getProducedPerMinute(RESOURCE_TIN) == tinInBefore,
+                "Storage demolish internal transfer does not inflate production flow");
+
+        // Darboğaz tespiti
+        g.world.getCentralAltar().completeCurrentCycle();
+        g.demand.refresh();
+        String[] msgs = new String[6];
+        byte[] tones = new byte[6];
+        int f = build(g, Sites.FOUNDRY);
+        g.sites.built[f] = true;
+        g.sites.noFuel[f] = true;
+        g.sites.slag[f] = Sites.slagLimit(g);
+        g.store.withdrawAcrossAll(RESOURCE_WILD_MUSHROOM, g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM));
+        int m = mine(g);
+        g.mines.completeBuild(m);
+        g.hazard[m] = 1;
+        g.downtime[m] = 80;
+        int n = g.collectBottlenecks(msgs, tones);
+        check(hasBottleneck(msgs, n, "Yakıt yok"), "Detects no-fuel foundry bottleneck");
+        check(hasBottleneck(msgs, n, "Cüruf tıkalı"), "Detects slag-jam bottleneck");
+        check(hasBottleneck(msgs, n, "Maden kazası"), "Detects mine hazard bottleneck");
+        check(hasBottleneck(msgs, n, "Yiyecek kritik"), "Detects critical food bottleneck");
+        check(hasBottleneck(msgs, n, "Üretim işçisi yok"), "Detects missing crafter bottleneck");
+        check(hasBottleneck(msgs, n, "Sunak taşıyıcısı yok"), "Detects missing altar hauler bottleneck");
+
+        // Depo dolu darboğazı
+        int rem = g.store.getRemainingSpace(0);
+        g.store.deposit(0, RESOURCE_MARBLE, rem);
+        n = g.collectBottlenecks(msgs, tones);
+        check(hasBottleneck(msgs, n, "Depolar dolu"), "Detects full storage bottleneck");
+    }
+
+    private static void testEventLogAndSaveVersioning() throws Exception {
+        Game g = new Game(DivineDemand.LORD_MORYA);
+        int startCount = g.getLogCount();
+        check(startCount >= 1, "New game logs intro event");
+        g.logEvent("Aynı olay", Game.EVENT_TONE_GOLD, 10, 20);
+        int afterFirst = g.getLogCount();
+        g.logEvent("Aynı olay", Game.EVENT_TONE_GOLD, 10, 20);
+        check(g.getLogCount() == afterFirst, "Event log deduplicates identical message within 40 ticks");
+        check(g.hasLogLocation(0) && g.getLogWorldX(0) == 10 && g.getLogWorldY(0) == 20,
+                "Event log stores world location");
+
+        for (int i = 0; i < Game.EVENT_LOG_CAPACITY + 10; i++) {
+            g.time += 50;
+            g.logEvent("Olay #" + i, Game.EVENT_TONE_MINT, i, i + 1);
+        }
+        check(g.getLogCount() == Game.EVENT_LOG_CAPACITY, "Event log caps at ring buffer capacity");
+        check(g.getLogText(0).equals("Olay #" + (Game.EVENT_LOG_CAPACITY + 9)), "Event log returns newest entry at index 0");
+
+        // v2 kayıt başlığı + ekonomi akışı + olay günlüğü round-trip
+        g.store.deposit(0, RESOURCE_COPPER, 15);
+        for (int i = 0; i < 100; i++) g.store.tickFlow();
+        int prodBefore = g.store.getProducedPerMinute(RESOURCE_COPPER);
+        Path saveFile = Files.createTempFile(Path.of("build"), "save-v2-", ".dat");
+        try {
+            GameSave.write(g, saveFile);
+            check(GameSave.readFormatVersion(saveFile) == GameSave.CURRENT_FORMAT_VERSION,
+                    "GameSave writes v2 format header");
+            Game restored = GameSave.read(saveFile);
+            check(restored.getLoadedSaveVersion() == GameSave.CURRENT_FORMAT_VERSION,
+                    "Loaded v2 save reports version 2");
+            check(restored.getLogCount() == g.getLogCount() && restored.getLogText(0).equals(g.getLogText(0)),
+                    "GameSave preserves event log entries");
+            check(restored.store.getProducedPerMinute(RESOURCE_COPPER) == prodBefore,
+                    "GameSave preserves economy flow counters");
+
+            // Eski v1 (başlıksız ham ObjectOutputStream) + null alanlı göç testi
+            Game legacy = new Game(DivineDemand.LORD_TASATA);
+            java.lang.reflect.Field fLog = Game.class.getDeclaredField("logText");
+            fLog.setAccessible(true);
+            fLog.set(legacy, null);
+            java.lang.reflect.Field fFlowIn = StorageManager.class.getDeclaredField("flowIn");
+            fFlowIn.setAccessible(true);
+            fFlowIn.set(legacy.store, null);
+            java.lang.reflect.Field fFlowOut = StorageManager.class.getDeclaredField("flowOut");
+            fFlowOut.setAccessible(true);
+            fFlowOut.set(legacy.store, null);
+            try (java.io.ObjectOutputStream raw = new java.io.ObjectOutputStream(
+                    new java.io.BufferedOutputStream(Files.newOutputStream(saveFile)))) {
+                raw.writeObject(legacy);
+            }
+            check(GameSave.readFormatVersion(saveFile) == GameSave.FORMAT_VERSION_LEGACY,
+                    "Legacy headerless save detected as v1");
+            Game migrated = GameSave.read(saveFile);
+            check(migrated.getLoadedSaveVersion() == GameSave.FORMAT_VERSION_LEGACY,
+                    "Migrated legacy save reports version 1");
+            check(migrated.getLogCount() == 0 && migrated.store.getProducedPerMinute(RESOURCE_COPPER) == 0,
+                    "Migrated legacy save initializes missing log and flow arrays cleanly");
+            migrated.tick();
+
+            // Gelecek sürüm (v99) ve bozuk dosya reddedilmeli
+            try (java.io.DataOutputStream bad = new java.io.DataOutputStream(Files.newOutputStream(saveFile))) {
+                bad.write(new byte[]{'Y', 'U', 'G', 'G'});
+                bad.writeInt(99);
+            }
+            boolean threwFuture = false;
+            try { GameSave.read(saveFile); } catch (java.io.IOException expected) { threwFuture = true; }
+            check(threwFuture, "Future save version v99 rejected with IOException");
+
+            Files.write(saveFile, new byte[]{1, 2, 3, 4, 5, 6, 7, 8});
+            boolean threwCorrupt = false;
+            try { GameSave.read(saveFile); } catch (java.io.IOException expected) { threwCorrupt = true; }
+            check(threwCorrupt, "Corrupt save file rejected with IOException");
+        } finally {
+            Files.deleteIfExists(saveFile);
+        }
+    }
+
+    private static void testCrowdedColonyPerformance() {
+        Game g = new Game(DivineDemand.LORD_KORHAN);
+        for (int i = 0; i < 6; i++) {
+            Chunk c = g.world.unlockRandomAdjacentChunk(g.rng);
+            g.fauna.populate(c);
+        }
+        check(g.world.getLoadedChunkCount() == 7, "Perf test has 7 unlocked chunks");
+
+        g.store.upgradeStorage(0);
+        g.store.upgradeStorage(0);
+        g.world.getCentralAltar().completeCurrentCycle();
+        g.demand.refresh();
+        g.store.deposit(0, RESOURCE_MARBLE, 800);
+        g.store.deposit(0, RESOURCE_BASALT, 800);
+        g.store.deposit(0, RESOURCE_COPPER, 400);
+        g.store.deposit(0, RESOURCE_WILD_MUSHROOM, 600);
+        g.store.deposit(0, RESOURCE_COAL, 300);
+
+        // Ek depolar
+        for (int dx : new int[]{6, -6}) {
+            if (g.store.canBuildStorage(g, 32 + dx, 36)) {
+                g.store.addStorageBuilding(g.world, 32 + dx, 36);
+            }
+        }
+        // Yapılar
+        int[] buildList = {
+            Sites.FOUNDRY, Sites.FOUNDRY, Sites.CUTTER, Sites.CUTTER,
+            Sites.STILL, Sites.FARM, Sites.FARM, Sites.DUMP,
+            Sites.HOME, Sites.HOME, Sites.HOME, Sites.SHRINE, Sites.SHRINE
+        };
+        for (int t : buildList) {
+            int s = build(g, t);
+            g.sites.built[s] = true;
+            g.sites.marbleNeed[s] = 0;
+            g.sites.basaltNeed[s] = 0;
+            g.sites.workNeed[s] = 0;
+        }
+        // 3 maden aç
+        int builtMines = 0;
+        int slotCap = g.world.getLoadedChunkSlotCapacity();
+        for (int s = 0; s < slotCap && builtMines < 3; s++) {
+            Chunk ch = g.world.getLoadedChunkAtSlot(s);
+            if (ch == null || ch.getCaveCount() == 0) continue;
+            int cell = ch.getCaveTileIndex(0);
+            int mx = (ch.chunkX << CHUNK_SHIFT) | (cell & CHUNK_MASK);
+            int my = (ch.chunkY << CHUNK_SHIFT) | (cell >> CHUNK_SHIFT);
+            int m = g.mines.constructMineOnCave(g.world, mx, my, g.store);
+            if (m >= 0) {
+                g.mines.completeBuild(m);
+                builtMines++;
+            }
+        }
+        check(builtMines >= 2, "Perf test built multiple mines: " + builtMines);
+
+        // 250 aktif Yugg dağıt
+        for (int i = g.people.getYuggCount(); i < 250; i++) {
+            g.people.spawnYugg(28 + (i % 10), 28 + ((i / 10) % 10), JOB_IDLE);
+        }
+        for (int i = 0; i < 12; i++) g.people.assignIdleWorkerToJob(JOB_GATHER_COPPER);
+        for (int i = 0; i < 12; i++) g.people.assignIdleWorkerToJob(JOB_GATHER_MARBLE);
+        for (int i = 0; i < 12; i++) g.people.assignIdleWorkerToJob(JOB_GATHER_BASALT);
+        for (int i = 0; i < 16; i++) g.people.assignIdleWorkerToJob(JOB_GATHER_MUSHROOM);
+        for (int i = 0; i < 18; i++) g.people.assignIdleWorkerToJob(JOB_CRAFTER);
+        for (int i = 0; i < 12; i++) g.people.assignIdleWorkerToJob(JOB_MINE_HAULER);
+        for (int i = 0; i < 12; i++) g.people.assignIdleWorkerToJob(JOB_HAUL_TO_ALTAR);
+        for (int i = 0; i < 8; i++) g.people.assignIdleWorkerToJob(JOB_HUNTER);
+        for (int m = 0; m < g.mines.getMineCount(); m++) {
+            for (int w = 0; w < 5; w++) g.people.assignIdleWorkerToMineTunnel(g.mines, m, 0);
+        }
+
+        // JIT ısınma
+        run(g, 150);
+
+        com.yugglord.core.SimulationEngine engine = new com.yugglord.core.SimulationEngine();
+        engine.registerSystem(tick -> g.tick());
+        long startNs = System.nanoTime();
+        for (int f = 0; f < 400; f++) {
+            engine.update(0.05f);
+        }
+        long elapsedNs = System.nanoTime() - startNs;
+        double avgMs = (elapsedNs * 1e-6) / 400.0;
+        double sustainableTps = avgMs > 0.0001 ? 1000.0 / avgMs : 99999.0;
+        System.out.printf("PERF (7 chunk, %d Yugg, %d mine, %d site): avg=%.3f ms/tick, sustainable=%.0f TPS%n",
+                g.people.getYuggCount(), g.mines.getMineCount(), g.sites.size, avgMs, sustainableTps);
+        check(avgMs < 20.0, "Crowded colony tick budget < 20 ms (actual: " + avgMs + " ms)");
+    }
+
     public static void main(String[] args) throws Exception {
         for(int i=0;i<3;i++)campaign(i);
         productionAndSave();
@@ -1416,6 +1645,9 @@ public class CampaignTest {
         blessingsAndPacing();
         testWorldEventsAndSerialization();
         testDiscoveryFeaturesAndSaveCompatibility();
+        testEconomyFlowAndBottlenecks();
+        testEventLogAndSaveVersioning();
+        testCrowdedColonyPerformance();
         System.out.println("CampaignTest: "+tests+" checks passed");
     }
 }

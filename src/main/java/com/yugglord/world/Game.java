@@ -64,7 +64,7 @@ public final class Game implements Serializable {
         String name = RUIN_NAMES[Math.max(0, Math.min(RUIN_NAMES.length - 1, kind))];
         String lore = RUIN_LORE[Math.max(0, Math.min(RUIN_LORE.length - 1, kind))];
         int lorePct = Math.min(25, ancientLoreCount * 5);
-        announce(name + " incelendi • +" + stored + " " + getResourceDisplayName(rewardOre) + " • Kadim Bilgi (+" + lorePct + "% maden hızı)");
+        announce(name + " incelendi • +" + stored + " " + getResourceDisplayName(rewardOre) + " • Kadim Bilgi (+" + lorePct + "% maden hızı)", EVENT_TONE_RITUAL, wx, wy);
         triggerLordEvent(name + " • Kadim Bilgi #" + ancientLoreCount,
                 lore,
                 "+" + stored + " " + getResourceDisplayName(rewardOre) + " • " + bonusText,
@@ -97,7 +97,7 @@ public final class Game implements Serializable {
                 emit(WorldEvents.EVT_HARVEST, wx + 0.5f, wy + 0.5f, res, mined, 1);
                 emit(WorldEvents.EVT_VEIN_HAZARD, wx + 0.5f, wy + 0.5f, bonusOre, bonusStored, hazardType);
                 String bonusMsg = bonusStored > 0 ? (" • +" + bonusStored + " " + getResourceDisplayName(bonusOre)) : "";
-                announce(VEIN_HAZARDS[hazardType] + " • +" + mined + " " + getResourceDisplayName(res) + bonusMsg);
+                announce(VEIN_HAZARDS[hazardType] + " • +" + mined + " " + getResourceDisplayName(res) + bonusMsg, EVENT_TONE_GOLD, wx, wy);
             }
             return mined;
         }
@@ -134,7 +134,7 @@ public final class Game implements Serializable {
                 if (seismic) {
                     downtime[m] = Math.max(20, downtime[m] / 2);
                 }
-                announce(HAZARDS[hazard[m]]+"   •   Maden "+(m+1)+"   •   "+downtime[m]/20+" sn durdu");
+                announce(HAZARDS[hazard[m]]+"   •   Maden "+(m+1)+"   •   "+downtime[m]/20+" sn durdu", EVENT_TONE_RED, mx, my);
                 triggerLordEvent("Maden Kazası • " + HAZARDS[hazard[m]],
                         DivineDemand.accidentQuote(demand.lord),
                         "Maden " + (m + 1) + " • " + (downtime[m] / 20) + " sn durdu" + (korhan ? " • Korku +8" : ""),
@@ -182,7 +182,9 @@ public final class Game implements Serializable {
     public static final int OBEDIENCE_COLLAPSE_TICKS = 600; // 20 TPS'de 30 saniye
     public static final int MIRACLE_DURATION_TICKS = 600; // 20 TPS'de 30 saniye
     public static final int LORD_EVENT_DURATION_TICKS = 160; // 20 TPS'de 8 saniye
-    public static final byte EVENT_TONE_NONE = 0, EVENT_TONE_GOLD = 1, EVENT_TONE_RED = 2, EVENT_TONE_RITUAL = 3;
+    public static final byte EVENT_TONE_NONE = 0, EVENT_TONE_GOLD = 1, EVENT_TONE_RED = 2, EVENT_TONE_RITUAL = 3, EVENT_TONE_MINT = 4;
+    public static final int EVENT_LOG_CAPACITY = 32;
+    public static final int NO_LOG_COORD = Integer.MIN_VALUE;
 
     public int births, migrants, deaths, fled, obedience = 90, danger, raids;
     public int miracleTicks;
@@ -196,6 +198,15 @@ public final class Game implements Serializable {
     public byte eventTone;
     public long eventUntil;
     public int newestX, newestY;
+    private String[] logText = new String[EVENT_LOG_CAPACITY];
+    private long[] logTick = new long[EVENT_LOG_CAPACITY];
+    private byte[] logTone = new byte[EVENT_LOG_CAPACITY];
+    private int[] logX = new int[EVENT_LOG_CAPACITY];
+    private int[] logY = new int[EVENT_LOG_CAPACITY];
+    private int logHead;
+    private int logCount;
+    private transient long lastUnrestLogTick = -1000L;
+    private transient int loadedSaveVersion = GameSave.CURRENT_FORMAT_VERSION;
     private transient WorldEvents events;
 
     public WorldEvents events() {
@@ -203,8 +214,109 @@ public final class Game implements Serializable {
         return events;
     }
 
+    private void ensureLogInitialized() {
+        if (logText == null || logText.length != EVENT_LOG_CAPACITY
+                || logTick == null || logTick.length != EVENT_LOG_CAPACITY
+                || logTone == null || logTone.length != EVENT_LOG_CAPACITY
+                || logX == null || logX.length != EVENT_LOG_CAPACITY
+                || logY == null || logY.length != EVENT_LOG_CAPACITY) {
+            logText = new String[EVENT_LOG_CAPACITY];
+            logTick = new long[EVENT_LOG_CAPACITY];
+            logTone = new byte[EVENT_LOG_CAPACITY];
+            logX = new int[EVENT_LOG_CAPACITY];
+            logY = new int[EVENT_LOG_CAPACITY];
+            logHead = 0;
+            logCount = 0;
+        } else {
+            logHead = Math.max(0, Math.min(EVENT_LOG_CAPACITY - 1, logHead));
+            logCount = Math.max(0, Math.min(EVENT_LOG_CAPACITY, logCount));
+        }
+    }
+
+    public void logEvent(String message, byte tone, int wx, int wy) {
+        if (message == null || message.isEmpty()) return;
+        ensureLogInitialized();
+        if (logCount > 0) {
+            int latest = logIndex(0);
+            if (message.equals(logText[latest]) && (time - logTick[latest]) < 40) {
+                return;
+            }
+        }
+        int slot;
+        if (logCount < EVENT_LOG_CAPACITY) {
+            slot = (logHead + logCount) % EVENT_LOG_CAPACITY;
+            logCount++;
+        } else {
+            slot = logHead;
+            logHead = (logHead + 1) % EVENT_LOG_CAPACITY;
+        }
+        logText[slot] = message;
+        logTick[slot] = time;
+        logTone[slot] = tone;
+        logX[slot] = wx;
+        logY[slot] = wy;
+    }
+
+    public int getLogCount() {
+        ensureLogInitialized();
+        return logCount;
+    }
+
+    private int logIndex(int reverseIndex) {
+        return (logHead + logCount - 1 - reverseIndex + EVENT_LOG_CAPACITY) % EVENT_LOG_CAPACITY;
+    }
+
+    public String getLogText(int reverseIndex) {
+        ensureLogInitialized();
+        if (reverseIndex < 0 || reverseIndex >= logCount) return "";
+        String t = logText[logIndex(reverseIndex)];
+        return t == null ? "" : t;
+    }
+
+    public long getLogTick(int reverseIndex) {
+        ensureLogInitialized();
+        if (reverseIndex < 0 || reverseIndex >= logCount) return 0L;
+        return logTick[logIndex(reverseIndex)];
+    }
+
+    public byte getLogTone(int reverseIndex) {
+        ensureLogInitialized();
+        if (reverseIndex < 0 || reverseIndex >= logCount) return EVENT_TONE_GOLD;
+        return logTone[logIndex(reverseIndex)];
+    }
+
+    public int getLogWorldX(int reverseIndex) {
+        ensureLogInitialized();
+        if (reverseIndex < 0 || reverseIndex >= logCount) return NO_LOG_COORD;
+        return logX[logIndex(reverseIndex)];
+    }
+
+    public int getLogWorldY(int reverseIndex) {
+        ensureLogInitialized();
+        if (reverseIndex < 0 || reverseIndex >= logCount) return NO_LOG_COORD;
+        return logY[logIndex(reverseIndex)];
+    }
+
+    public boolean hasLogLocation(int reverseIndex) {
+        return getLogWorldX(reverseIndex) != NO_LOG_COORD;
+    }
+
+    public int getLoadedSaveVersion() {
+        return loadedSaveVersion == 0 ? GameSave.CURRENT_FORMAT_VERSION : loadedSaveVersion;
+    }
+
     void emit(byte kind, float x, float y, byte item, int amount, int extra) {
         events().push(kind, x, y, item, amount, extra);
+        if (kind == WorldEvents.EVT_BUILD_COMPLETE) {
+            logEvent("İnşaat tamamlandı", EVENT_TONE_MINT, (int) x, (int) y);
+        } else if (kind == WorldEvents.EVT_LAIR_RESOLVED) {
+            logEvent(extra == 1 ? "Fauna yuvası yatıştırıldı" : "Fauna yuvası temizlendi", EVENT_TONE_MINT, (int) x, (int) y);
+        } else if (kind == WorldEvents.EVT_FIGHT_OR_FLEE) {
+            if (time - lastUnrestLogTick >= 100) {
+                lastUnrestLogTick = time;
+                logEvent("Kolonide panik/huzursuzluk çıktı", EVENT_TONE_RED, (int) x, (int) y);
+            }
+        }
     }
 
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
@@ -217,7 +329,23 @@ public final class Game implements Serializable {
         if (miracleDurationTicks <= 0) miracleDurationTicks = MIRACLE_DURATION_TICKS;
         eventUntil = Math.max(0, eventUntil);
         ancientLoreCount = Math.max(0, ancientLoreCount);
+        lastUnrestLogTick = -1000L;
+        loadedSaveVersion = GameSave.CURRENT_FORMAT_VERSION;
+        ensureLogInitialized();
         syncBlessingBonuses();
+    }
+
+    void migrateAfterLoad(int saveFormatVersion) {
+        this.loadedSaveVersion = saveFormatVersion;
+        if (news == null) news = "";
+        if (eventTitle == null) eventTitle = "";
+        if (eventBody == null) eventBody = "";
+        if (eventEffect == null) eventEffect = "";
+        lastUnrestLogTick = -1000L;
+        ensureLogInitialized();
+        store.ensureMigrated();
+        syncBlessingBonuses();
+        events().clear();
     }
 
     public void syncBlessingBonuses() {
@@ -241,7 +369,7 @@ public final class Game implements Serializable {
             miracleDurationTicks = 400;
             miracleTicks = Math.max(miracleTicks, 400);
         }
-        announce("Lütuf seçildi: " + Blessings.NAME[blessingId] + " • " + Blessings.SHORT_EFFECT[blessingId]);
+        announce("Lütuf seçildi: " + Blessings.NAME[blessingId] + " • " + Blessings.SHORT_EFFECT[blessingId], EVENT_TONE_RITUAL, 32, 32);
         emit(WorldEvents.EVT_ALTAR_OFFER, 32.5f, 31.05f, RESOURCE_NONE, 0, 1);
         return true;
     }
@@ -292,7 +420,7 @@ public final class Game implements Serializable {
         if (gameOver) return;
         gameOver = true;
         defeatReason = reason;
-        announce("KOLONİ DAĞILDI • " + defeatSummary());
+        announce("KOLONİ DAĞILDI • " + defeatSummary(), EVENT_TONE_RED, 32, 32);
     }
 
     private void applyWrathStrike() {
@@ -330,7 +458,7 @@ public final class Game implements Serializable {
             demandedSacrifice = true;
         }
         String suffix = demandedSacrifice ? " • Zorunlu kurban istendi!" : " • Korku dalgası ve sarsıntı!";
-        announce(DivineDemand.NAMES[demand.lord] + " öfkeleniyor! (%" + demand.wrath + ")" + suffix);
+        announce(DivineDemand.NAMES[demand.lord] + " öfkeleniyor! (%" + demand.wrath + ")" + suffix, EVENT_TONE_RED, 32, 32);
         triggerLordEvent(DivineDemand.NAMES[demand.lord] + "'un Öfkesi (%" + demand.wrath + ")",
                 DivineDemand.wrathQuote(demand.lord),
                 demandedSacrifice ? "Zorunlu kurban istendi • Korku dalgası" : "Korku dalgası ve maden sarsıntısı",
@@ -347,7 +475,7 @@ public final class Game implements Serializable {
         if (demand.patienceTicks > 0) {
             demand.patienceTicks--;
             if (demand.patienceTicks == 600) {
-                announce(DivineDemand.NAMES[demand.lord] + " sabırsızlanıyor • Sunu için 30 sn kaldı!");
+                announce(DivineDemand.NAMES[demand.lord] + " sabırsızlanıyor • Sunu için 30 sn kaldı!", EVENT_TONE_RED, 32, 32);
                 triggerLordEvent(DivineDemand.NAMES[demand.lord] + " Sabırsızlanıyor",
                         DivineDemand.impatienceQuote(demand.lord),
                         "Sunu için 30 sn kaldı!",
@@ -373,7 +501,7 @@ public final class Game implements Serializable {
         if (obedience < OBEDIENCE_COLLAPSE_THRESHOLD) {
             collapseTicks++;
             if (collapseTicks == 200) {
-                announce("İtaat çöküyor! Koloni dağılmak üzere!");
+                announce("İtaat çöküyor! Koloni dağılmak üzere!", EVENT_TONE_RED, 32, 32);
                 triggerLordEvent("Koloni Çöküşü",
                         "Yugg'lar itaati yitiriyor; ocaklar ve sunak tehlikede.",
                         "İtaat < %10 • Acilen yemek ve tapınak sağla",
@@ -393,9 +521,10 @@ public final class Game implements Serializable {
         store.addStorageBuilding(world, 35, 32);
         for (byte i = 1; i <= 4; i++) store.deposit(0, i, i == RESOURCE_WILD_MUSHROOM ? 50 : 80);
         store.deposit(0, RESOURCE_COAL, 24);
+        store.resetFlow();
         for (int i = 0; i < 12; i++) people.spawnYugg(30+i%6, 33+i/6, JOB_IDLE);
         fauna.populate(start);
-        announce("İlk sunu için İşçiler menüsünden sunak taşıyıcısı ata.");
+        announce("İlk sunu için İşçiler menüsünden sunak taşıyıcısı ata.", EVENT_TONE_GOLD, 32, 32);
         triggerLordEvent(DivineDemand.introTitle(lord),
                 DivineDemand.introBody(lord),
                 DivineDemand.introEffect(lord),
@@ -403,7 +532,102 @@ public final class Game implements Serializable {
         events().clear();
     }
 
-    public void announce(String s) { news = s; newsUntil = time + 180; }
+    public void announce(String s) {
+        announce(s, EVENT_TONE_GOLD, NO_LOG_COORD, NO_LOG_COORD);
+    }
+
+    public void announce(String s, byte tone, int wx, int wy) {
+        news = s;
+        newsUntil = time + 180;
+        logEvent(s, tone, wx, wy);
+    }
+
+    public int collectBottlenecks(String[] outMessages, byte[] outTones) {
+        int max = Math.min(outMessages.length, outTones.length);
+        int n = 0;
+        int totalCap = store.getTotalCapacityAcrossAll();
+        int remSpace = store.getTotalRemainingSpaceAcrossAll();
+        if (n < max && remSpace == 0) {
+            outMessages[n] = "Depolar dolu — yeni depo kur veya yükselt";
+            outTones[n++] = EVENT_TONE_RED;
+        } else if (n < max && totalCap > 0 && store.getTotalStoredAcrossAll() * 100 >= totalCap * 90) {
+            outMessages[n] = "Depolar %90+ dolu — kapasite daralıyor";
+            outTones[n++] = EVENT_TONE_GOLD;
+        }
+        int noFuel = 0, slagJam = 0, activeWorkshops = 0;
+        int slagLimit = Sites.slagLimit(this);
+        for (int i = 0; i < sites.size; i++) {
+            if (!sites.built[i] || sites.paused[i]) continue;
+            if (Sites.works(sites.type[i])) activeWorkshops++;
+            if (sites.type[i] == Sites.FOUNDRY) {
+                if (sites.noFuel[i]) noFuel++;
+                if (sites.slag[i] >= slagLimit) slagJam++;
+            }
+        }
+        if (n < max && noFuel > 0) {
+            outMessages[n] = "Yakıt yok (" + noFuel + " dökümhane durdu)";
+            outTones[n++] = EVENT_TONE_RED;
+        }
+        if (n < max && slagJam > 0) {
+            outMessages[n] = "Cüruf tıkalı (" + slagJam + " dökümhane) — Atık sahası kur";
+            outTones[n++] = EVENT_TONE_RED;
+        }
+        int hazMines = 0, mineReserve = 0;
+        for (int m = 0; m < mines.getMineCount(); m++) {
+            if (!mines.isMineBuilt(m)) continue;
+            if (hazard[m] != 0) hazMines++;
+            mineReserve += mines.getTotalReserveInMine(m);
+        }
+        if (n < max && hazMines > 0) {
+            outMessages[n] = "Maden kazası (" + hazMines + " maden durdu)";
+            outTones[n++] = EVENT_TONE_RED;
+        }
+        int food = store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM) + store.getTotalStoredAcrossAll(ITEM_MEAT);
+        int foodNet = store.getNetPerMinute(RESOURCE_WILD_MUSHROOM) + store.getNetPerMinute(ITEM_MEAT);
+        if (n < max && food < Math.max(8, people.getYuggCount())) {
+            outMessages[n] = "Yiyecek kritik (" + food + ") — Mantar/Av artır";
+            outTones[n++] = EVENT_TONE_RED;
+        } else if (n < max && foodNet < 0) {
+            outMessages[n] = "Yiyecek eksiliyor (" + foodNet + "/dk)";
+            outTones[n++] = EVENT_TONE_GOLD;
+        }
+        if (n < max && mineReserve >= 20 && people.getJobCount(JOB_MINE_HAULER) == 0) {
+            outMessages[n] = "Maden rezervi bekliyor (" + mineReserve + ") — Maden taşıyıcısı ata";
+            outTones[n++] = EVENT_TONE_GOLD;
+        }
+        if (n < max && activeWorkshops > 0 && people.getJobCount(JOB_CRAFTER) == 0) {
+            outMessages[n] = "Üretim işçisi yok — atölyeler bekliyor";
+            outTones[n++] = EVENT_TONE_GOLD;
+        }
+        boolean hasQuota = false;
+        for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
+            if (demand.remaining(k) > 0) {
+                hasQuota = true;
+                break;
+            }
+        }
+        if (n < max && hasQuota && people.getJobCount(JOB_HAUL_TO_ALTAR) == 0) {
+            outMessages[n] = "Sunak taşıyıcısı yok — sunu ilerlemiyor";
+            outTones[n++] = EVENT_TONE_GOLD;
+        }
+        if (n < max && people.getYuggCount() >= beds()) {
+            outMessages[n] = "Konut dolu (" + people.getYuggCount() + "/" + beds() + ") — yeni Konut kur";
+            outTones[n++] = EVENT_TONE_GOLD;
+        }
+        if (n < max) {
+            for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
+                int rem = demand.remaining(k);
+                if (rem <= 0) continue;
+                int net = store.getNetPerMinute(k);
+                if (store.getTotalStoredAcrossAll(k) < rem && net < 0) {
+                    outMessages[n] = getResourceDisplayName(k) + " azalıyor (" + net + "/dk)";
+                    outTones[n++] = EVENT_TONE_GOLD;
+                    break;
+                }
+            }
+        }
+        return n;
+    }
     public int beds() {
         int extraPerHome = demand.hasBlessing(Blessings.SANCTUARY_HYMN) ? 6 : 0;
         return demand.lord == DivineDemand.LORD_TASATA
@@ -459,7 +683,7 @@ public final class Game implements Serializable {
             int fearDelta = frenzy ? 8 : 14;
             people.applyWrathFearWave(fearDelta);
             int secs = miracleDurationTicks / 20;
-            announce("Kan Mucizesi başladı! (" + secs + " sn hız ve üretim artışı • Korku +" + fearDelta + ")");
+            announce("Kan Mucizesi başladı! (" + secs + " sn hız ve üretim artışı • Korku +" + fearDelta + ")", EVENT_TONE_RITUAL, 32, 32);
             triggerLordEvent("Kan Mucizesi",
                     DivineDemand.miracleQuote(),
                     secs + " sn: +%50 hız, 2× üretim, +%50 maden, sabır durdu • Korku +" + fearDelta,
@@ -472,6 +696,7 @@ public final class Game implements Serializable {
     public void tick() {
         if (gameOver) return;
         time++;
+        store.tickFlow();
         if (miracleTicks > 0) miracleTicks--;
         demand.builtStructures = sites.monumentScore();
         if (time % 20 == 0) {
@@ -520,7 +745,8 @@ public final class Game implements Serializable {
             } else {
                 gift = "Yükseliş";
             }
-            announce("Bölge açıldı  " + newestX + ", " + newestY + "    •    " + gift + " • Harabe, Zengin Damar & Fauna Yuvası");
+            announce("Bölge açıldı  " + newestX + ", " + newestY + "    •    " + gift + " • Harabe, Zengin Damar & Fauna Yuvası",
+                    EVENT_TONE_MINT, (newestX << CHUNK_SHIFT) + 32, (newestY << CHUNK_SHIFT) + 32);
             triggerLordEvent(DivineDemand.cycleTitle(demand.lord, n),
                     DivineDemand.cycleBody(demand.lord, n),
                     "Bölge (" + newestX + ", " + newestY + ") açıldı • " + gift + " • Yeni keşifler!",

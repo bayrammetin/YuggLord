@@ -7,6 +7,7 @@ import com.badlogic.gdx.backends.lwjgl3.*;
 import com.badlogic.gdx.graphics.*;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.utils.ScreenUtils;
+import com.yugglord.core.HudLayout;
 import com.yugglord.core.SimulationEngine;
 import com.yugglord.world.*;
 import java.io.IOException;
@@ -25,8 +26,14 @@ public final class MapPreviewApp extends Playfield {
             "Madenci","Maden taşıyıcısı","Üretim işçisi","Avcı / Bakıcı"};
     private final SimulationEngine engine=new SimulationEngine();
     private int panel,placing=-1,selected,dropdown=-1,caveX,caveY,focusX,focusY;
-    private int px=18,py=82,dragX,dragY;
+    private int px=18,py=68,dragX,dragY;
     private boolean clicked,dragging,menu=true,win,overPanel;
+    private boolean minimapCollapsed,minimapDragging,logExpanded=true;
+    private int lastSeenLogCount,stockTab;
+    private final int[] minimapBounds=new int[4];
+    private final String[] bottleneckMsgs=new String[6];
+    private final byte[] bottleneckTones=new byte[6];
+    private final byte[] ecoOrder=new byte[MAX_ITEM_TYPES];
     private String notice="";
     private float lifetime;
     private int capture=-1;
@@ -123,6 +130,10 @@ public final class MapPreviewApp extends Playfield {
         notice="";
         lifetime=0;
         audioPopup=false;
+        minimapDragging=false;
+        stockTab=0;
+        lastSeenLogCount=next.getLogCount();
+        engine.resetTelemetry();
         vfx.clear();
         audio.resetWorldState(next);
         resetAtmosphere(next);
@@ -231,8 +242,9 @@ public final class MapPreviewApp extends Playfield {
     private void open(int tab){
         panel=tab;
         placing=dropdown=-1;
-        px=18;
-        py=82;
+        int panelW=tab==STOCK?416:392;
+        px=HudLayout.defaultPanelX(Math.max(HudLayout.MIN_VIRTUAL_W,w),panelW,logExpanded);
+        py=68;
         dragging=false;
     }
 
@@ -245,6 +257,7 @@ public final class MapPreviewApp extends Playfield {
         if(key(SPACE))engine.getClock().setPaused(!engine.getClock().isPaused());
         if(key(F11))debug=!debug;
         if(key(G))grid=!grid;
+        if(key(L))logExpanded=!logExpanded;
         if(key(V)){audio.toggleAllMuted();flash(audio.isAllMuted()?"Ses kapalı":"Ses açık");}
         if(key(M))tile=tile<18?43:9;
         if(key(H))mode=(mode+1)%MODES.length;
@@ -523,18 +536,21 @@ public final class MapPreviewApp extends Playfield {
         int resCount=0;
         for(byte i=1;i<=4;i++)if(g.store.getTotalStoredAcrossAll(i)>0)resCount++;
         if(resCount>0){
-            skin.drawInsetSlot(batch,h,344,6,Math.max(76,resCount*70+12),44);
-            int col=352;
+            int resStep=HudLayout.topResStep(w,resCount);
+            int resBoxW=HudLayout.topResBoxWidth(w,resCount);
+            skin.drawInsetSlot(batch,h,HudLayout.TOP_RES_X,6,resBoxW,44);
+            int col=HudLayout.TOP_RES_X+8;
             for(byte i=1;i<=4;i++){
                 int n=g.store.getTotalStoredAcrossAll(i);
                 if(n<=0)continue;
-                icon(art.goods[i],col,15,26);
-                label(""+n,col+30,17,BODY,TEXT);
-                col+=70;
+                int iconSz=resStep<56?20:26;
+                icon(art.goods[i],col,resStep<56?18:15,iconSz);
+                label(""+n,col+iconSz+(resStep<56?2:4),resStep<56?19:17,resStep<56?SMALL:BODY,TEXT);
+                col+=resStep;
             }
         }
         // Ornate Region crest banner
-        skin.drawBolgeCrest(batch,h,w-524,8);
+        skin.drawBolgeCrest(batch,h,HudLayout.topCrestX(w),8);
         center("Bölge "+g.world.getLoadedChunkCount(),w-454,18,BODY,GOLD);
         // Time & utility buttons
         var clock=engine.getClock();
@@ -552,12 +568,13 @@ public final class MapPreviewApp extends Playfield {
         if(my<=58)clicked=false;
         demand();
         // Winged bottom dock
-        int dockW=736,dockH=54,dockX=w/2-dockW/2,dockY=h-dockH;
+        int dockW=HudLayout.dockWidth(w),dockH=HudLayout.DOCK_H,dockX=HudLayout.dockX(w),dockY=HudLayout.dockY(h);
+        int dockBtnW=HudLayout.dockButtonWidth(w),dockBtnStep=HudLayout.dockButtonStep(w);
         skin.drawBottomDock(batch,h,dockX,dockY,dockW,dockH);
         String[] tabs={"İşçiler","İnşa","Depo","Mağara","Sunak","Makro",MODES[mode]};
         boolean[] tabActive={panel==WORK,panel==BUILD,panel==STOCK,panel==CAVE||panel==MINE,false,tile<18,mode>0};
         for(int k=0;k<tabs.length;k++){
-            if(button(tabs[k],dockX+14+102*k,dockY+11,96,36,tabActive[k]?GOLD:TEXT,tabActive[k])){
+            if(button(tabs[k],dockX+14+dockBtnStep*k,dockY+11,dockBtnW,36,tabActive[k]?GOLD:TEXT,tabActive[k])){
                 switch(k){
                     case 0,1 -> open(panel==k+1?0:k+1);
                     case 2 -> {if(selected<0||selected>=g.store.getStorageCount())selected=0;open(panel==STOCK?0:STOCK);}
@@ -571,6 +588,8 @@ public final class MapPreviewApp extends Playfield {
         if(hover(dockX-28,dockY,dockW+56,dockH))clicked=false;
         if(mode>0)tag(MODES[mode]+"   •   "+new String[]{"","Yugg ve ocaklar","Hareketli yükler","Kriz ve fauna","İtaat ve üretim"}[mode],w/2,102,TINT[mode]);
         overPanel=false;
+        eventLogWidget();
+        minimapWidget();
         if(panel!=0)management();
         if(audioPopup)audioPopupCard();
         if(clicked)worldClick();
@@ -585,7 +604,231 @@ public final class MapPreviewApp extends Playfield {
             tag(inspection+"   •   "+tx+", "+ty,w/2,h-84,TEXT);
             if(!details.isEmpty())tag(details,w/2,h-108,BLUE);
         }
-        if(debug)tag(Gdx.graphics.getFramesPerSecond()+" FPS    "+g.time+" tik    Bölge "+(tx>>6)+", "+(ty>>6),w/2,130,MINT);
+        if(debug){
+            float mTps=engine.getMeasuredTps();
+            float tgtTps=clock.getEffectiveTargetTps();
+            String dbg=String.format(java.util.Locale.ROOT,
+                    "%d FPS  |  %.1f/%.0f TPS  |  %.2f/%.2f ms  |  %d Yugg  |  Bölge %d,%d",
+                    Gdx.graphics.getFramesPerSecond(),mTps,tgtTps,
+                    engine.getAvgTickMillis(),engine.getMaxTickMillis(),
+                    p.getYuggCount(),tx>>6,ty>>6);
+            tag(dbg,w/2,130,MINT);
+        }
+    }
+
+    private int toneColor(byte tone){
+        return switch(tone){
+            case Game.EVENT_TONE_RED -> RED;
+            case Game.EVENT_TONE_RITUAL -> RITUAL;
+            case Game.EVENT_TONE_MINT -> MINT;
+            case Game.EVENT_TONE_GOLD -> GOLD;
+            default -> TEXT;
+        };
+    }
+
+    private String truncateToWidth(String s,int font,int maxW){
+        if(s==null || s.isEmpty() || width(s,font)<=maxW)return s==null?"":s;
+        int dots=width("…",font);
+        int end=s.length();
+        while(end>0 && width(s.substring(0,end),font)+dots>maxW)end--;
+        return end<=0?"…":(s.substring(0,end).trim()+"…");
+    }
+
+    private void eventLogWidget(){
+        int lx=HudLayout.LOG_X,ly=HudLayout.LOG_Y;
+        int lw=HudLayout.logWidth(logExpanded),lh=HudLayout.logHeight(logExpanded);
+        int count=g.getLogCount();
+        boolean hasUnread=count>lastSeenLogCount;
+        if(logExpanded)lastSeenLogCount=count;
+        card(lx,ly,lw,lh);
+        if(!logExpanded){
+            int hdrColor=hasUnread?GOLD:TEXT;
+            if(hasUnread)box(lx+10,ly+11,7,7,GOLD);
+            label("OLAYLAR ("+count+")",lx+(hasUnread?22:12),ly+6,SMALL,hdrColor);
+            if(button("▼",lx+lw-28,ly+4,22,22,GOLD)){
+                logExpanded=true;
+                lastSeenLogCount=count;
+                overPanel=true;
+                return;
+            }
+            if(hover(lx,ly,lw,lh)){
+                overPanel=true;
+                if(clicked){
+                    clicked=false;
+                    cue(0);
+                    logExpanded=true;
+                    lastSeenLogCount=count;
+                }
+            }
+            return;
+        }
+        label("OLAY GÜNLÜĞÜ (L)",lx+12,ly+6,SMALL,GOLD);
+        if(button("▲",lx+lw-28,ly+4,22,22,GOLD)){
+            logExpanded=false;
+            overPanel=true;
+            return;
+        }
+        skin.drawDivider(batch,h,lx+10,ly+29,lw-20);
+        int shown=Math.min(count,5);
+        if(shown==0){
+            label("Henüz kayıtlı olay yok.",lx+12,ly+46,SMALL,MUTED);
+        }else{
+            for(int i=0;i<shown;i++){
+                int ry=ly+36+i*28;
+                boolean hasLoc=g.hasLogLocation(i);
+                boolean rowHover=hover(lx+6,ry-1,lw-12,25);
+                if(rowHover)fill(lx+8,ry,lw-16,24,0x2c3648,.65f);
+                int col=toneColor(g.getLogTone(i));
+                box(lx+10,ry+7,5,5,col);
+                String ts="["+formatTime((int)(g.getLogTick(i)/20))+"] ";
+                int tsW=width(ts,SMALL);
+                label(ts,lx+18,ry+2,SMALL,MUTED);
+                String msg=truncateToWidth(g.getLogText(i),SMALL,lw-28-tsW);
+                label(msg,lx+18+tsW,ry+2,SMALL,hasLoc && rowHover?0xfff5dc:col);
+                if(hasLoc && rowHover && clicked){
+                    clicked=false;
+                    cue(0);
+                    cx=g.getLogWorldX(i)+0.5f;
+                    cy=g.getLogWorldY(i)+0.5f;
+                }
+            }
+        }
+        if(hover(lx,ly,lw,lh)){
+            overPanel=true;
+            clicked=false;
+        }
+    }
+
+    private void minimapWidget(){
+        int mx0=HudLayout.MINIMAP_X;
+        int mh=HudLayout.minimapHeight(minimapCollapsed);
+        int my0=HudLayout.minimapY(h,minimapCollapsed);
+        int mw=HudLayout.MINIMAP_W;
+        card(mx0,my0,mw,mh);
+        label("HARİTA",mx0+10,my0+6,SMALL,GOLD);
+        if(!minimapCollapsed && button("⊙",mx0+mw-52,my0+4,22,22,GOLD)){
+            cx=32.5f;
+            cy=32.0f;
+            overPanel=true;
+            return;
+        }
+        if(button(minimapCollapsed?"+":"–",mx0+mw-28,my0+4,22,22,GOLD)){
+            minimapCollapsed=!minimapCollapsed;
+            minimapDragging=false;
+            overPanel=true;
+            return;
+        }
+        if(minimapCollapsed){
+            if(hover(mx0,my0,mw,mh)){overPanel=true;clicked=false;}
+            return;
+        }
+        int mapX=HudLayout.minimapMapX(),mapY=HudLayout.minimapMapY(h);
+        int mapW=HudLayout.MINIMAP_MAP_W,mapH=HudLayout.MINIMAP_MAP_H;
+        box(mapX-1,mapY-1,mapW+2,mapH+2,RIM);
+        box(mapX,mapY,mapW,mapH,0x090e18);
+
+        g.world.getUnlockedChunkBounds(minimapBounds);
+        int minCx=minimapBounds[0],minCy=minimapBounds[1],maxCx=minimapBounds[2],maxCy=minimapBounds[3];
+        float scale=HudLayout.minimapScale(minCx,maxCx,minCy,maxCy,mapW,mapH);
+        int slotCap=g.world.getLoadedChunkSlotCapacity();
+        for(int s=0;s<slotCap;s++){
+            Chunk ch=g.world.getLoadedChunkAtSlot(s);
+            if(ch==null)continue;
+            float cx0=HudLayout.worldToMinimapX(ch.chunkX*64f,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+            float cy0=HudLayout.worldToMinimapY(ch.chunkY*64f,minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+            float cw=64f*scale;
+            box(Math.round(cx0),Math.round(cy0),Math.max(1,Math.round(cw)),Math.max(1,Math.round(cw)),0x252d3a);
+            float tileStep=cw/8f;
+            for(int syIdx=0;syIdx<8;syIdx++)for(int sxIdx=0;sxIdx<8;sxIdx++){
+                byte terr=ch.getTerrain(sxIdx*8+4,syIdx*8+4);
+                int tc=terr==TERRAIN_STONE?0x364152:(terr==TERRAIN_DIRT?0x463428:0x1b2230);
+                fill(cx0+sxIdx*tileStep,cy0+syIdx*tileStep,tileStep+0.5f,tileStep+0.5f,tc,1f);
+            }
+            boolean isNewest=(ch.chunkX==g.newestX && ch.chunkY==g.newestY && g.world.getLoadedChunkCount()>1);
+            frame(Math.round(cx0),Math.round(cy0),Math.max(2,Math.round(cw)),Math.max(2,Math.round(cw)),isNewest?GOLD:0x3e4b5f);
+
+            for(int r=0;r<ch.getRuinCount();r++){
+                int cell=ch.getRuinTileIndex(r);
+                float rx=HudLayout.worldToMinimapX(ch.chunkX*64+(cell&CHUNK_MASK)+0.5f,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+                float ry=HudLayout.worldToMinimapY(ch.chunkY*64+(cell>>CHUNK_SHIFT)+0.5f,minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+                box(Math.round(rx)-2,Math.round(ry)-2,4,4,ch.isRuinInspected(r)?MUTED:0x64e2d0);
+            }
+            for(int v=0;v<ch.getRichVeinCount();v++){
+                int cell=ch.getRichVeinTileIndex(v);
+                int lx=cell&CHUNK_MASK,ly=cell>>CHUNK_SHIFT;
+                if(!ch.isRichVein(lx,ly))continue;
+                float vx=HudLayout.worldToMinimapX(ch.chunkX*64+lx+0.5f,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+                float vy=HudLayout.worldToMinimapY(ch.chunkY*64+ly+0.5f,minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+                box(Math.round(vx)-1,Math.round(vy)-1,3,3,0xff8a30);
+            }
+            for(int cIdx=0;cIdx<ch.getCaveCount();cIdx++){
+                int cell=ch.getCaveTileIndex(cIdx);
+                int wx=ch.chunkX*64+(cell&CHUNK_MASK),wy=ch.chunkY*64+(cell>>CHUNK_SHIFT);
+                int mSlot=g.mines.getMineSlotAt(wx,wy);
+                int cc=(mSlot<0)?0xd0d8e4:(g.hazard[mSlot]!=0?RED:GOLD);
+                float fx=HudLayout.worldToMinimapX(wx+0.5f,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+                float fy=HudLayout.worldToMinimapY(wy+0.5f,minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+                box(Math.round(fx)-2,Math.round(fy)-2,5,5,cc);
+            }
+        }
+        // Yapılar
+        for(int i=0;i<g.sites.size;i++){
+            float fx=HudLayout.worldToMinimapX(g.sites.x[i]+0.5f,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+            float fy=HudLayout.worldToMinimapY(g.sites.y[i]+0.5f,minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+            box(Math.round(fx)-1,Math.round(fy)-1,3,3,BAR_GOLD);
+        }
+        // Depolar
+        for(int i=0;i<g.store.getStorageCount();i++){
+            float fx=HudLayout.worldToMinimapX(g.store.getStorageWorldX(i)+0.5f,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+            float fy=HudLayout.worldToMinimapY(g.store.getStorageWorldY(i)+0.5f,minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+            box(Math.round(fx)-2,Math.round(fy)-2,4,4,BLUE);
+        }
+        // Fauna yuvaları
+        for(int l=0;l<g.fauna.lairCount;l++){
+            if(g.fauna.lairState[l]==Fauna.LAIR_CLEARED)continue;
+            float fx=HudLayout.worldToMinimapX(g.fauna.lairX[l]+0.5f,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+            float fy=HudLayout.worldToMinimapY(g.fauna.lairY[l]+0.5f,minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+            box(Math.round(fx)-2,Math.round(fy)-2,4,4,g.fauna.lairState[l]==Fauna.LAIR_PACIFIED?MINT:RED);
+        }
+        // Yugg'lar (dışarıdakiler)
+        YuggColonyManager p=g.people;
+        for(int i=0;i<p.getYuggCount();i++){
+            if(p.isYuggInsideMine(i))continue;
+            float fx=HudLayout.worldToMinimapX(p.getTilePosX(i),minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+            float fy=HudLayout.worldToMinimapY(p.getTilePosY(i),minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+            box(Math.round(fx)-1,Math.round(fy)-1,2,2,p.mood[i]!=0?RED:TEXT);
+        }
+        // Merkezi Sunak
+        float ax=HudLayout.worldToMinimapX(32.5f,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+        float ay=HudLayout.worldToMinimapY(32.0f,minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+        box(Math.round(ax)-3,Math.round(ay)-3,6,6,GOLD);
+
+        // Kamera görüş dikdörtgeni
+        float halfW=(w*0.5f)/tile,halfH=(h*0.5f)/tile;
+        float vx0=HudLayout.worldToMinimapX(cx-halfW,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+        float vy0=HudLayout.worldToMinimapY(cy-halfH,minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+        float vx1=HudLayout.worldToMinimapX(cx+halfW,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+        float vy1=HudLayout.worldToMinimapY(cy+halfH,minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+        int rx0=Math.clamp(Math.round(vx0),mapX,mapX+mapW-2);
+        int ry0=Math.clamp(Math.round(vy0),mapY,mapY+mapH-2);
+        int rx1=Math.clamp(Math.round(vx1),rx0+2,mapX+mapW);
+        int ry1=Math.clamp(Math.round(vy1),ry0+2,mapY+mapH);
+        frame(rx0,ry0,rx1-rx0,ry1-ry0,0xfff5dc);
+
+        if(!Gdx.input.isButtonPressed(Input.Buttons.LEFT))minimapDragging=false;
+        boolean inMap=hover(mapX,mapY,mapW,mapH);
+        if(inMap && clicked){
+            minimapDragging=true;
+            clicked=false;
+        }
+        if(minimapDragging){
+            cx=HudLayout.minimapToWorldX(mx,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+            cy=HudLayout.minimapToWorldY(my,minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+        }
+        if(hover(mx0,my0,mw,mh) || minimapDragging){
+            overPanel=true;
+            clicked=false;
+        }
     }
 
     private void audioPopupCard(){
@@ -621,8 +864,9 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void lordEventCard(){
-        int leftBound=(panel!=0)?(px+392+12):14;
-        int rightBound=w-288-12;
+        int panelW=panel==STOCK?416:392;
+        int leftBound=panel!=0?(px+panelW+12):(logExpanded?HudLayout.LOG_X+HudLayout.logWidth(true)+12:14);
+        int rightBound=HudLayout.demandX(w)-12;
         int availW=Math.max(280,rightBound-leftBound);
         int cw=Math.min(548,availW);
         int x=leftBound+(availW-cw)/2,y=68;
@@ -662,7 +906,7 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void demand(){
-        int width=274,x=w-288,y=72;
+        int width=HudLayout.DEMAND_W,x=HudLayout.demandX(w),y=HudLayout.DEMAND_Y;
         DivineDemand d=g.demand;
         int n=d.level();
         CentralAltar altar=g.world.getCentralAltar();
@@ -671,85 +915,118 @@ public final class MapPreviewApp extends Playfield {
         boolean showSacBtn=d.sacrifices>0 || d.lord==DivineDemand.LORD_MORYA;
         boolean showStruct=d.structureQuota>0;
         boolean showMiracle=g.isMiracleActive();
-        int height=114+40+(showMiracle?36:0)+(d.wrath>0?36:0)+rows*48+(showStruct?42:0)+(showSacBtn?44:0)+106;
+        int chosenCount=d.getChosenBlessingCount();
+        int blessingRows=chosenCount>0?Math.min(chosenCount,6):Math.min(n,6);
+        boolean compact=HudLayout.useCompactDemand(h,rows,showMiracle,d.wrath>0,showStruct,showSacBtn,blessingRows);
+        int height=compact
+                ?HudLayout.demandCompactHeight(rows,showMiracle,d.wrath>0,showStruct,showSacBtn)
+                :HudLayout.demandNormalHeight(rows,showMiracle,d.wrath>0,showStruct,showSacBtn);
         card(x,y,width,height);
-        skin.drawPortraitFrame(batch,h,x+16,y+16,60,art.lords[d.lord]);
-        label(DivineDemand.NAMES[d.lord],x+88,y+14,HEADER,GOLD);
-        label("Sunu "+(n+1)+"   •   %"+d.percent(),x+88,y+45,SMALL,TEXT);
+        int portSize=compact?46:60;
+        skin.drawPortraitFrame(batch,h,x+16,y+(compact?12:16),portSize,art.lords[d.lord]);
+        label(DivineDemand.NAMES[d.lord],x+(compact?72:88),y+(compact?10:14),compact?BODY:HEADER,GOLD);
+        label("Sunu "+(n+1)+"   •   %"+d.percent(),x+(compact?72:88),y+(compact?36:45),SMALL,TEXT);
         int traitCol=d.lord==DivineDemand.LORD_MORYA?RITUAL:(d.lord==DivineDemand.LORD_KORHAN?RED:GOLD);
-        label(DivineDemand.SHORT_TRAITS[d.lord],x+16,y+82,SMALL,traitCol);
-        skin.drawDivider(batch,h,x+16,y+104,width-32);
-        int a=y+114;
+        label(DivineDemand.SHORT_TRAITS[d.lord],x+16,y+(compact?64:82),SMALL,traitCol);
+        skin.drawDivider(batch,h,x+16,y+(compact?84:104),width-32);
+        int a=y+(compact?92:114);
         boolean overdue=d.isOverdue();
         int pPct=d.patiencePercent();
         String pLabel=overdue?"SÜRE DOLDU":(showMiracle?("Sabır durdu  "+formatTime(d.patienceSecondsLeft())):("Sabır   "+formatTime(d.patienceSecondsLeft())));
         int pCol=overdue?RED:(showMiracle?RITUAL:(pPct>30?BAR_GOLD:GOLD));
         label(pLabel,x+16,a,SMALL,pCol);
-        bar(x+16,a+22,width-32,overdue?100:pPct,100,pCol);
-        a+=40;
+        bar(x+16,a+(compact?18:22),width-32,overdue?100:pPct,100,pCol);
+        a+=compact?30:40;
         if(showMiracle){
             String mLabel=d.lord==DivineDemand.LORD_MORYA?"Kan Mucizesi":"Ayin Coşkusu";
             label(mLabel+"   "+g.miracleSecondsLeft()+" sn",x+16,a,SMALL,RITUAL);
-            bar(x+16,a+20,width-32,g.miracleTicks,Math.max(1,g.miracleDurationTicks),RITUAL);
-            a+=36;
+            bar(x+16,a+(compact?16:20),width-32,g.miracleTicks,Math.max(1,g.miracleDurationTicks),RITUAL);
+            a+=compact?28:36;
         }
         if(d.wrath>0){
             label("Lord Öfkesi   %"+d.wrath,x+16,a,SMALL,RED);
-            bar(x+16,a+20,width-32,d.wrath,DivineDemand.MAX_WRATH,RED);
-            a+=36;
+            bar(x+16,a+(compact?16:20),width-32,d.wrath,DivineDemand.MAX_WRATH,RED);
+            a+=compact?28:36;
         }
         for(byte k=1;k<MAX_ITEM_TYPES;k++)if(d.quota[k]>0){
-            skin.drawInsetSlot(batch,h,x+14,a-2,width-28,42);
-            icon(art.goods[k],x+21,a+5,26);
-            label(getResourceDisplayName(k),x+53,a+1,SMALL,TEXT);
-            String amt=altar.getCurrentOfferedAmount(k)+" / "+d.quota[k];
-            label(amt,x+width-22-width(amt,SMALL),a+1,SMALL,MINT);
-            bar(x+53,a+24,width-75,altar.getCurrentOfferedAmount(k),d.quota[k],MINT);
-            a+=48;
+            if(compact){
+                skin.drawInsetSlot(batch,h,x+14,a-2,width-28,30);
+                icon(art.goods[k],x+19,a+2,22);
+                label(getResourceDisplayName(k),x+46,a,SMALL,TEXT);
+                String amt=altar.getCurrentOfferedAmount(k)+" / "+d.quota[k];
+                label(amt,x+width-22-width(amt,SMALL),a,SMALL,MINT);
+                bar(x+46,a+19,width-68,altar.getCurrentOfferedAmount(k),d.quota[k],MINT);
+                a+=34;
+            }else{
+                skin.drawInsetSlot(batch,h,x+14,a-2,width-28,42);
+                icon(art.goods[k],x+21,a+5,26);
+                label(getResourceDisplayName(k),x+53,a+1,SMALL,TEXT);
+                String amt=altar.getCurrentOfferedAmount(k)+" / "+d.quota[k];
+                label(amt,x+width-22-width(amt,SMALL),a+1,SMALL,MINT);
+                bar(x+53,a+24,width-75,altar.getCurrentOfferedAmount(k),d.quota[k],MINT);
+                a+=48;
+            }
         }
         if(showStruct){
             int curStruct=Math.min(d.builtStructures,d.structureQuota);
             label("Anıt / Yapı Kotası",x+16,a,SMALL,GOLD);
             String st=curStruct+" / "+d.structureQuota;
             label(st,x+width-18-width(st,SMALL),a,SMALL,curStruct>=d.structureQuota?MINT:GOLD);
-            bar(x+16,a+22,width-32,curStruct,d.structureQuota,curStruct>=d.structureQuota?MINT:GOLD);
-            a+=42;
+            bar(x+16,a+(compact?18:22),width-32,curStruct,d.structureQuota,curStruct>=d.structureQuota?MINT:GOLD);
+            a+=compact?30:42;
         }
         if(showSacBtn){
             String sacText=d.sacrifices>0
                     ?("Kurban sun    "+altar.getCurrentCycleSacrifices()+" / "+d.sacrifices)
                     :"Kan Mucizesi (1 Kurban)";
             int sacCol=d.sacrifices>0?RED:RITUAL;
-            if(button(sacText,x+16,a,width-32,32,sacCol)
+            if(button(sacText,x+16,a,width-32,compact?26:32,sacCol)
                     && !g.sacrifice())flash("Kota dolu veya boşta Yugg yok");
-            a+=44;
+            a+=compact?34:44;
         }
-        label("Sonraki lütuf",x+16,a,SMALL,MUTED);
-        label(DivineDemand.nextRewardLabel(n),x+16,a+20,SMALL,GOLD);
-        skin.drawDivider(batch,h,x+16,a+46,width-32);
-        label("Doğum  "+g.births+"    Ölüm  "+g.deaths+"    Göç  +"+g.migrants,x+16,a+56,SMALL,TEXT);
-        label("Panik  "+g.danger+"     Terk  "+g.fled+"     Kavga  "+g.raids,x+16,a+79,SMALL,MUTED);
+        if(compact){
+            label("Lütuf: "+truncateToWidth(DivineDemand.nextRewardLabel(n),SMALL,width-76),x+16,a,SMALL,GOLD);
+            skin.drawDivider(batch,h,x+16,a+22,width-32);
+            label("D "+g.births+"  Ö "+g.deaths+"  G +"+g.migrants,x+16,a+30,SMALL,TEXT);
+            label("P "+g.danger+"  T "+g.fled+"  K "+g.raids,x+16,a+49,SMALL,MUTED);
+        }else{
+            label("Sonraki lütuf",x+16,a,SMALL,MUTED);
+            label(DivineDemand.nextRewardLabel(n),x+16,a+20,SMALL,GOLD);
+            skin.drawDivider(batch,h,x+16,a+46,width-32);
+            label("Doğum  "+g.births+"    Ölüm  "+g.deaths+"    Göç  +"+g.migrants,x+16,a+56,SMALL,TEXT);
+            label("Panik  "+g.danger+"     Terk  "+g.fled+"     Kavga  "+g.raids,x+16,a+79,SMALL,MUTED);
+        }
         if(hover(x,y,width,height))clicked=false;
-        int chosenCount=d.getChosenBlessingCount();
         if(chosenCount>0){
             int b=y+height+10;
-            int rowsShown=Math.min(chosenCount,6);
-            int bh=46+rowsShown*24;
+            int bh=HudLayout.blessingsCardHeight(chosenCount,compact);
             card(x,b,width,bh);
-            label("SEÇİLEN LÜTUFLAR",x+16,b+12,SMALL,GOLD);
-            skin.drawDivider(batch,h,x+16,b+32,width-32);
-            for(int i=0;i<rowsShown;i++){
+            label("SEÇİLEN LÜTUFLAR",x+16,b+(compact?8:12),SMALL,GOLD);
+            skin.drawDivider(batch,h,x+16,b+(compact?26:32),width-32);
+            for(int i=0;i<Math.min(chosenCount,6);i++){
                 byte bid=d.getChosenBlessing(i);
-                label("•   "+Blessings.NAME[bid],x+17,b+39+i*24,SMALL,MINT);
+                if(compact){
+                    int col=i%2,row=i/2;
+                    label("• "+truncateToWidth(Blessings.NAME[bid],SMALL,112),x+12+col*126,b+32+row*20,SMALL,MINT);
+                }else{
+                    label("•   "+Blessings.NAME[bid],x+17,b+39+i*24,SMALL,MINT);
+                }
             }
             if(hover(x,b,width,bh))clicked=false;
         }else if(n>0){
             int b=y+height+10;
-            int bh=46+Math.min(n,6)*21;
+            int bh=compact?HudLayout.blessingsCardHeight(n,true):(46+Math.min(n,6)*21);
             card(x,b,width,bh);
-            label("AÇILAN LÜTUFLAR",x+16,b+12,SMALL,GOLD);
-            skin.drawDivider(batch,h,x+16,b+32,width-32);
-            for(int i=1;i<=Math.min(n,6);i++)label("•   "+DivineDemand.GIFTS[i],x+17,b+39+(i-1)*21,SMALL,MINT);
+            label("AÇILAN LÜTUFLAR",x+16,b+(compact?8:12),SMALL,GOLD);
+            skin.drawDivider(batch,h,x+16,b+(compact?26:32),width-32);
+            for(int i=1;i<=Math.min(n,6);i++){
+                if(compact){
+                    int idx=i-1,col=idx%2,row=idx/2;
+                    label("• "+truncateToWidth(DivineDemand.GIFTS[i],SMALL,112),x+12+col*126,b+32+row*20,SMALL,MINT);
+                }else{
+                    label("•   "+DivineDemand.GIFTS[i],x+17,b+39+(i-1)*21,SMALL,MINT);
+                }
+            }
             if(hover(x,b,width,bh))clicked=false;
         }
     }
@@ -795,10 +1072,10 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void management(){
-        String[] titles={"","İşçiler","İnşa","Depo","Rehber","Maden","Yapı","Fauna","Mağara","Binekler","Kadim Harabe","Zengin Damar","Fauna Yuvası"};
+        String[] titles={"","İşçiler","İnşa","Depo / Ekonomi","Rehber","Maden","Yapı","Fauna","Mağara","Binekler","Kadim Harabe","Zengin Damar","Fauna Yuvası"};
         int height=switch(panel){
             case MINE -> 244+33*g.mines.getUnlockedTunnelCount(selected);
-            case STOCK -> 496;
+            case STOCK -> 516;
             case BUILD -> 522;
             case WORK -> 442;
             case HELP -> 498;
@@ -811,11 +1088,11 @@ public final class MapPreviewApp extends Playfield {
             case LAIR -> 256;
             default -> 180;
         };
-        int width=392;
+        int width=panel==STOCK?416:392;
         if(!Gdx.input.isButtonPressed(Input.Buttons.LEFT))dragging=false;
         if(dragging){px=mx-dragX;py=my-dragY;}
-        px=Math.clamp(px,6,w-width-304);
-        py=Math.clamp(py,64,h-height-62);
+        px=HudLayout.clampPanelX(px,w,width);
+        py=HudLayout.clampPanelY(py,h,height);
         overPanel=hover(px,py,width,height);
         card(px,py,width,height);
         skin.drawPanelHeader(batch,h,px,py,width,titles[panel],art);
@@ -1028,26 +1305,102 @@ public final class MapPreviewApp extends Playfield {
         }
     }
 
+    private static String fmtRate(int val,boolean signed){
+        if(val==0)return "0/dk";
+        if(val>0)return (signed?"+":"")+val+"/dk";
+        return val+"/dk";
+    }
+
     private void storage(int x,int y){
         StorageManager s=g.store;
         if(s.getStorageCount()<=0)return;
         selected=Math.clamp(selected,0,s.getStorageCount()-1);
+        int innerW=376;
+        int bnCount=g.collectBottlenecks(bottleneckMsgs,bottleneckTones);
+        String ecoTabLabel=bnCount>0?("Ekonomi ("+bnCount+")"):"Ekonomi & Darboğaz";
+        int ecoTabColor=bnCount>0?(bottleneckTones[0]==Game.EVENT_TONE_RED?RED:GOLD):MINT;
+        if(button("Stok & Akış",x,y,184,28,stockTab==0?GOLD:TEXT,stockTab==0))stockTab=0;
+        if(button(ecoTabLabel,x+192,y,184,28,stockTab==1?ecoTabColor:(bnCount>0?ecoTabColor:TEXT),stockTab==1))stockTab=1;
+        int ty0=y+36;
+
+        if(stockTab==1){
+            label("DAKİKALIK AKIŞ (SON 60 SN)",x,ty0,SMALL,GOLD);
+            skin.drawDivider(batch,h,x,ty0+20,innerW);
+            label("Kaynak",x+4,ty0+26,SMALL,MUTED);
+            label("Stok",x+140,ty0+26,SMALL,MUTED);
+            label("Üretim",x+194,ty0+26,SMALL,MUTED);
+            label("Tüketim",x+254,ty0+26,SMALL,MUTED);
+            label("Net",x+324,ty0+26,SMALL,MUTED);
+
+            int ecoCount=0;
+            for(byte k=1;k<MAX_ITEM_TYPES;k++){
+                int st=s.getTotalStoredAcrossAll(k);
+                int pr=s.getProducedPerMinute(k);
+                int cs=s.getConsumedPerMinute(k);
+                int rm=g.demand.remaining(k);
+                if(rm>0 || pr>0 || cs>0 || st>0)ecoOrder[ecoCount++]=k;
+            }
+            for(int i=0;i<ecoCount-1;i++){
+                for(int j=i+1;j<ecoCount;j++){
+                    byte a=ecoOrder[i],b=ecoOrder[j];
+                    int sa=(g.demand.remaining(a)>0?10000:0)+((s.getProducedPerMinute(a)+s.getConsumedPerMinute(a))*10)+Math.min(9,s.getTotalStoredAcrossAll(a));
+                    int sb=(g.demand.remaining(b)>0?10000:0)+((s.getProducedPerMinute(b)+s.getConsumedPerMinute(b))*10)+Math.min(9,s.getTotalStoredAcrossAll(b));
+                    if(sb>sa){ecoOrder[i]=b;ecoOrder[j]=a;}
+                }
+            }
+            int shown=Math.min(ecoCount,7);
+            for(int i=0;i<shown;i++){
+                byte k=ecoOrder[i];
+                int ry=ty0+48+i*27;
+                skin.drawInsetSlot(batch,h,x-2,ry-2,innerW+4,24);
+                if(art.goods[k]!=null)icon(art.goods[k],x+2,ry,20);
+                label(truncateToWidth(getResourceDisplayName(k),SMALL,108),x+25,ry+1,SMALL,g.demand.remaining(k)>0?GOLD:TEXT);
+                label(""+s.getTotalStoredAcrossAll(k),x+140,ry+1,SMALL,TEXT);
+                int prod=s.getProducedPerMinute(k);
+                int cons=s.getConsumedPerMinute(k);
+                int net=prod-cons;
+                label(prod>0?("+"+prod+"/dk"):"0/dk",x+194,ry+1,SMALL,prod>0?MINT:MUTED);
+                label(cons>0?("-"+cons+"/dk"):"0/dk",x+254,ry+1,SMALL,cons>0?RED:MUTED);
+                label(fmtRate(net,true),x+324,ry+1,SMALL,net>0?MINT:(net<0?RED:MUTED));
+            }
+            if(shown==0)label("Henüz aktif kaynak akışı yok.",x,ty0+56,SMALL,MUTED);
+
+            int bnY=ty0+246;
+            label("DARBOĞAZLAR ("+bnCount+")",x,bnY,SMALL,bnCount>0?RED:MINT);
+            skin.drawDivider(batch,h,x,bnY+20,innerW);
+            if(bnCount==0){
+                skin.drawInsetSlot(batch,h,x-2,bnY+28,innerW+4,32);
+                box(x+8,bnY+41,6,6,MINT);
+                label("Aktif darboğaz yok — koloni akışı dengeli.",x+22,bnY+34,SMALL,MINT);
+            }else{
+                int bnShown=Math.min(bnCount,5);
+                for(int i=0;i<bnShown;i++){
+                    int ry=bnY+28+i*27;
+                    int col=toneColor(bottleneckTones[i]);
+                    skin.drawInsetSlot(batch,h,x-2,ry-2,innerW+4,24);
+                    box(x+8,ry+7,6,6,col);
+                    label(truncateToWidth(bottleneckMsgs[i],SMALL,innerW-26),x+20,ry+1,SMALL,col);
+                }
+            }
+            return;
+        }
+
         int slot=selected;
         byte lvl=s.getStorageLevel(slot);
         boolean isBuilt=s.isStorageBuilt(slot);
-        label("Depo #"+(slot+1)+"/"+s.getStorageCount()+"  •  "+(isBuilt?("S"+lvl+"  •  "+s.getTotalStoredInSlot(slot)+"/"+s.getCapacity(slot)):("Şantiye %"+s.buildProgressPercent(slot))),x,y,SMALL,GOLD);
+        label("Depo #"+(slot+1)+"/"+s.getStorageCount()+"  •  "+(isBuilt?("S"+lvl+"  •  "+s.getTotalStoredInSlot(slot)+"/"+s.getCapacity(slot)):("Şantiye %"+s.buildProgressPercent(slot))),x,ty0,SMALL,GOLD);
         if(s.getStorageCount()>1){
-            if(button("<",x+262,y-4,26,26,TEXT))selected=(slot+s.getStorageCount()-1)%s.getStorageCount();
-            if(button(">",x+291,y-4,26,26,TEXT))selected=(slot+1)%s.getStorageCount();
-            if(button("Git",x+320,y-4,32,26,GOLD))focus(s.getStorageWorldX(selected),s.getStorageWorldY(selected));
+            if(button("<",x+286,ty0-4,26,26,TEXT))selected=(slot+s.getStorageCount()-1)%s.getStorageCount();
+            if(button(">",x+315,ty0-4,26,26,TEXT))selected=(slot+1)%s.getStorageCount();
+            if(button("Git",x+344,ty0-4,32,26,GOLD))focus(s.getStorageWorldX(selected),s.getStorageWorldY(selected));
         }
-        bar(x,y+25,352,isBuilt?s.getTotalStoredInSlot(slot):s.buildProgressPercent(slot),isBuilt?s.getCapacity(slot):100,isBuilt?MINT:GOLD);
-        int rowY=y+40;
+        bar(x,ty0+25,innerW,isBuilt?s.getTotalStoredInSlot(slot):s.buildProgressPercent(slot),isBuilt?s.getCapacity(slot):100,isBuilt?MINT:GOLD);
+        int rowY=ty0+40;
         if(!isBuilt){
             label("Yugg'lar malzeme taşıyor...",x,rowY+5,SMALL,GOLD);
         }else if(lvl<3){
             int upCost=s.getEffectiveUpgradeCost(lvl);
-            if(button("S"+(lvl+1)+" Yükselt  •  "+upCost+" + "+upCost,x,rowY,214,29,MINT)){
+            if(button("S"+(lvl+1)+" Yükselt  •  "+upCost+" + "+upCost,x,rowY,236,29,MINT)){
                 if(!s.upgradeStorage(slot))flash("Yükseltme için "+upCost+" mermer ve "+upCost+" bazalt gerekli");
                 else {
                     audio.playUi(SoundSystem.SFX_BUILD);
@@ -1059,7 +1412,7 @@ public final class MapPreviewApp extends Playfield {
         }else{
             label("Maksimum seviye (S3)",x,rowY+5,SMALL,GOLD);
         }
-        if((!isBuilt || s.getBuiltStorageCount()>1) && button(isBuilt?"Yık (+%50)":"İptal et",x+224,rowY,128,29,RED)){
+        if((!isBuilt || s.getBuiltStorageCount()>1) && button(isBuilt?"Yık (+%50)":"İptal et",x+246,rowY,130,29,RED)){
             if(s.demolishStorage(g,slot)){
                 audio.playUi(SoundSystem.SFX_STONE);
                 selected=Math.clamp(slot,0,s.getStorageCount()-1);
@@ -1067,27 +1420,40 @@ public final class MapPreviewApp extends Playfield {
                 return;
             }
         }
-        label("Koloni toplamı: "+s.getTotalStoredAcrossAll()+" / "+s.getTotalCapacityAcrossAll(),x,y+76,SMALL,MUTED);
-        skin.drawDivider(batch,h,x,y+94,352);
+        label("Koloni toplamı: "+s.getTotalStoredAcrossAll()+" / "+s.getTotalCapacityAcrossAll(),x,ty0+76,SMALL,MUTED);
+        int sumY=ty0+96;
+        skin.drawInsetSlot(batch,h,x-2,sumY,innerW+4,24);
+        if(bnCount>0){
+            int bCol=toneColor(bottleneckTones[0]);
+            box(x+6,sumY+9,6,6,bCol);
+            label(truncateToWidth(bottleneckMsgs[0],SMALL,innerW-22),x+18,sumY+2,SMALL,bCol);
+        }else{
+            box(x+6,sumY+9,6,6,MINT);
+            label("Darboğaz yok • Akış dengeli",x+18,sumY+2,SMALL,MINT);
+        }
+        if(hit(x-2,sumY,innerW+4,24)){stockTab=1;return;}
         int j=0;
         for(byte i=1;i<MAX_ITEM_TYPES;i++){
             int n=s.getStoredAmount(slot,i);
             int all=s.getTotalStoredAcrossAll(i);
             if(all<=0)continue;
-            int a=x+(j%2)*179,b=y+102+(j/2)*35;
-            skin.drawInsetSlot(batch,h,a-2,b-2,172,30);
-            if(art.goods[i]!=null) icon(art.goods[i],a+2,b+1,24);
-            label(getResourceDisplayName(i),a+30,b+4,SMALL,TEXT);
+            int a=x+(j%2)*191,b=ty0+128+(j/2)*40;
+            skin.drawInsetSlot(batch,h,a-2,b-2,185,35);
+            if(art.goods[i]!=null) icon(art.goods[i],a+2,b+4,24);
+            label(truncateToWidth(getResourceDisplayName(i),SMALL,94),a+30,b-1,SMALL,TEXT);
             String amount=s.getStorageCount()>1?(n+"/"+all):(""+n);
-            label(amount,a+164-width(amount,SMALL),b+4,SMALL,n>0?GOLD:MUTED);
-            if(n>0 && hit(a,b,170,27)){
+            label(amount,a+178-width(amount,SMALL),b-1,SMALL,n>0?GOLD:MUTED);
+            int net=s.getNetPerMinute(i);
+            String rate=fmtRate(net,true);
+            label(rate,a+178-width(rate,SMALL),b+15,SMALL,net>0?MINT:(net<0?RED:MUTED));
+            if(n>0 && hit(a,b,183,33)){
                 int taken=s.withdraw(slot,i,10);
                 if(taken>0)g.events().push(WorldEvents.EVT_SPEND,s.getStorageWorldX(slot)+.5f,s.getStorageWorldY(slot)+.5f,i,taken,0);
                 flash("Stok azaltıldı");
             }
             j++;
         }
-        label("Ürüne tıklayarak seçili depodan 10 birim atabilirsin",x,y+402,SMALL,MUTED);
+        label("Ürüne tıklayarak seçili depodan 10 birim atabilirsin",x,ty0+382,SMALL,MUTED);
     }
 
     private void site(int x,int y){
@@ -1258,8 +1624,8 @@ public final class MapPreviewApp extends Playfield {
                 "Kömür S2, kalay S3, demir S4, Bramit S5, Ramtin S6.",
                 "Depoya taşımak için maden taşıyıcısı ve evcil binekler kullan.",
                 "04    Harita","WASD   Kamera     •     Tekerlek   Yakınlaştır",
-                "M   Makro     H   Katman     G   Izgara     N   Yeni bölge",
-                "Boşluk   Duraklat     F5   Kaydet     Esc   Menü"};
+                "M   Makro     H   Katman     G   Izgara     L   Olay günlüğü",
+                "N   Yeni bölge     Boşluk   Duraklat     F5   Kaydet     Esc   Menü"};
         for(int i=0;i<lines.length;i++){
             boolean header=lines[i].startsWith("0");
             label(lines[i],x,y+40+i*26,header?BODY:SMALL,header?GOLD:TEXT);

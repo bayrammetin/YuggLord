@@ -27,6 +27,37 @@ public final class WorldGrid implements java.io.Serializable {
     private long[] keys;
     private Chunk[] values;
     Chunk[] loadedSlots() { return values; }
+    public int getLoadedChunkSlotCapacity() { return values.length; }
+    public Chunk getLoadedChunkAtSlot(int slot) { return values[slot]; }
+    public void getUnlockedChunkBounds(int[] outMinMax) {
+        if (size == 0) {
+            outMinMax[0] = 0;
+            outMinMax[1] = 0;
+            outMinMax[2] = 0;
+            outMinMax[3] = 0;
+            return;
+        }
+        boolean found = false;
+        int minX = 0, minY = 0, maxX = 0, maxY = 0;
+        for (int i = 0; i < values.length; i++) {
+            Chunk c = values[i];
+            if (c == null) continue;
+            if (!found) {
+                minX = maxX = c.chunkX;
+                minY = maxY = c.chunkY;
+                found = true;
+            } else {
+                if (c.chunkX < minX) minX = c.chunkX;
+                if (c.chunkX > maxX) maxX = c.chunkX;
+                if (c.chunkY < minY) minY = c.chunkY;
+                if (c.chunkY > maxY) maxY = c.chunkY;
+            }
+        }
+        outMinMax[0] = minX;
+        outMinMax[1] = minY;
+        outMinMax[2] = maxX;
+        outMinMax[3] = maxY;
+    }
     private int capacity;
     private int mask;
     private int size;
