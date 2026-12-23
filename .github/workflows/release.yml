@@ -56,7 +56,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: macos-15-intel
             arch: arm64
             mach: arm64
           - os: macos-15-intel
@@ -135,6 +135,10 @@ jobs:
 
           file "$LAUNCHER"
           file "$LAUNCHER" | grep -q "${{ matrix.mach }}"
+
+          LIBJVM="$APP/Contents/runtime/Contents/Home/lib/server/libjvm.dylib"
+          file "$LIBJVM"
+          file "$LIBJVM" | grep -q "${{ matrix.mach }}"
 
           if find "$APP_DIR" -name '*natives-windows*' -o -name '*natives-linux*' | grep -q .; then
             echo "ERROR: Found non-macOS native jars in $APP_DIR" >&2
@@ -251,6 +255,7 @@ jobs:
           fi
 
       - name: Smoke test launcher (--intro-check)
+        if: matrix.arch == 'x64'
         run: |
           python3 - <<'PY'
           import os, subprocess, sys

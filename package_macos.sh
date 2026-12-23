@@ -7,6 +7,7 @@ DEST="build/macos"
 ARCH=""
 APP_VERSION="1.0.0"
 DMG_OUT=""
+ARM64_JDK=""
 FORCE=0
 
 while [[ $# -gt 0 ]]; do
@@ -27,6 +28,10 @@ while [[ $# -gt 0 ]]; do
             DMG_OUT="$2"
             shift 2
             ;;
+        --arm64-jdk)
+            ARM64_JDK="$2"
+            shift 2
+            ;;
         --force)
             FORCE=1
             shift
@@ -38,16 +43,18 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+UNAME_ARCH="$(uname -m)"
+case "$UNAME_ARCH" in
+    arm64|aarch64) HOST_ARCH="arm64" ;;
+    x86_64|amd64) HOST_ARCH="x64" ;;
+    *)
+        echo "Unsupported host architecture: $UNAME_ARCH" >&2
+        exit 1
+        ;;
+esac
+
 if [[ -z "$ARCH" ]]; then
-    UNAME_ARCH="$(uname -m)"
-    case "$UNAME_ARCH" in
-        arm64|aarch64) ARCH="arm64" ;;
-        x86_64|amd64) ARCH="x64" ;;
-        *)
-            echo "Unsupported architecture: $UNAME_ARCH" >&2
-            exit 1
-            ;;
-    esac
+    ARCH="$HOST_ARCH"
 fi
 
 if [[ "$ARCH" != "arm64" && "$ARCH" != "x64" ]]; then
@@ -143,22 +150,87 @@ for sz in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$ICNS"
 
-jpackage \
-    --type app-image \
-    --name YuggLord \
-    --app-version "$APP_VERSION" \
-    --input "$INPUT_DIR" \
-    --main-jar game.jar \
-    --main-class com.yugglord.preview.MapPreviewApp \
-    --dest "$DEST" \
-    --icon "$ICNS" \
-    --mac-package-identifier "com.yugglord.game" \
-    --mac-package-name "Yugg Lord" \
-    --java-options "-XstartOnFirstThread" \
-    --java-options "-Djava.awt.headless=true" \
-    --add-modules java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets
-
 APP_BUNDLE="$DEST/YuggLord.app"
+
+if [[ "$HOST_ARCH" == "x64" && "$ARCH" == "arm64" ]]; then
+    echo "Cross-packaging native macOS arm64 bundle on x64 host..."
+    if [[ -n "$ARM64_JDK" ]]; then
+        ARM64_JDK_HOME="$ARM64_JDK"
+    else
+        ARM64_TAR="$STAGE/temurin-21-mac-arm64.tar.gz"
+        ARM64_DIR="$STAGE/arm64-jdk"
+        mkdir -p "$ARM64_DIR"
+        echo "Downloading Eclipse Adoptium Temurin 21 (macOS aarch64)..."
+        curl -fSL --retry 3 --retry-delay 2 \
+            -o "$ARM64_TAR" \
+            "https://api.adoptium.net/v3/binary/latest/21/ga/mac/aarch64/jdk/hotspot/normal/eclipse"
+        tar -xzf "$ARM64_TAR" -C "$ARM64_DIR"
+        ARM64_JDK_HOME="$(find "$ARM64_DIR" -maxdepth 4 -type d -name Home | head -n 1)"
+    fi
+
+    if [[ -z "$ARM64_JDK_HOME" || ! -d "$ARM64_JDK_HOME/jmods" ]]; then
+        echo "ERROR: Valid arm64 JDK Home (with jmods) not found: $ARM64_JDK_HOME" >&2
+        exit 1
+    fi
+    echo "Using arm64 JDK Home: $ARM64_JDK_HOME"
+
+    ARM64_RUNTIME="$STAGE/runtime-arm64"
+    jlink \
+        --module-path "$ARM64_JDK_HOME/jmods" \
+        --add-modules java.base,java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets \
+        --strip-debug --no-man-pages --no-header-files --strip-native-commands \
+        --output "$ARM64_RUNTIME"
+
+    jpackage \
+        --type app-image \
+        --name YuggLord \
+        --app-version "$APP_VERSION" \
+        --input "$INPUT_DIR" \
+        --main-jar game.jar \
+        --main-class com.yugglord.preview.MapPreviewApp \
+        --dest "$DEST" \
+        --icon "$ICNS" \
+        --mac-package-identifier "com.yugglord.game" \
+        --mac-package-name "Yugg Lord" \
+        --java-options "-XstartOnFirstThread" \
+        --java-options "-Djava.awt.headless=true" \
+        --runtime-image "$ARM64_RUNTIME"
+
+    JMOD_EXT="$STAGE/jmod-ext"
+    mkdir -p "$JMOD_EXT"
+    jmod extract --dir "$JMOD_EXT" "$ARM64_JDK_HOME/jmods/jdk.jpackage.jmod"
+    ARM64_LAUNCHER="$(find "$JMOD_EXT" -type f -name 'jpackageapplauncher' | head -n 1)"
+    if [[ -z "$ARM64_LAUNCHER" || ! -f "$ARM64_LAUNCHER" ]]; then
+        echo "ERROR: Could not locate arm64 jpackageapplauncher inside jdk.jpackage.jmod" >&2
+        exit 1
+    fi
+    cp "$ARM64_LAUNCHER" "$APP_BUNDLE/Contents/MacOS/YuggLord"
+    chmod 755 "$APP_BUNDLE/Contents/MacOS/YuggLord"
+
+    while IFS= read -r -d '' bin; do
+        info="$(file "$bin")"
+        if [[ "$info" == *Mach-O* && "$info" != *arm64* ]]; then
+            echo "ERROR: Non-arm64 Mach-O binary found in arm64 bundle: $bin ($info)" >&2
+            exit 1
+        fi
+    done < <(find "$APP_BUNDLE" -type f \( -name '*.dylib' -o -path '*/Contents/MacOS/*' \) -print0)
+    echo "Verified all Mach-O executables and dylibs in bundle include arm64."
+else
+    jpackage \
+        --type app-image \
+        --name YuggLord \
+        --app-version "$APP_VERSION" \
+        --input "$INPUT_DIR" \
+        --main-jar game.jar \
+        --main-class com.yugglord.preview.MapPreviewApp \
+        --dest "$DEST" \
+        --icon "$ICNS" \
+        --mac-package-identifier "com.yugglord.game" \
+        --mac-package-name "Yugg Lord" \
+        --java-options "-XstartOnFirstThread" \
+        --java-options "-Djava.awt.headless=true" \
+        --add-modules java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets
+fi
 
 codesign --force --deep --sign - "$APP_BUNDLE"
 codesign --verify --deep --strict "$APP_BUNDLE"
