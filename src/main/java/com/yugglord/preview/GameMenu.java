@@ -11,16 +11,23 @@ import java.util.Locale;
 
 /** Oyunun üstünde açılan ekranlar: duraklatma menüsü, kayıt yuvaları ve kaydedilmemiş ilerleme sorusu. */
 final class GameMenu {
-    static final int CLOSED = 0, PAUSE = 1, SAVE = 2, LOAD = 3, CONFIRM = 4;
-    /** Yuva ekranı ana menüden açıldıysa geri dönülecek yer. */
+    static final int CLOSED = 0, PAUSE = 1, SAVE = 2, LOAD = 3, CONFIRM = 4, SETTINGS = 5, KEYS = 6;
+    /** Yuva veya ayar ekranı ana menüden açıldıysa geri dönülecek yer. */
     static final int INTRO = -1;
 
     private static final DateTimeFormatter DATE =
             DateTimeFormatter.ofPattern("d MMMM yyyy  HH:mm", Locale.forLanguageTag("tr"));
 
+    private static final String[] ACTION_NAMES = {"Kamera yukarı", "Kamera aşağı", "Kamera sola", "Kamera sağa", "Duraklat", "Kaydet",
+            "İşçiler", "İnşa", "Depo", "Binekler", "İlk mağara", "Son bölgenin mağarası", "Sunağa dön", "Makro görünüm",
+            "Harita katmanı", "Izgara", "Olay günlüğü", "Ses aç / kapat", "Yardım"};
+
     private final MapPreviewApp app;
     private final SaveSlots.Info[] infos = new SaveSlots.Info[SaveSlots.COUNT];
-    private int screen = CLOSED, slotsBack, confirmBack;
+    private int screen = CLOSED, slotsBack, confirmBack, settingsBack;
+    /** Yeni tuşu beklenen işlev; yoksa -1. */
+    private int binding = -1;
+    private String keyNote = "";
     private int armed = SaveSlots.NONE;
     private Runnable pending;
 
@@ -49,6 +56,17 @@ final class GameMenu {
 
     void openLoad(int back) {
         openSlots(LOAD, back);
+    }
+
+    void openSettings(int back) {
+        screen = SETTINGS;
+        settingsBack = back;
+    }
+
+    void openKeys() {
+        screen = KEYS;
+        binding = -1;
+        keyNote = "";
     }
 
     private void openSlots(int kind, int back) {
@@ -87,6 +105,18 @@ final class GameMenu {
                     screen = slotsBack;
                 }
             }
+            case SETTINGS -> {
+                if (settingsBack == INTRO) {
+                    close();
+                    app.returnToIntroMenu();
+                } else {
+                    screen = settingsBack;
+                }
+            }
+            case KEYS -> {
+                if (binding >= 0) binding = -1;
+                else screen = SETTINGS;
+            }
             case CONFIRM -> {
                 pending = null;
                 // Yuva ekranı arada değişmiş olabilir; özetler tazelensin
@@ -104,12 +134,14 @@ final class GameMenu {
             case PAUSE -> pause();
             case SAVE, LOAD -> slots();
             case CONFIRM -> confirm();
+            case SETTINGS -> settings();
+            case KEYS -> keys();
         }
         if (screen == shown && app.escape()) back();
     }
 
     private void pause() {
-        int cw = 340, ch = 366, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
+        int cw = 340, ch = 412, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
         app.card(x, y, cw, ch);
         app.center("Oyun duraklatıldı", app.w / 2, y + 20, HEADER, GOLD);
         app.skin.drawDivider(app.batch, app.h, x + 24, y + 58, cw - 48);
@@ -117,11 +149,102 @@ final class GameMenu {
         if (app.menuButton("Oyuna dön", bx, by, bw, 40)) close();
         else if (app.menuButton("Kaydet", bx, by + 46, bw, 40)) openSave(PAUSE);
         else if (app.menuButton("Kayıt yükle", bx, by + 92, bw, 40)) openLoad(PAUSE);
-        else if (app.menuButton("Yeni oyun", bx, by + 138, bw, 40)) {
+        else if (app.menuButton("Ayarlar", bx, by + 138, bw, 40)) openSettings(PAUSE);
+        else if (app.menuButton("Yeni oyun", bx, by + 184, bw, 40)) {
             close();
             app.openLordSelection();
-        } else if (app.menuButton("Ana menü", bx, by + 184, bw, 40)) guard(app::leaveToMainMenu);
-        else if (app.menuButton("Oyundan çık", bx, by + 230, bw, 40)) guard(app::quit);
+        } else if (app.menuButton("Ana menü", bx, by + 230, bw, 40)) guard(app::leaveToMainMenu);
+        else if (app.menuButton("Oyundan çık", bx, by + 276, bw, 40)) guard(app::quit);
+    }
+
+    private void settings() {
+        Settings s = app.settings;
+        boolean intro = settingsBack == INTRO;
+        int cw = 560, ch = 430, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
+        app.card(x, y, cw, ch);
+        app.center("Ayarlar", app.w / 2, y + 16, HEADER, GOLD);
+        app.skin.drawDivider(app.batch, app.h, x + 24, y + 52, cw - 48);
+        int row = y + 66, lx = x + 30, rx = x + cw - 30;
+        volume("Ortam ve müzik", app.audio.ambientPercent(), lx, rx, row, app.audio::stepAmbientLevel);
+        volume("Efekt sesleri", app.audio.sfxPercent(), lx, rx, row + 42, app.audio::stepSfxLevel);
+        if (toggle("Tam ekran", s.fullscreen, lx, rx, row + 84)) app.showFullscreen(!s.fullscreen);
+        if (toggle("Harita ızgarası", app.grid, lx, rx, row + 126)) app.grid = !app.grid;
+        int applied = Math.round(app.ui * 100);
+        if (choice("Arayüz ve yazı boyutu", "%" + s.textScale + (applied < s.textScale ? "  (ekrana sığan %" + applied + ")" : ""),
+                lx, rx, row + 168)) {
+            s.nextTextScale();
+            app.fitWindow();
+        }
+        if (toggle("Renk körlüğü paleti", s.colorBlind, lx, rx, row + 210)) {
+            s.colorBlind = !s.colorBlind;
+            palette(s.colorBlind);
+        }
+        if (choice("Tuşlar", "Tuşları değiştir", lx, rx, row + 252)) openKeys();
+        int by = y + ch - 54;
+        if (intro && app.button("Açılışı izle", lx, by, 150, 34, TEXT)) {
+            close();
+            app.replayIntro();
+        } else if (app.button("Geri", intro ? rx - 150 : app.w / 2 - 75, by, 150, 34, GOLD)) back();
+    }
+
+    private interface Step {
+        void by(float delta);
+    }
+
+    private void volume(String name, int percent, int lx, int rx, int y, Step step) {
+        app.label(name, lx, y + 6, BODY, TEXT);
+        if (app.button("–", rx - 250, y, 34, 30, TEXT)) step.by(-.25f);
+        app.skin.drawBar(app.batch, app.h, rx - 206, y + 11, 110, 8, percent, 100, BAR_GOLD);
+        String value = percent == 0 ? "Kapalı" : "%" + percent;
+        app.center(value, rx - 66, y + 7, SMALL, percent == 0 ? MUTED : GOLD);
+        if (app.button("+", rx - 34, y, 34, 30, TEXT)) step.by(.25f);
+    }
+
+    private boolean toggle(String name, boolean on, int lx, int rx, int y) {
+        app.label(name, lx, y + 6, BODY, TEXT);
+        return app.button(on ? "Açık" : "Kapalı", rx - 250, y, 250, 30, on ? MINT : MUTED);
+    }
+
+    private boolean choice(String name, String value, int lx, int rx, int y) {
+        app.label(name, lx, y + 6, BODY, TEXT);
+        return app.button(value, rx - 250, y, 250, 30, GOLD);
+    }
+
+    private void keys() {
+        Settings s = app.settings;
+        int rows = (Settings.ACTIONS + 1) / 2, cw = 700, ch = 150 + rows * 36, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
+        app.card(x, y, cw, ch);
+        app.center("Tuşlar", app.w / 2, y + 16, HEADER, GOLD);
+        app.skin.drawDivider(app.batch, app.h, x + 24, y + 52, cw - 48);
+        for (int a = 0; a < Settings.ACTIONS; a++) {
+            int kx = x + 26 + a / rows * 330, ky = y + 64 + a % rows * 36;
+            app.label(ACTION_NAMES[a], kx, ky + 6, SMALL, TEXT);
+            if (app.button(binding == a ? "Tuşa bas…" : s.keyName(a), kx + 178, ky, 140, 28, binding == a ? MINT : GOLD)) {
+                binding = a;
+                keyNote = "";
+                return; // Tıklamayla aynı karede basılan tuş atanmasın
+            }
+        }
+        if (binding >= 0) capture(s);
+        String note = keyNote.isEmpty() ? "Dolu bir tuş seçersen iki işlev yer değiştirir. Yön tuşları her zaman çalışır." : keyNote;
+        app.center(note, app.w / 2, y + ch - 78, SMALL, MUTED);
+        if (app.button("Varsayılana dön", x + 26, y + ch - 52, 170, 34, TEXT)) {
+            s.resetKeys();
+            binding = -1;
+        } else if (app.button("Geri", x + cw - 176, y + ch - 52, 150, 34, GOLD)) {
+            binding = -1;
+            back();
+        }
+    }
+
+    private void capture(Settings s) {
+        for (int code = 1; code < 256; code++) {
+            if (!app.key(code) || code == com.badlogic.gdx.Input.Keys.ESCAPE) continue;
+            if (s.bind(binding, code)) keyNote = "";
+            else keyNote = "Bu tuş sabit, başka bir tuş seç";
+            binding = -1;
+            return;
+        }
     }
 
     private void slots() {

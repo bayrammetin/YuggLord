@@ -21,7 +21,7 @@ import java.util.Comparator;
  * Logical canvas: 1000 x 562 (2x2 chunky pixel grid, zero extra text or watermarks).
  */
 public final class IntroScreen extends ScreenAdapter {
-    static final int ACTION_NONE = 0, ACTION_NEW_GAME = 1, ACTION_CONTINUE = 2;
+    static final int ACTION_NONE = 0, ACTION_NEW_GAME = 1, ACTION_CONTINUE = 2, ACTION_SETTINGS = 3;
 
     private static final int W = 1000, H = 562;
     private static final int RIDGE_H = 580;
@@ -75,13 +75,7 @@ public final class IntroScreen extends ScreenAdapter {
     interface Listener {
         void onTap();
         boolean isMuted();
-        void setMuted(boolean muted);
         float getAmbientLevel();
-        void setAmbientLevel(float level);
-        float getSfxLevel();
-        void setSfxLevel(float level);
-        boolean isGridEnabled();
-        void setGridEnabled(boolean enabled);
     }
 
     private final Art art;
@@ -104,7 +98,7 @@ public final class IntroScreen extends ScreenAdapter {
     private final ColonistDraw[] colonistDraws = new ColonistDraw[COLONISTS.length];
 
     private float elapsed;
-    private boolean paused, settingsOpen;
+    private boolean paused;
     private int hoverBtn = -1;
     private int pendingAction = ACTION_NONE;
 
@@ -220,7 +214,6 @@ public final class IntroScreen extends ScreenAdapter {
     void openAtMenu() {
         elapsed = MENU_READY_TIME;
         pendingAction = ACTION_NONE;
-        settingsOpen = false;
         paused = false;
         resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         if (drums != null) {
@@ -234,7 +227,6 @@ public final class IntroScreen extends ScreenAdapter {
     public void show() {
         elapsed = 0f;
         pendingAction = ACTION_NONE;
-        settingsOpen = false;
         paused = false;
         resize(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         if (drums != null) {
@@ -288,19 +280,6 @@ public final class IntroScreen extends ScreenAdapter {
             return;
         }
 
-        if (settingsOpen) {
-            hoverBtn = -1;
-            if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE) || rightClick) {
-                settingsOpen = false;
-                listener.onTap();
-                return;
-            }
-            if (leftClick) {
-                handleSettingsClick(mx, my);
-            }
-            return;
-        }
-
         int found = -1;
         for (int i = 0; i < BUTTON_BOXES.length; i++) {
             int[] b = BUTTON_BOXES[i];
@@ -319,55 +298,9 @@ public final class IntroScreen extends ScreenAdapter {
             switch (hoverBtn) {
                 case 0 -> pendingAction = ACTION_NEW_GAME;
                 case 1 -> pendingAction = ACTION_CONTINUE;
-                case 2 -> settingsOpen = true;
+                case 2 -> pendingAction = ACTION_SETTINGS;
             }
         }
-    }
-
-    private void handleSettingsClick(float mx, float my) {
-        int pw = 360, ph = 340;
-        int px = (W - pw) / 2, py = (H - ph) / 2;
-        if (mx < px || mx > px + pw || my < py || my > py + ph) {
-            settingsOpen = false;
-            listener.onTap();
-            return;
-        }
-        int bx = px + 24, bw = pw - 48, bh = 32;
-        if (inBox(mx, my, bx, py + 64, bw, bh)) {
-            listener.setMuted(!listener.isMuted());
-            listener.onTap();
-        } else if (inBox(mx, my, bx, py + 102, bw, bh)) {
-            float cur = listener.getAmbientLevel();
-            float next = cur >= 0.99f ? 0f : Math.min(1f, Math.round((cur + 0.25f) * 4f) / 4f);
-            listener.setAmbientLevel(next);
-            listener.onTap();
-        } else if (inBox(mx, my, bx, py + 140, bw, bh)) {
-            float cur = listener.getSfxLevel();
-            float next = cur >= 0.99f ? 0f : Math.min(1f, Math.round((cur + 0.25f) * 4f) / 4f);
-            listener.setSfxLevel(next);
-            listener.onTap();
-        } else if (inBox(mx, my, bx, py + 178, bw, bh)) {
-            if (Gdx.graphics.isFullscreen()) {
-                Gdx.graphics.setWindowedMode(1280, 760);
-            } else {
-                Gdx.graphics.setFullscreenMode(Gdx.graphics.getDisplayMode());
-            }
-            listener.onTap();
-        } else if (inBox(mx, my, bx, py + 216, bw, bh)) {
-            listener.setGridEnabled(!listener.isGridEnabled());
-            listener.onTap();
-        } else if (inBox(mx, my, bx, py + 270, 184, bh)) {
-            settingsOpen = false;
-            elapsed = 0f;
-            listener.onTap();
-        } else if (inBox(mx, my, bx + 194, py + 270, bw - 194, bh)) {
-            settingsOpen = false;
-            listener.onTap();
-        }
-    }
-
-    private static boolean inBox(float mx, float my, int x, int y, int w, int h) {
-        return mx >= x && mx <= x + w && my >= y && my <= y + h;
     }
 
     private void mixMusic() {
@@ -469,11 +402,6 @@ public final class IntroScreen extends ScreenAdapter {
         // 5. Settled Main Menu: Blur-to-sharp YUGG LORD Logo + 3 Obsidian Buttons
         if (t >= 11.3f) {
             drawMainMenuUI(t);
-        }
-
-        // 6. Optional Settings Modal (only when "Ayarlar" is clicked)
-        if (settingsOpen) {
-            drawSettingsModal();
         }
 
         // Stepped 16-bit opening fade-in from black (0.0s .. 0.85s)
@@ -704,52 +632,12 @@ public final class IntroScreen extends ScreenAdapter {
             float bx = b[0], by = b[1] + slideY;
 
             rect(bx + 14, by + b[3] - 3, b[2] - 28, 4, 0x040508, 0.55f * btnAppear);
-            int tint = (hoverBtn == i && !settingsOpen && btnAppear > 0.95f) ? 0xffffff : 0xf3efe8;
+            int tint = (hoverBtn == i && btnAppear > 0.95f) ? 0xffffff : 0xf3efe8;
             draw(buttons[i], bx, by, b[2], b[3], tint, btnAppear);
 
-            if (hoverBtn == i && !settingsOpen && btnAppear > 0.95f) {
+            if (hoverBtn == i && btnAppear > 0.95f) {
                 frame2px(Math.round(bx + 13), Math.round(by + 5), b[2] - 26, b[3] - 10, 0xe8ba70);
             }
-        }
-    }
-
-    private void drawSettingsModal() {
-        rect(0, 0, W, H, 0x04060c, 0.76f);
-        int pw = 360, ph = 340;
-        int px = (W - pw) / 2, py = (H - ph) / 2;
-        skin.drawPanel(batch, H, px, py, pw, ph);
-        skin.drawPanelHeader(batch, H, px, py, pw, "Ayarlar", art);
-
-        int bx = px + 24, bw = pw - 48, bh = 32;
-        int ambPct = Math.round(listener.getAmbientLevel() * 100f);
-        int sfxPct = Math.round(listener.getSfxLevel() * 100f);
-        drawModalButton("Tüm Sesler:   " + (listener.isMuted() ? "Kapalı" : "Açık"), bx, py + 64, bw, bh, !listener.isMuted());
-        drawModalButton("Ortam / Müzik:   " + (ambPct == 0 ? "Kapalı" : "%" + ambPct), bx, py + 102, bw, bh, ambPct > 0);
-        drawModalButton("Efekt Sesleri:   " + (sfxPct == 0 ? "Kapalı" : "%" + sfxPct), bx, py + 140, bw, bh, sfxPct > 0);
-        drawModalButton("Görünüm:   " + (Gdx.graphics.isFullscreen() ? "Tam Ekran" : "Pencere (1280×760)"), bx, py + 178, bw, bh, false);
-        drawModalButton("Harita Izgarası:   " + (listener.isGridEnabled() ? "Açık" : "Kapalı"), bx, py + 216, bw, bh, listener.isGridEnabled());
-        skin.drawDivider(batch, H, bx, py + 258, bw);
-        drawModalButton("Açılışı İzle", bx, py + 270, 184, bh, false);
-        drawModalButton("Kapat", bx + 194, py + 270, bw - 194, bh, true);
-    }
-
-    private void drawModalButton(String text, int x, int y, int w, int h, boolean accent) {
-        boolean hot = inBox(pointer.x, H - pointer.y, x, y, w, h);
-        skin.drawButton(batch, H, x, y, w, h, hot, false, accent ? Playfield.GOLD : Playfield.TEXT);
-        drawCenteredText(text, x + w / 2, y + 7, Art.SMALL, hot ? 0xfff5dc : (accent ? Playfield.GOLD : Playfield.TEXT));
-    }
-
-    private void drawCenteredText(String s, int cx, int y, int style, int rgb) {
-        int total = 0;
-        for (int i = 0; i < s.length(); i++) total += art.advances[style][s.charAt(i)];
-        int x = cx - total / 2;
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            TextureRegion g = art.glyphs[style][c];
-            if (g != null) {
-                draw(g, x - 2, y, g.getRegionWidth(), g.getRegionHeight(), rgb, 1f);
-            }
-            x += art.advances[style][c];
         }
     }
 

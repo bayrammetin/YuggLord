@@ -34,8 +34,13 @@ public final class HudLayout {
     private HudLayout() {}
 
     public static float computeUiScale(int physW, int physH) {
+        return computeUiScale(physW, physH, 1f);
+    }
+
+    /** @param wanted istenen arayüz ve yazı büyüklüğü; en küçük yerleşim pencereye sığmıyorsa sığan ölçeğe iner */
+    public static float computeUiScale(int physW, int physH, float wanted) {
         if (physW <= 0 || physH <= 0) return 1f;
-        float ui = Math.min(1f, Math.min(physW / (float) MIN_VIRTUAL_W, physH / (float) MIN_VIRTUAL_H));
+        float ui = Math.min(wanted, Math.min(physW / (float) MIN_VIRTUAL_W, physH / (float) MIN_VIRTUAL_H));
         return ui <= 0f ? 1f : ui;
     }
 

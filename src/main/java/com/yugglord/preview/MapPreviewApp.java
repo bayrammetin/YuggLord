@@ -66,7 +66,8 @@ public final class MapPreviewApp extends Playfield {
     private boolean touched,offeringDone,quitting,checkMenu;
     private int menuCapture;
     private final GameMenu overlay=new GameMenu(this);
-    private final SoundSystem audio=new SoundSystem();
+    final SoundSystem audio=new SoundSystem();
+    private float settingsAge;
 
     private void cue(int id){
         audio.playUi(id);
@@ -108,6 +109,9 @@ public final class MapPreviewApp extends Playfield {
         g=new Game(0);
         resetAtmosphere(g);
         audio.load(interactive());
+        Path file=SAVE.resolveSibling("settings.properties");
+        settings=interactive()?Settings.load(file):new Settings(file);
+        applySettings();
         engine.registerSystem(t->{
             if(win || g.gameOver)return;
             int n=g.demand.level();
@@ -135,13 +139,7 @@ public final class MapPreviewApp extends Playfield {
             intro=new IntroScreen(art,skin,batch,!checkIntro,new IntroScreen.Listener(){
                 @Override public void onTap(){audio.playUi(SoundSystem.SFX_TAP);}
                 @Override public boolean isMuted(){return audio.isAllMuted();}
-                @Override public void setMuted(boolean m){audio.setAllMuted(m);}
                 @Override public float getAmbientLevel(){return audio.isAmbientMuted()?0f:audio.getAmbientLevel();}
-                @Override public void setAmbientLevel(float level){audio.setAmbientLevel(level);}
-                @Override public float getSfxLevel(){return audio.isSfxMuted()?0f:audio.getSfxLevel();}
-                @Override public void setSfxLevel(float level){audio.setSfxLevel(level);}
-                @Override public boolean isGridEnabled(){return grid;}
-                @Override public void setGridEnabled(boolean e){grid=e;}
             });
             introActive=true;
             intro.show();
@@ -157,6 +155,60 @@ public final class MapPreviewApp extends Playfield {
             g.demand.pendingChoices[2]=Blessings.SANCTUARY_HYMN;
             g.demand.pendingChoiceCount=3;
         }
+    }
+
+    private void applySettings(){
+        audio.setAmbientLevel(settings.ambient/100f);
+        audio.setSfxLevel(settings.sfx/100f);
+        if(settings.ambientMuted)audio.setAmbientMuted(true);
+        if(settings.sfxMuted)audio.setSfxMuted(true);
+        grid=settings.grid;
+        palette(settings.colorBlind);
+        if(interactive() && settings.fullscreen)showFullscreen(true);
+        else if(settings.textScale>100)fitWindow();
+    }
+
+    /** Ses ve ızgara oyunun her yerinden değişebilir; ayar dosyası son durumu yarım saniye sonra yazar. */
+    private void syncSettings(float dt){
+        if(!interactive())return;
+        settings.ambient=Math.round(audio.getAmbientLevel()*100f);
+        settings.sfx=Math.round(audio.getSfxLevel()*100f);
+        settings.ambientMuted=audio.isAmbientMuted();
+        settings.sfxMuted=audio.isSfxMuted();
+        settings.grid=grid;
+        settingsAge=settings.changed()?settingsAge+dt:0f;
+        if(settingsAge>.5f)saveSettings();
+    }
+    private void saveSettings(){
+        settingsAge=-10f; // Yazılamayan klasörde her kare yeniden denenmesin
+        try{settings.save();}
+        catch(IOException e){flash("Ayarlar yazılamadı");e.printStackTrace();}
+    }
+
+    void showFullscreen(boolean on){
+        settings.fullscreen=on;
+        // Pencere boyutu değişince hemen yeni kare çizilir; süren çizimin ortasında yapılamaz
+        Gdx.app.postRunnable(()->{
+            if(on)Gdx.graphics.setFullscreenMode(Gdx.graphics.getDisplayMode());
+            else if(Gdx.graphics.isFullscreen())Gdx.graphics.setWindowedMode(1280,760);
+        });
+        if(!on)fitWindow();
+    }
+    /** Büyük yazının sığması için pencereyi ekran elverdiğince büyütür. */
+    void fitWindow(){
+        Gdx.app.postRunnable(this::growWindow);
+    }
+    private void growWindow(){
+        if(!interactive() || Gdx.graphics.isFullscreen())return;
+        var screen=Gdx.graphics.getDisplayMode();
+        int a=Math.min(screen.width,HudLayout.MIN_VIRTUAL_W*settings.textScale/100);
+        int b=Math.min(screen.height-90,HudLayout.MIN_VIRTUAL_H*settings.textScale/100);
+        int ww=Gdx.graphics.getWidth(),wh=Gdx.graphics.getHeight();
+        if(ww<a || wh<b)Gdx.graphics.setWindowedMode(Math.max(ww,a),Math.max(wh,b));
+    }
+    void replayIntro(){
+        introActive=true;
+        intro.show();
     }
 
     /** Pencerede gerçekten oynanıyor; ekran görüntüsü kipleri değil. */
@@ -273,6 +325,7 @@ public final class MapPreviewApp extends Playfield {
     }
 
     @Override public void dispose(){
+        if(interactive() && settings.changed())saveSettings();
         if(intro!=null){
             intro.hide();
             intro.dispose();
@@ -311,7 +364,8 @@ public final class MapPreviewApp extends Playfield {
         introActive=true;
         intro.openAtMenu();
     }
-    private boolean key(int code){return Gdx.input.isKeyJustPressed(code);}
+    private boolean act(int action){return key(settings.keys[action]);}
+    boolean key(int code){return Gdx.input.isKeyJustPressed(code);}
     /** Menüyü açan Esc basışı aynı karede menüyü geri kapatmasın. */
     boolean escape(){return !escUsed && key(ESCAPE);}
     private boolean held(int code){return Gdx.input.isKeyPressed(code);}
@@ -359,26 +413,26 @@ public final class MapPreviewApp extends Playfield {
 
     private void keys(float dt){
         float speed=(held(SHIFT_LEFT)?910:440)*dt/tile;
-        if(held(A)||held(LEFT))cx-=speed;
-        if(held(D)||held(RIGHT))cx+=speed;
-        if(held(W)||held(UP))cy-=speed;
-        if(held(S)||held(DOWN))cy+=speed;
-        if(key(SPACE))engine.getClock().setPaused(!engine.getClock().isPaused());
+        if(held(settings.keys[Settings.LEFT])||held(LEFT))cx-=speed;
+        if(held(settings.keys[Settings.RIGHT])||held(RIGHT))cx+=speed;
+        if(held(settings.keys[Settings.UP])||held(UP))cy-=speed;
+        if(held(settings.keys[Settings.DOWN])||held(DOWN))cy+=speed;
+        if(act(Settings.PAUSE))engine.getClock().setPaused(!engine.getClock().isPaused());
         if(key(F11))debug=!debug;
-        if(key(G))grid=!grid;
-        if(key(L))logExpanded=!logExpanded;
-        if(key(V)){audio.toggleAllMuted();flash(audio.isAllMuted()?"Ses kapalı":"Ses açık");}
-        if(key(M))tile=tile<18?43:9;
-        if(key(H))mode=(mode+1)%MODES.length;
-        if(key(HOME))focus(32,32);
-        if(key(C))cave(0,0);
-        if(key(N))cave(g.newestX,g.newestY);
-        if(key(F5))quickSave();
-        if(key(TAB))open(panel==WORK?0:WORK);
-        if(key(B))open(panel==BUILD?0:BUILD);
-        if(key(I)){if(selected<0||selected>=g.store.getStorageCount())selected=0;open(panel==STOCK?0:STOCK);}
-        if(key(P))open(panel==MOUNTS?0:MOUNTS);
-        if(key(F1))open(panel==HELP?0:HELP);
+        if(act(Settings.GRID))grid=!grid;
+        if(act(Settings.LOG))logExpanded=!logExpanded;
+        if(act(Settings.MUTE)){audio.toggleAllMuted();flash(audio.isAllMuted()?"Ses kapalı":"Ses açık");}
+        if(act(Settings.MACRO))tile=tile<18?43:9;
+        if(act(Settings.LAYER))mode=(mode+1)%MODES.length;
+        if(act(Settings.HOME))focus(32,32);
+        if(act(Settings.CAVE))cave(0,0);
+        if(act(Settings.NEW_CAVE))cave(g.newestX,g.newestY);
+        if(act(Settings.SAVE))quickSave();
+        if(act(Settings.WORKERS))open(panel==WORK?0:WORK);
+        if(act(Settings.BUILD))open(panel==BUILD?0:BUILD);
+        if(act(Settings.STOCK)){if(selected<0||selected>=g.store.getStorageCount())selected=0;open(panel==STOCK?0:STOCK);}
+        if(act(Settings.MOUNTS))open(panel==MOUNTS?0:MOUNTS);
+        if(act(Settings.HELP))open(panel==HELP?0:HELP);
         if(key(ESCAPE)){
             if(audioPopup)audioPopup=false;
             else if(dropdown>=0)dropdown=-1;
@@ -402,6 +456,7 @@ public final class MapPreviewApp extends Playfield {
     @Override public void render(){
         float dt=Math.min(.2f,Gdx.graphics.getDeltaTime());
         if(Gdx.graphics.getWidth()<1 || Gdx.graphics.getHeight()<1)return;
+        syncSettings(dt);
         if(introActive && intro!=null){
             audio.update(g,dt,true,true,false,cx,cy,0,0,0,0);
             if(checkIntro){
@@ -415,6 +470,10 @@ public final class MapPreviewApp extends Playfield {
                 if(act==IntroScreen.ACTION_NEW_GAME){
                     leaveIntro();
                     menu=true;
+                }else if(act==IntroScreen.ACTION_SETTINGS){
+                    leaveIntro();
+                    menu=true;
+                    overlay.openSettings(GameMenu.INTRO);
                 }else if(act==IntroScreen.ACTION_CONTINUE){
                     leaveIntro();
                     menu=true;
@@ -523,6 +582,8 @@ public final class MapPreviewApp extends Playfield {
             case 0 -> overlay.openSave(GameMenu.PAUSE);
             case 1 -> overlay.openLoad(GameMenu.PAUSE);
             case 2 -> overlay.guard(()->{});
+            case 3 -> {overlay.close();overlay.openSettings(GameMenu.PAUSE);}
+            case 4 -> overlay.openKeys();
             default -> Gdx.app.exit();
         }
     }
@@ -827,7 +888,7 @@ public final class MapPreviewApp extends Playfield {
             }
             return;
         }
-        label("OLAY GÜNLÜĞÜ (L)",lx+12,ly+6,SMALL,GOLD);
+        label("OLAY GÜNLÜĞÜ ("+settings.keyName(Settings.LOG)+")",lx+12,ly+6,SMALL,GOLD);
         if(button("–",lx+lw-28,ly+4,22,22,GOLD)){
             logExpanded=false;
             overPanel=true;
@@ -887,7 +948,7 @@ public final class MapPreviewApp extends Playfield {
         label("REHBER   "+(g.guideStep+1)+" / "+Guide.DONE,x+14,y+10,SMALL,MUTED);
         if(button("Atla",x+cw-66,y+8,54,24,MUTED)){
             Guide.skip(g);
-            flash("Rehber kapatıldı • F1 ile kontrollere bakabilirsin");
+            flash("Rehber kapatıldı • "+settings.keyName(Settings.HELP)+" ile kontrollere bakabilirsin");
         }else{
             label(Guide.TITLES[g.guideStep],x+14,y+33,BODY,GOLD);
             for(int i=0;i<lines.length;i++)label(lines[i],x+14,y+58+i*19,SMALL,TEXT);
@@ -1053,7 +1114,7 @@ public final class MapPreviewApp extends Playfield {
         bar(ax+112,ay+129,114,sfxPct,100,MINT);
         if(button("+",ax+232,ay+120,28,26,TEXT))audio.stepSfxLevel(0.25f);
 
-        if(button(audio.isAllMuted()?"Tüm Sesleri Aç   (V)":"Tüm Sesleri Kapat   (V)",ax+14,ay+152,aw-28,26,audio.isAllMuted()?MINT:RED))
+        if(button((audio.isAllMuted()?"Tüm Sesleri Aç   (":"Tüm Sesleri Kapat   (")+settings.keyName(Settings.MUTE)+")",ax+14,ay+152,aw-28,26,audio.isAllMuted()?MINT:RED))
             audio.toggleAllMuted();
         if(hover(ax,ay,aw,ah)){overPanel=true;clicked=false;}
         else if(clicked){audioPopup=false;clicked=false;}
@@ -1835,21 +1896,23 @@ public final class MapPreviewApp extends Playfield {
         }
     }
 
+    /** Tek harfli yön tuşları bitişik (WASD), uzun adlar boşlukla yazılır. */
+    private String keyHint(int action){String n=settings.keyName(action);return n.length()==1?n:n+" ";}
     private void help(int x,int y){
         label("Kontroller ve oyun rehberi",x,y+3,SMALL,MUTED);
-        if(button(audio.isAllMuted()?"Ses kapalı   V":"Ses açık   V",x+228,y-2,124,26,GOLD,!audio.isAllMuted()))audio.toggleAllMuted();
+        if(button((audio.isAllMuted()?"Ses kapalı   ":"Ses açık   ")+settings.keyName(Settings.MUTE),x+228,y-2,124,26,GOLD,!audio.isAllMuted()))audio.toggleAllMuted();
         skin.drawDivider(batch,h,x,y+30,352);
         String[] lines={"01    İlk sunu","İşçilerden bir sunak taşıyıcısı ata.",
                 "Mantar topla. Açlık itaati düşürür.",
                 "02    Üretim","İnşa menüsünden bir yapı seç ve boş kareye koy.",
                 "Üretim işçileri tüm açık yapılara sırayla gider.",
                 "Cüruf için atık sahası, likör ve yakıt için imbik kur.",
-                "03    Derin madenler","C ile mağarayı bul. Tünele madenci ata.",
+                "03    Derin madenler",settings.keyName(Settings.CAVE)+" ile mağarayı bul. Tünele madenci ata.",
                 "Kömür S2, kalay S3, demir S4, Bramit S5, Ramtin S6.",
                 "Depoya taşımak için maden taşıyıcısı ve evcil binekler kullan.",
-                "04    Harita","WASD   Kamera     •     Tekerlek   Yakınlaştır",
-                "M   Makro     H   Katman     G   Izgara     L   Olay günlüğü",
-                "N   Yeni bölge     Boşluk   Duraklat     F5   Kaydet     Esc   Menü"};
+                "04    Harita",keyHint(Settings.UP)+keyHint(Settings.LEFT)+keyHint(Settings.DOWN)+settings.keyName(Settings.RIGHT)+"   Kamera     •     Tekerlek   Yakınlaştır",
+                settings.keyName(Settings.MACRO)+"   Makro     "+settings.keyName(Settings.LAYER)+"   Katman     "+settings.keyName(Settings.GRID)+"   Izgara     "+settings.keyName(Settings.LOG)+"   Olay günlüğü",
+                settings.keyName(Settings.NEW_CAVE)+"   Yeni bölge     "+settings.keyName(Settings.PAUSE)+"   Duraklat     "+settings.keyName(Settings.SAVE)+"   Kaydet     Esc   Menü"};
         for(int i=0;i<lines.length;i++){
             boolean header=lines[i].startsWith("0");
             label(lines[i],x,y+40+i*26,header?BODY:SMALL,header?GOLD:TEXT);

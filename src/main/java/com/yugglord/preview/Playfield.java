@@ -12,8 +12,17 @@ import static com.yugglord.preview.Art.*;
 
 class Playfield extends ApplicationAdapter {
     static final int INK=0x161b23, NAVY=0x222832, RIM=0x7c5f3d, GOLD=0xe8c482,
-            MINT=0x6fd4a8, TEXT=0xf0e8d8, MUTED=0xa3a9b3, RED=0xe67260, BLUE=0x92c0e6,
-            BAR_GOLD=0xd29e62, RITUAL=0xd29ef5;
+            TEXT=0xf0e8d8, MUTED=0xa3a9b3, BAR_GOLD=0xd29e62, RITUAL=0xd29ef5;
+    /** Anlam taşıyan renkler: iyi, uyarı, bilgi. Renk körlüğü paleti bunları değiştirir. */
+    static int MINT, RED, BLUE;
+    static{palette(false);}
+    /** Renk körlüğünde yeşil-kırmızı yerine mavi-turuncu kullanılır; parlaklıkları da farklıdır. */
+    static void palette(boolean colorBlind){
+        MINT=colorBlind?0x5eb0ff:0x6fd4a8;
+        RED=colorBlind?0xff8a1f:0xe67260;
+        BLUE=colorBlind?0xd6dcf2:0x92c0e6;
+    }
+    Settings settings;
     static final int PLACE_STORAGE = 100;
     static final String[] MODES={"Doğal","Isı","Lojistik","Tehlike","Verim"};
     static final int[] TINT={0,0xff7427,0x24def9,0xff3450,0x43e99c};
@@ -111,7 +120,7 @@ class Playfield extends ApplicationAdapter {
 
     void layout(){
         int width=Gdx.graphics.getWidth(),height=Gdx.graphics.getHeight();
-        ui=HudLayout.computeUiScale(width,height);
+        ui=HudLayout.computeUiScale(width,height,settings==null?1f:settings.textScale/100f);
         w=Math.round(width/ui);
         h=Math.round(height/ui);
         batch.setProjectionMatrix(matrix.setToOrtho2D(0,0,w,h));
