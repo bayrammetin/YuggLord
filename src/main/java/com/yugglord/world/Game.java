@@ -548,10 +548,10 @@ public final class Game implements Serializable {
         int totalCap = store.getTotalCapacityAcrossAll();
         int remSpace = store.getTotalRemainingSpaceAcrossAll();
         if (n < max && remSpace == 0) {
-            outMessages[n] = "Depolar dolu — yeni depo kur veya yükselt";
+            outMessages[n] = "Depolar dolu – yeni depo kur veya yükselt";
             outTones[n++] = EVENT_TONE_RED;
         } else if (n < max && totalCap > 0 && store.getTotalStoredAcrossAll() * 100 >= totalCap * 90) {
-            outMessages[n] = "Depolar %90+ dolu — kapasite daralıyor";
+            outMessages[n] = "Depolar %90+ dolu – kapasite daralıyor";
             outTones[n++] = EVENT_TONE_GOLD;
         }
         int noFuel = 0, slagJam = 0, activeWorkshops = 0;
@@ -569,7 +569,7 @@ public final class Game implements Serializable {
             outTones[n++] = EVENT_TONE_RED;
         }
         if (n < max && slagJam > 0) {
-            outMessages[n] = "Cüruf tıkalı (" + slagJam + " dökümhane) — Atık sahası kur";
+            outMessages[n] = "Cüruf tıkalı (" + slagJam + " dökümhane) – Atık sahası kur";
             outTones[n++] = EVENT_TONE_RED;
         }
         int hazMines = 0, mineReserve = 0;
@@ -585,18 +585,18 @@ public final class Game implements Serializable {
         int food = store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM) + store.getTotalStoredAcrossAll(ITEM_MEAT);
         int foodNet = store.getNetPerMinute(RESOURCE_WILD_MUSHROOM) + store.getNetPerMinute(ITEM_MEAT);
         if (n < max && food < Math.max(8, people.getYuggCount())) {
-            outMessages[n] = "Yiyecek kritik (" + food + ") — Mantar/Av artır";
+            outMessages[n] = "Yiyecek kritik (" + food + ") – Mantar/Av artır";
             outTones[n++] = EVENT_TONE_RED;
         } else if (n < max && foodNet < 0) {
             outMessages[n] = "Yiyecek eksiliyor (" + foodNet + "/dk)";
             outTones[n++] = EVENT_TONE_GOLD;
         }
         if (n < max && mineReserve >= 20 && people.getJobCount(JOB_MINE_HAULER) == 0) {
-            outMessages[n] = "Maden rezervi bekliyor (" + mineReserve + ") — Maden taşıyıcısı ata";
+            outMessages[n] = "Maden rezervi bekliyor (" + mineReserve + ") – Maden taşıyıcısı ata";
             outTones[n++] = EVENT_TONE_GOLD;
         }
         if (n < max && activeWorkshops > 0 && people.getJobCount(JOB_CRAFTER) == 0) {
-            outMessages[n] = "Üretim işçisi yok — atölyeler bekliyor";
+            outMessages[n] = "Üretim işçisi yok – atölyeler bekliyor";
             outTones[n++] = EVENT_TONE_GOLD;
         }
         boolean hasQuota = false;
@@ -607,11 +607,11 @@ public final class Game implements Serializable {
             }
         }
         if (n < max && hasQuota && people.getJobCount(JOB_HAUL_TO_ALTAR) == 0) {
-            outMessages[n] = "Sunak taşıyıcısı yok — sunu ilerlemiyor";
+            outMessages[n] = "Sunak taşıyıcısı yok – sunu ilerlemiyor";
             outTones[n++] = EVENT_TONE_GOLD;
         }
         if (n < max && people.getYuggCount() >= beds()) {
-            outMessages[n] = "Konut dolu (" + people.getYuggCount() + "/" + beds() + ") — yeni Konut kur";
+            outMessages[n] = "Konut dolu (" + people.getYuggCount() + "/" + beds() + ") – yeni Konut kur";
             outTones[n++] = EVENT_TONE_GOLD;
         }
         if (n < max) {

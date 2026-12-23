@@ -137,7 +137,10 @@ class Playfield extends ApplicationAdapter {
     }
     int width(String s,int font){
         int line=0;
-        for(int i=0;i<s.length();i++)line+=art.advances[font][s.charAt(i)];
+        for(int i=0;i<s.length();i++){
+            char c=s.charAt(i);
+            if(c<art.advances[font].length)line+=art.advances[font][c];
+        }
         return line;
     }
     void label(String s,int x,int y,int font,int color){
@@ -147,6 +150,7 @@ class Playfield extends ApplicationAdapter {
     void labelAlpha(String s,int x,int y,int font,int color,float alpha){
         for(int i=0;i<s.length();i++){
             char c=s.charAt(i);
+            if(c>=art.glyphs[font].length)continue;
             TextureRegion r=art.glyphs[font][c];
             if(r==null) continue;
             sprite(r,x-2,y,r.getRegionWidth(),r.getRegionHeight(),color,alpha);

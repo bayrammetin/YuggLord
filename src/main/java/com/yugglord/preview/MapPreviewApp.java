@@ -628,10 +628,10 @@ public final class MapPreviewApp extends Playfield {
 
     private String truncateToWidth(String s,int font,int maxW){
         if(s==null || s.isEmpty() || width(s,font)<=maxW)return s==null?"":s;
-        int dots=width("…",font);
+        int dots=width("...",font);
         int end=s.length();
         while(end>0 && width(s.substring(0,end),font)+dots>maxW)end--;
-        return end<=0?"…":(s.substring(0,end).trim()+"…");
+        return end<=0?"...":(s.substring(0,end).trim()+"...");
     }
 
     private void eventLogWidget(){
@@ -645,7 +645,7 @@ public final class MapPreviewApp extends Playfield {
             int hdrColor=hasUnread?GOLD:TEXT;
             if(hasUnread)box(lx+10,ly+11,7,7,GOLD);
             label("OLAYLAR ("+count+")",lx+(hasUnread?22:12),ly+6,SMALL,hdrColor);
-            if(button("▼",lx+lw-28,ly+4,22,22,GOLD)){
+            if(button("+",lx+lw-28,ly+4,22,22,GOLD)){
                 logExpanded=true;
                 lastSeenLogCount=count;
                 overPanel=true;
@@ -663,7 +663,7 @@ public final class MapPreviewApp extends Playfield {
             return;
         }
         label("OLAY GÜNLÜĞÜ (L)",lx+12,ly+6,SMALL,GOLD);
-        if(button("▲",lx+lw-28,ly+4,22,22,GOLD)){
+        if(button("–",lx+lw-28,ly+4,22,22,GOLD)){
             logExpanded=false;
             overPanel=true;
             return;
@@ -706,7 +706,7 @@ public final class MapPreviewApp extends Playfield {
         int mw=HudLayout.MINIMAP_W;
         card(mx0,my0,mw,mh);
         label("HARİTA",mx0+10,my0+6,SMALL,GOLD);
-        if(!minimapCollapsed && button("⊙",mx0+mw-52,my0+4,22,22,GOLD)){
+        if(!minimapCollapsed && button("S",mx0+mw-52,my0+4,22,22,GOLD)){
             cx=32.5f;
             cy=32.0f;
             overPanel=true;
@@ -1371,7 +1371,7 @@ public final class MapPreviewApp extends Playfield {
             if(bnCount==0){
                 skin.drawInsetSlot(batch,h,x-2,bnY+28,innerW+4,32);
                 box(x+8,bnY+41,6,6,MINT);
-                label("Aktif darboğaz yok — koloni akışı dengeli.",x+22,bnY+34,SMALL,MINT);
+                label("Aktif darboğaz yok – koloni akışı dengeli.",x+22,bnY+34,SMALL,MINT);
             }else{
                 int bnShown=Math.min(bnCount,5);
                 for(int i=0;i<bnShown;i++){
