@@ -74,7 +74,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **4.1 — Parçacık Efektleri ve Yüzen Bildirimler:**
   - Dökümhane bacalarından duman ve kıvılcım, taş/maden kazarken toz parçacıkları, sunak sunularında altın parıltısı, kurban ve maden kazalarında kırmızı/duman uyarı efektleri.
   - Kaynak teslimatlarında, harcamalarda ve üretim tamamlandığında kare üzerinde kısa süreli yüzen `+10 Bakır`, `-15 Bazalt` bildirimleri ve kritik anlarda hafif kamera tepkisi.
-- [ ] **4.2 — Yaşayan Dünya Görselliği:**
+- [x] **4.2 — Yaşayan Dünya Görselliği:**
   - Açılmamış Chunk'ların üzerindeki Kara Bulutların statik boşluk yerine **hareketli karanlık sis/bulut katmanı** olarak çizilmesi ve Chunk açılırken dağılma animasyonu.
   - Ocak, dökümhane, tapınak ve altın sunak çevresinde sıcak/mistik ışık auraları ve çalışan binalarda canlı animasyon durumları.
 - [ ] **4.3 — Ortam Sesi ve Zenginleştirilmiş Ses Efektleri:**

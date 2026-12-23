@@ -20,7 +20,8 @@ final class Art {
             dirts = new TextureRegion[3], stones = new TextureRegion[3],
             foliage = new TextureRegion[7], stoneInner = new TextureRegion[4];
     final TextureRegion[][] stoneEdges = new TextureRegion[2][16];
-    final TextureRegion white, dirt, stone, cave, altar, glow, smokePuff, spark, buildingPad, contactShadow;
+    final TextureRegion white, dirt, stone, cave, altar, glow, smokePuff, spark, buildingPad, contactShadow,
+            darkCloud, darkCloudAlt, mysticRing;
     final TextureRegion[][] glyphs = new TextureRegion[4][9000];
     final int[][] advances = new int[4][9000];
     final Texture texture;
@@ -172,6 +173,61 @@ final class Art {
             if(alpha>0) shadowImg.setRGB(i,j,(alpha<<24)|0x080a10);
         }
         contactShadow = add(shadowImg,64,48);
+        BufferedImage cloudImg = new BufferedImage(128,128,BufferedImage.TYPE_INT_ARGB);
+        double[][] lobesA = {
+            {64,62,40,1.00},{40,70,29,0.88},{89,68,30,0.86},
+            {52,44,28,0.82},{79,48,26,0.78},{66,80,27,0.80}
+        };
+        for(int j=0;j<128;j++) for(int i=0;i<128;i++){
+            double a=0;
+            for(double[] l:lobesA){
+                double d=Math.hypot(i-l[0],j-l[1])/l[2];
+                if(d<1){
+                    double v=(1-d*d);
+                    a=Math.max(a,v*v*l[3]);
+                }
+            }
+            double warp=0.86+0.14*Math.sin(i*0.14+j*0.09)*Math.cos(j*0.13-i*0.07);
+            double edge=Math.max(0,Math.min(1,(60.0-Math.hypot(i-63.5,j-63.5))/18.0));
+            int alpha=(int)Math.round(255*Math.min(1,a*warp)*edge);
+            if(alpha>0) cloudImg.setRGB(i,j,(alpha<<24)|0xffffff);
+        }
+        darkCloud = add(cloudImg,128,128);
+        BufferedImage cloudAltImg = new BufferedImage(128,128,BufferedImage.TYPE_INT_ARGB);
+        double[][] lobesB = {
+            {58,64,34,0.86},{82,56,30,0.76},{38,58,25,0.70},
+            {72,78,28,0.72},{50,42,22,0.62},{94,70,20,0.56}
+        };
+        for(int j=0;j<128;j++) for(int i=0;i<128;i++){
+            double a=0;
+            for(double[] l:lobesB){
+                double d=Math.hypot(i-l[0],(j-l[1])*1.18)/l[2];
+                if(d<1){
+                    double v=(1-d);
+                    a=Math.max(a,v*v*l[3]);
+                }
+            }
+            double swirl=0.78+0.22*Math.sin(i*0.11-j*0.16+Math.sin(j*0.08)*1.8);
+            double edge=Math.max(0,Math.min(1,(59.0-Math.hypot(i-63.5,j-63.5))/20.0));
+            int alpha=(int)Math.round(255*Math.min(1,a*swirl)*edge);
+            if(alpha>0) cloudAltImg.setRGB(i,j,(alpha<<24)|0xffffff);
+        }
+        darkCloudAlt = add(cloudAltImg,128,128);
+        BufferedImage ringImg = new BufferedImage(96,96,BufferedImage.TYPE_INT_ARGB);
+        for(int j=0;j<96;j++) for(int i=0;i<96;i++){
+            double dx=i-47.5, dy=j-47.5;
+            double r=Math.hypot(dx,dy)/46.0;
+            if(r>1) continue;
+            double ang=Math.atan2(dy,dx);
+            double shimmer=0.84+0.16*Math.cos(ang*8.0);
+            double band=Math.max(0,1.0-Math.abs(r-0.72)/0.16);
+            band=band*band*shimmer;
+            double inner=Math.max(0,1.0-r/0.78);
+            double a=Math.min(1.0,band*0.92+inner*inner*0.20);
+            int alpha=(int)Math.round(255*a);
+            if(alpha>0) ringImg.setRGB(i,j,(alpha<<24)|0xffffff);
+        }
+        mysticRing = add(ringImg,96,96);
         pen.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         makeFont(SMALL,new Font("Segoe UI",Font.BOLD,13));
         makeFont(BODY,new Font("Segoe UI",Font.BOLD,16));

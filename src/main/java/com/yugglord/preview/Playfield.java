@@ -27,7 +27,18 @@ class Playfield extends ApplicationAdapter {
     String inspection="", details="";
     final VfxSystem vfx=new VfxSystem();
     float shakePxX, shakePxY;
+    float animTime, workAnimTime;
     private final Matrix4 matrix=new Matrix4();
+
+    private static final int MAX_KNOWN_CHUNKS=128, MAX_DISSOLVES=16;
+    private static final float DISSOLVE_DURATION=3.2f, DISSOLVE_MAX_WAIT=14f;
+    private final long[] knownChunks=new long[MAX_KNOWN_CHUNKS];
+    private int knownChunkCount, lastLoadedChunkCount=-1;
+    private final int[] dissolveCx=new int[MAX_DISSOLVES], dissolveCy=new int[MAX_DISSOLVES];
+    private final float[] dissolveAge=new float[MAX_DISSOLVES], dissolveWait=new float[MAX_DISSOLVES];
+    private int dissolveCount;
+    private final byte[] siteActivity=new byte[Sites.LIMIT];
+    private final byte[] mineActivity=new byte[MineManager.MAX_MINES];
 
     private static final float SITE_SCALE=1.06f, SITE_OFFSET_Y=0.44f,
             STORAGE_SCALE=1.14f, STORAGE_OFFSET_Y=0.44f;
@@ -208,6 +219,110 @@ class Playfield extends ApplicationAdapter {
     void spot(float x,float y,float radius,int color,float opacity){
         sprite(art.glow,sx(x-radius),sy(y-radius),2*radius*tile,2*radius*tile,color,opacity);
     }
+    void haloRing(float x,float y,float radius,int color,float opacity){
+        sprite(art.mysticRing,sx(x-radius),sy(y-radius),2*radius*tile,2*radius*tile,color,opacity);
+    }
+    private static float clamp01(float v){return v<0f?0f:(v>1f?1f:v);}
+    private static float fireFlicker(float t,int seed){
+        float p=seed*1.73f;
+        return 1f+0.09f*(float)Math.sin(t*7.3f+p)+0.06f*(float)Math.sin(t*13.1f+p*2.1f)+0.03f*(float)Math.cos(t*21.7f-p);
+    }
+    private void unitAnim(TextureRegion r,float x,float y,float scale,float stretchX,float stretchY,float offPxX,float offPxY,int color,float alpha){
+        float base=Math.max(4f,tile*scale);
+        float dw=base*stretchX, dh=base*stretchY;
+        sprite(r,sx(x)-dw*.5f+offPxX,sy(y)+base*.5f-dh+offPxY,dw,dh,color,alpha);
+    }
+    private boolean hasKnownChunk(long key){
+        for(int i=0;i<knownChunkCount;i++)if(knownChunks[i]==key)return true;
+        return false;
+    }
+    private void recordKnownChunk(long key){
+        if(knownChunkCount<MAX_KNOWN_CHUNKS && !hasKnownChunk(key))knownChunks[knownChunkCount++]=key;
+    }
+    private int dissolveIndex(int cxPos,int cyPos){
+        for(int i=0;i<dissolveCount;i++)if(dissolveCx[i]==cxPos && dissolveCy[i]==cyPos)return i;
+        return -1;
+    }
+    private void startChunkDissolve(int cxPos,int cyPos){
+        if(dissolveIndex(cxPos,cyPos)>=0)return;
+        int idx;
+        if(dissolveCount<MAX_DISSOLVES)idx=dissolveCount++;
+        else{
+            idx=0;
+            for(int i=1;i<MAX_DISSOLVES;i++)if(dissolveAge[i]>dissolveAge[idx])idx=i;
+        }
+        dissolveCx[idx]=cxPos;
+        dissolveCy[idx]=cyPos;
+        dissolveAge[idx]=0f;
+        dissolveWait[idx]=0f;
+    }
+    void resetAtmosphere(Game game){
+        knownChunkCount=0;
+        dissolveCount=0;
+        workAnimTime=0f;
+        if(game==null){lastLoadedChunkCount=0;return;}
+        WorldGrid world=game.world;
+        for(int y=-8;y<=8;y++)for(int x=-8;x<=8;x++){
+            if(world.isChunkUnlocked(x,y))recordKnownChunk(WorldGrid.getChunkKey(x,y));
+        }
+        if(world.isChunkUnlocked(game.newestX,game.newestY))
+            recordKnownChunk(WorldGrid.getChunkKey(game.newestX,game.newestY));
+        lastLoadedChunkCount=world.getLoadedChunkCount();
+    }
+    void updateAtmosphere(Game game,float dt,float worldSpeed,boolean allowDissolve,int left,int top,int endX,int endY){
+        if(dt>0f){
+            animTime+=dt;
+            if(worldSpeed>0f)workAnimTime+=dt*worldSpeed;
+        }
+        if(game==null)return;
+        WorldGrid world=game.world;
+        int loaded=world.getLoadedChunkCount();
+        if(loaded!=lastLoadedChunkCount){
+            if(lastLoadedChunkCount<0){
+                resetAtmosphere(game);
+            }else{
+                boolean matched=false;
+                if(world.isChunkUnlocked(game.newestX,game.newestY)){
+                    long nk=WorldGrid.getChunkKey(game.newestX,game.newestY);
+                    if(!hasKnownChunk(nk)){
+                        recordKnownChunk(nk);
+                        startChunkDissolve(game.newestX,game.newestY);
+                        matched=true;
+                    }
+                }
+                if(!matched || loaded>lastLoadedChunkCount+1){
+                    for(int y=-8;y<=8;y++)for(int x=-8;x<=8;x++){
+                        if(!world.isChunkUnlocked(x,y))continue;
+                        long key=WorldGrid.getChunkKey(x,y);
+                        if(!hasKnownChunk(key)){
+                            recordKnownChunk(key);
+                            startChunkDissolve(x,y);
+                        }
+                    }
+                }
+                lastLoadedChunkCount=loaded;
+            }
+        }
+        if(!allowDissolve || dt<=0f)return;
+        for(int i=dissolveCount-1;i>=0;i--){
+            int x0=dissolveCx[i]<<6, y0=dissolveCy[i]<<6;
+            boolean vis=x0+63>=left && x0<=endX && y0+63>=top && y0<=endY;
+            if(dissolveAge[i]==0f && !vis && dissolveWait[i]<DISSOLVE_MAX_WAIT){
+                dissolveWait[i]+=dt;
+                continue;
+            }
+            dissolveAge[i]+=dt;
+            if(dissolveAge[i]>=DISSOLVE_DURATION){
+                int last=--dissolveCount;
+                if(i<last){
+                    dissolveCx[i]=dissolveCx[last];
+                    dissolveCy[i]=dissolveCy[last];
+                    dissolveAge[i]=dissolveAge[last];
+                    dissolveWait[i]=dissolveWait[last];
+                }
+            }
+        }
+    }
     void zoom(float next){
         float old=tile;
         tile=Math.clamp(next,5f,92f);
@@ -351,6 +466,30 @@ class Playfield extends ApplicationAdapter {
         rCount=0;
         Sites sites=g.sites;
         YuggColonyManager p=g.people;
+        int slagLimit=Sites.slagLimit(g);
+        boolean hasCrafters=p.getJobCount(JOB_CRAFTER)>0;
+        boolean hasYuggs=p.getYuggCount()>0;
+        boolean miracle=g.isMiracleActive();
+        for(int i=0;i<sites.size;i++){
+            byte act=0;
+            if(sites.built[i] && !sites.paused[i]){
+                switch(sites.type[i]){
+                    case Sites.FOUNDRY -> {if(!sites.noFuel[i] && sites.slag[i]<slagLimit && hasCrafters)act=1;}
+                    case Sites.CUTTER, Sites.STILL, Sites.FARM -> {if(hasCrafters)act=1;}
+                    case Sites.SHRINE -> act=(byte)(miracle?2:1);
+                    case Sites.HOME -> {if(hasYuggs)act=1;}
+                    case Sites.DUMP -> {if(sites.waste>0)act=1;}
+                }
+            }
+            siteActivity[i]=act;
+        }
+        int mineCount=Math.min(g.mines.getMineCount(),MineManager.MAX_MINES);
+        for(int m=0;m<mineCount;m++){
+            if(!g.mines.isMineBuilt(m))mineActivity[m]=0;
+            else if(g.hazard[m]!=0)mineActivity[m]=2;
+            else if(g.mines.getTotalInsideWorkersInMine(m)>0)mineActivity[m]=1;
+            else mineActivity[m]=0;
+        }
 
         // Pass 1: Görünür varlıkları topla ve fare üstü bilgi metnini hesapla
         for(int y=top;y<=endY;y++)for(int x=left;x<=endX;x++){
@@ -404,7 +543,32 @@ class Playfield extends ApplicationAdapter {
         }
         for(int i=0;i<p.getYuggCount();i++){
             float x=p.getTilePosX(i),y=p.getTilePosY(i);
-            if(p.isYuggInsideMine(i) || sx(x)<-80 || sx(x)>w+80 || sy(y)<-80 || sy(y)>h+80)continue;
+            if(p.isYuggInsideMine(i))continue;
+            byte yRole=p.getJobRole(i), yState=p.getState(i);
+            boolean ySleep=p.sleeping[i];
+            if(yRole==JOB_CRAFTER && !ySleep){
+                for(int s=0;s<sites.size;s++){
+                    if(siteActivity[s]==1 && Sites.works(sites.type[s])){
+                        float dx=x-(sites.x[s]+.5f), dy=y-(sites.y[s]+.5f);
+                        if(dx*dx+dy*dy<1.5f)siteActivity[s]=2;
+                    }
+                }
+            }else if(ySleep){
+                for(int s=0;s<sites.size;s++){
+                    if(sites.built[s] && !sites.paused[s] && sites.type[s]==Sites.HOME && siteActivity[s]<2){
+                        float dx=x-(sites.x[s]+.5f), dy=y-(sites.y[s]+.5f);
+                        if(dx*dx+dy*dy<1.8f)siteActivity[s]=2;
+                    }
+                }
+            }else if(yState==YuggColonyManager.STATE_NEED_CALM){
+                for(int s=0;s<sites.size;s++){
+                    if(sites.built[s] && !sites.paused[s] && sites.type[s]==Sites.SHRINE && siteActivity[s]<2){
+                        float dx=x-(sites.x[s]+.5f), dy=y-(sites.y[s]+.5f);
+                        if(dx*dx+dy*dy<2.2f)siteActivity[s]=2;
+                    }
+                }
+            }
+            if(sx(x)<-80 || sx(x)>w+80 || sy(y)<-80 || sy(y)>h+80)continue;
             byte carried=p.getCarriedItemType(i);
             pushRender(RK_YUGG,y+.25f,x,i,0);
             if(Math.abs(sx(x)-mx)<tile*.33 && Math.abs(sy(y)-my)<tile*.33){
@@ -461,6 +625,18 @@ class Playfield extends ApplicationAdapter {
                     int x=rA[idx],y=rB[idx];
                     int i=g.mines.getMineSlotAt(x,y);
                     if(i>=0 && g.mines.isMineBuilt(i)){
+                        if(mode==0){
+                            byte act=mineActivity[i];
+                            if(act==2){
+                                float pulse=.5f+.5f*(float)Math.sin(animTime*6.2f+i*1.7f);
+                                spot(x+.5f,y+.52f,2.3f+.6f*pulse,0xff3a28,.36f+.20f*pulse);
+                            }else if(act==1){
+                                float flick=fireFlicker(animTime,i*17+3);
+                                int inside=g.mines.getTotalInsideWorkersInMine(i);
+                                spot(x+.5f,y+.52f,(1.9f+Math.min(.6f,inside*.12f))*flick,0xff8c32,.34f+.08f*(flick-.82f)/.36f);
+                                spot(x+.5f,y+.50f,.95f*flick,0xffcf6e,.26f+.08f*(flick-.82f)/.36f);
+                            }
+                        }
                         if(mode==3 && g.hazard[i]!=0)spot(x+.5f,y+.5f,8,TINT[3],1);
                         if(mode==4)spot(x+.5f,y+.5f,5,TINT[4],Math.min(1,g.mines.getTotalInsideWorkersInMine(i)/5f));
                     }
@@ -468,10 +644,41 @@ class Playfield extends ApplicationAdapter {
                 case RK_SITE -> {
                     int i=rA[idx],x=sites.x[i],y=sites.y[i],kind=sites.type[i];
                     if(sites.built[i]){
-                        boolean stuck=sites.slag[i]>=Sites.SLAG_LIMIT;
-                        if(kind==Sites.FOUNDRY && (mode==1 || mode==0))spot(x+.5f,y+.5f,mode==1?6:2,TINT[1],.85f);
+                        byte act=siteActivity[i];
+                        boolean stuck=sites.slag[i]>=slagLimit;
+                        if(mode==0 && act>0){
+                            float flick=fireFlicker(animTime,i*31+7);
+                            float breathe=.5f+.5f*(float)Math.sin(animTime*2.1f+i*1.3f);
+                            switch(kind){
+                                case Sites.FOUNDRY -> {
+                                    int lvl=Math.max(1,sites.level[i]);
+                                    if(act==2){
+                                        spot(x+.5f,y+.5f,(2.45f+lvl*.18f)*flick,0xff6a1e,.48f+.10f*(flick-.82f)/.36f);
+                                        spot(x+.5f,y+.48f,1.25f*flick,0xffca5a,.34f+.10f*(flick-.82f)/.36f);
+                                    }else{
+                                        spot(x+.5f,y+.5f,(2.05f+lvl*.14f)*flick,0xff7626,.34f+.08f*(flick-.82f)/.36f);
+                                        spot(x+.5f,y+.48f,.95f,0xffb84a,.20f+.08f*(flick-.82f)/.36f);
+                                    }
+                                }
+                                case Sites.SHRINE -> {
+                                    spot(x+.5f,y+.5f,2.25f+.25f*breathe+(act==2?.45f:0f),0xa66eff,.24f+.10f*breathe+(act==2?.12f:0f));
+                                    haloRing(x+.5f,y+.5f,1.2f+.12f*breathe,0xc996ff,.20f+.12f*breathe);
+                                    spot(x+.5f,y+.48f,.85f,0xffe190,.20f+.08f*breathe);
+                                }
+                                case Sites.HOME -> {
+                                    if(act==2)spot(x+.5f,y+.52f,1.65f*flick,0xff9642,.26f+.08f*(flick-.82f)/.36f);
+                                    else spot(x+.5f,y+.52f,1.25f,0xe08036,.14f+.04f*breathe);
+                                }
+                                case Sites.STILL -> {
+                                    int col=sites.product[i]==ITEM_FUEL?0xff9a38:0x5cd8a2;
+                                    spot(x+.5f,y+.5f,1.5f*flick,col,act==2?.30f:.18f);
+                                }
+                                case Sites.FARM -> spot(x+.5f,y+.5f,1.35f,0x66cfa0,act==2?.22f:.13f);
+                            }
+                        }
+                        if(kind==Sites.FOUNDRY && mode==1)spot(x+.5f,y+.5f,6,TINT[1],act>0?.85f:.28f);
                         if(mode==3 && stuck)spot(x+.5f,y+.5f,5,TINT[3],1);
-                        if(mode==4 && Sites.works(kind) && !sites.paused[i] && !stuck && p.getJobCount(JOB_CRAFTER)>0)
+                        if(mode==4 && Sites.works(kind) && !sites.paused[i] && !stuck && hasCrafters)
                             spot(x+.5f,y+.5f,4,TINT[4],.75f);
                     }
                 }
@@ -483,7 +690,27 @@ class Playfield extends ApplicationAdapter {
                     int m=rA[idx];
                     spot(g.fauna.mountX[m],g.fauna.mountY[m],1.15f,MINT,.25f);
                 }
-                case RK_ALTAR -> spot(32.5f,31.4f,3.5f,0xffb62a,.4f);
+                case RK_ALTAR -> {
+                    if(mode==0){
+                        float prog=g.demand.percent()/100f;
+                        float breathe=.5f+.5f*(float)Math.sin(animTime*1.85f);
+                        if(miracle){
+                            spot(32.5f,31.35f,3.9f+.45f*breathe+.6f*prog,0xd088ff,.48f+.12f*breathe);
+                            haloRing(32.5f,31.35f,2.25f+.18f*breathe,0xe0b2ff,.36f+.10f*breathe);
+                            spot(32.5f,31.30f,1.85f+.2f*breathe,0xffe896,.28f+.10f*breathe);
+                        }else{
+                            spot(32.5f,31.35f,3.6f+.45f*breathe+.6f*prog,0xffb832,.36f+.10f*breathe);
+                            haloRing(32.5f,31.35f,2.15f+.15f*breathe,0xffd66e,.20f+.10f*breathe);
+                            spot(32.5f,31.30f,1.85f+.2f*breathe,0xffe48a,.24f+.10f*breathe);
+                        }
+                        if(g.demand.wrath>0){
+                            float fastPulse=.5f+.5f*(float)Math.sin(animTime*5.4f);
+                            spot(32.5f,31.35f,3.9f+.55f*fastPulse,0xff4e32,.22f+.20f*fastPulse);
+                        }
+                    }else{
+                        spot(32.5f,31.4f,3.5f,0xffb62a,.4f);
+                    }
+                }
                 case RK_YUGG -> {
                     int i=rA[idx];
                     byte carried=p.getCarriedItemType(i);
@@ -505,7 +732,25 @@ class Playfield extends ApplicationAdapter {
                         unit(art.cave,x+.5f,y+.5f,1.6f);
                         drawScaffoldBody(art.mines[1],x+.5f,y+.35f,1.5f,x,y,g.mines.buildProgressPercent(i));
                     } else if(i>=0){
-                        unit(art.mines[g.mines.getMineLevel(i)],x+.5f,y+.35f,1.5f+(g.mines.getMineLevel(i)-1)/2*.25f);
+                        byte act=mineActivity[i];
+                        int lvl=g.mines.getMineLevel(i);
+                        float mScale=1.5f+(lvl-1)/2*.25f;
+                        if(act==2){
+                            float jx=(float)Math.sin(animTime*26f+i*3.1f)*1.5f;
+                            float jy=(float)Math.cos(animTime*19f+i*2.3f)*0.9f;
+                            unitAnim(art.mines[lvl],x+.5f,y+.35f,mScale,1f,1f,jx,jy,0xffd2cc,1f);
+                            float pGlow=.5f+.5f*(float)Math.sin(animTime*6.2f+i*1.7f);
+                            spot(x+.5f,y+.48f,.65f,0xff4638,.36f+.24f*pGlow);
+                        }else if(act==1){
+                            float beat=(float)Math.sin(workAnimTime*7.5f+i*2.1f);
+                            float rumble=(beat>.72f)?(float)Math.sin(workAnimTime*36f+i)*.8f:0f;
+                            float br=1f+.015f*(float)Math.sin(workAnimTime*3.2f+i);
+                            unitAnim(art.mines[lvl],x+.5f,y+.35f,mScale,br,br,rumble,0f,0xffffff,1f);
+                            float flick=fireFlicker(animTime,i*17+3);
+                            spot(x+.5f,y+.48f,.45f,0xffc966,.28f+.14f*(flick-.82f)/.36f);
+                        }else{
+                            unitAnim(art.mines[lvl],x+.5f,y+.35f,mScale,1f,1f,0f,0f,0xc8d0dc,1f);
+                        }
                     } else {
                         unit(art.cave,x+.5f,y+.5f,1.6f);
                     }
@@ -513,14 +758,86 @@ class Playfield extends ApplicationAdapter {
                 case RK_SITE -> {
                     int i=rA[idx],x=sites.x[i],y=sites.y[i],kind=sites.type[i];
                     if(!sites.built[i])drawScaffoldBody(art.sites[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,x,y,sites.buildProgressPercent(i));
-                    else unit(art.sites[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE);
+                    else {
+                        byte act=siteActivity[i];
+                        if(act==0){
+                            boolean halted=sites.paused[i] || sites.noFuel[i] || sites.slag[i]>=slagLimit;
+                            unitAnim(art.sites[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,1f,1f,0f,0f,halted?0xb4bcc8:0xd4dae4,1f);
+                        }else{
+                            float phase=i*1.93f;
+                            float flick=fireFlicker(animTime,i*31+7);
+                            float sxF=1f, syF=1f, ox=0f, oy=0f;
+                            switch(kind){
+                                case Sites.FOUNDRY -> {
+                                    float amp=act==2?.032f:.018f;
+                                    float wave=(float)Math.sin(workAnimTime*(act==2?4.2f:2.6f)+phase);
+                                    syF=1f+wave*amp;
+                                    sxF=1f-wave*amp*.65f;
+                                }
+                                case Sites.CUTTER -> {
+                                    float cyc=(workAnimTime*(act==2?1.8f:1.1f)+phase)%1f;
+                                    if(cyc<.16f){
+                                        float st=1f-cyc/.16f;
+                                        syF=1f-st*.055f;
+                                        sxF=1f+st*.04f;
+                                        oy=st*1.2f;
+                                    }
+                                }
+                                case Sites.STILL -> {
+                                    float wob=(float)Math.sin(workAnimTime*(act==2?5.2f:3.4f)+phase);
+                                    sxF=1f+wob*.022f;
+                                    syF=1f-wob*.022f;
+                                }
+                                case Sites.FARM -> {
+                                    float sw=(float)Math.sin(workAnimTime*1.9f+phase);
+                                    syF=1f+sw*.026f;
+                                    ox=sw*(act==2?1.1f:.65f);
+                                }
+                            }
+                            unitAnim(art.sites[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,sxF,syF,ox,oy,0xffffff,1f);
+                            switch(kind){
+                                case Sites.FOUNDRY -> {
+                                    spot(x+.5f,y+.56f,(act==2?.52f:.42f),0xff9a32,.28f+.14f*(flick-.82f)/.36f);
+                                    spot(x+.5f,y+.56f,(act==2?.28f:.22f),0xffe07d,.30f+.16f*(flick-.82f)/.36f);
+                                }
+                                case Sites.CUTTER -> {
+                                    if(act==2){
+                                        float cyc=(workAnimTime*1.8f+phase)%1f;
+                                        if(cyc<.14f)spot(x+.5f,y+.52f,.32f,0xffe49c,(1f-cyc/.14f)*.55f);
+                                    }
+                                }
+                                case Sites.STILL -> {
+                                    int col=sites.product[i]==ITEM_FUEL?0xffa042:0x66e8b2;
+                                    spot(x+.5f,y+.52f,.38f,col,act==2?.34f:.22f);
+                                }
+                                case Sites.FARM -> {
+                                    if(act==2){
+                                        float sp=.5f+.5f*(float)Math.sin(workAnimTime*2.8f+phase);
+                                        spot(x+.5f,y+.45f,.36f,0x8cf0be,.16f+.16f*sp);
+                                    }
+                                }
+                                case Sites.SHRINE -> {
+                                    float br=.5f+.5f*(float)Math.sin(animTime*2.4f+phase);
+                                    spot(x+.5f,y+.22f,.42f,act==2?0xddb0ff:0xc89aff,.24f+.16f*br);
+                                }
+                                case Sites.HOME -> {
+                                    if(act==2)spot(x+.5f,y+.55f,.36f,0xffb454,.30f+.14f*(flick-.82f)/.36f);
+                                    else spot(x+.5f,y+.55f,.32f,0xe89242,.20f+.06f*(flick-.82f)/.36f);
+                                }
+                            }
+                        }
+                    }
                 }
                 case RK_STORAGE -> {
                     int i=rA[idx],sxPos=g.store.getStorageWorldX(i),syPos=g.store.getStorageWorldY(i);
                     if(!g.store.isStorageBuilt(i))drawScaffoldBody(art.stores[1],sxPos+.5f,syPos+STORAGE_OFFSET_Y,STORAGE_SCALE,sxPos,syPos,g.store.buildProgressPercent(i));
                     else unit(art.stores[g.store.getStorageLevel(i)],sxPos+.5f,syPos+STORAGE_OFFSET_Y,STORAGE_SCALE);
                 }
-                case RK_ALTAR -> unit(art.altar,32.5f,31.05f,4);
+                case RK_ALTAR -> {
+                    unit(art.altar,32.5f,31.05f,4);
+                    float br=.5f+.5f*(float)Math.sin(animTime*2.1f);
+                    spot(32.5f,30.55f,1.35f,miracle?0xdca2ff:0xffe28a,.16f+.12f*br);
+                }
                 case RK_FAUNA -> {
                     int i=rA[idx],x=g.fauna.x[i],y=g.fauna.y[i];
                     unit(art.animals[(i%2)*2+(int)(g.time/6%2)],x+.5f,y+.5f,.85f);
@@ -544,6 +861,9 @@ class Playfield extends ApplicationAdapter {
                 }
             }
         }
+
+        // Pass 2.5: Açılmamış Chunk'lar üzerindeki hareketli Kara Bulutlar ve açılma animasyonu
+        renderDarkClouds(world,left,top,endX,endY);
 
         // Pass 3: Etiket ve durum göstergelerini tüm çatıların üstünde çiz
         for(int k=0;k<rCount;k++){
@@ -608,5 +928,92 @@ class Playfield extends ApplicationAdapter {
             unit(art.sites[placing],tx+.5f,ty+SITE_OFFSET_Y,SITE_SCALE);
             frame(fpx,fpy,ftw,fth,g.sites.valid(g,placing,tx,ty)?MINT:RED);
         } else if(tile>18 && mx>0 && my>0 && g.mines.getMineSlotAt(tx,ty)<0)frame(fpx,fpy,ftw,fth,TEXT);
+    }
+
+    private void renderDarkClouds(WorldGrid world,int left,int top,int endX,int endY){
+        float modeMul=mode==0?1f:.74f;
+        int cMinX=(left>>6)-1, cMaxX=(endX>>6)+1;
+        int cMinY=(top>>6)-1, cMaxY=(endY>>6)+1;
+        for(int cyPos=cMinY;cyPos<=cMaxY;cyPos++)for(int cxPos=cMinX;cxPos<=cMaxX;cxPos++){
+            int wx=cxPos<<6, wy=cyPos<<6;
+            int px0=sx(wx), py0=sy(wy), cw=sx(wx+64)-px0, ch=sy(wy+64)-py0;
+            if(!world.isChunkUnlocked(cxPos,cyPos)){
+                fill(px0,py0,cw,ch,0x080c15,.90f*modeMul);
+            }else{
+                int dIdx=dissolveIndex(cxPos,cyPos);
+                if(dIdx>=0){
+                    float t=clamp01(dissolveAge[dIdx]/DISSOLVE_DURATION);
+                    float inv=1f-t;
+                    float e=1f-inv*inv;
+                    float va=(1f-e)*(1f-e)*.84f*modeMul;
+                    if(va>.01f)fill(px0,py0,cw,ch,0x0a0f1b,va);
+                }
+            }
+        }
+        drawCloudLayer(world,left,top,endX,endY,10f,animTime*.45f,animTime*.16f,18f,24f,0x0d1320,0x161e30,.84f,art.darkCloud,false,modeMul);
+        drawCloudLayer(world,left,top,endX,endY,7.5f,animTime*.92f,-animTime*.28f,12f,17f,0x222c42,0x323d56,.44f,art.darkCloudAlt,true,modeMul);
+    }
+
+    private void drawCloudLayer(WorldGrid world,int left,int top,int endX,int endY,float spacing,
+                                float windX,float windY,float sizeMin,float sizeMax,
+                                int colA,int colB,float baseAlpha,TextureRegion tex,boolean isUpper,float modeMul){
+        int ix0=(int)Math.floor((left-12f-windX)/spacing);
+        int ix1=(int)Math.ceil((endX+12f-windX)/spacing);
+        int iy0=(int)Math.floor((top-12f-windY)/spacing);
+        int iy1=(int)Math.ceil((endY+12f-windY)/spacing);
+        for(int iy=iy0;iy<=iy1;iy++)for(int ix=ix0;ix<=ix1;ix++){
+            int hash=terrainHash(ix*13+(isUpper?97:31),iy*19+(isUpper?53:17));
+            float jx=(((hash&255)/255f)-.5f)*spacing*.62f;
+            float jy=((((hash>>>8)&255)/255f)-.5f)*spacing*.62f;
+            float phase=((hash>>>16)&255)*(float)(Math.PI*2.0/255.0);
+            float px=ix*spacing+windX+jx+(float)Math.sin(animTime*(isUpper?.52f:.31f)+phase)*.65f;
+            float py=iy*spacing+windY+jy+(float)Math.cos(animTime*(isUpper?.41f:.26f)+phase*.8f)*.55f;
+            int wx=(int)Math.floor(px), wy=(int)Math.floor(py);
+            int cX=wx>>6, cY=wy>>6;
+            float size=sizeMin+((hash>>>24)&127)/127f*(sizeMax-sizeMin);
+            float cov;
+            if(!world.isChunkUnlocked(cX,cY)){
+                cov=1f;
+            }else{
+                int dIdx=dissolveIndex(cX,cY);
+                if(dIdx>=0){
+                    float t=clamp01(dissolveAge[dIdx]/DISSOLVE_DURATION);
+                    float rx=px-(cX*64f+32f), ry=py-(cY*64f+32f);
+                    float d=(float)Math.hypot(rx,ry);
+                    float dist=clamp01(d/45.3f);
+                    float localT=clamp01(t*1.48f-dist*.48f);
+                    if(localT>=1f)continue;
+                    if(d>.01f){
+                        float push=localT*localT*11f;
+                        px+=rx/d*push;
+                        py+=ry/d*push;
+                    }
+                    size*=1f+localT*.50f;
+                    cov=(1f-localT)*(1f-localT);
+                    if(localT>.08f && localT<.72f){
+                        float rimT=(localT-.08f)/.64f;
+                        float rimA=.18f*(float)Math.sin(rimT*Math.PI)*modeMul;
+                        float rsz=size*tile*.78f;
+                        float rsx=sx(px)-rsz*.5f, rsy=sy(py)-rsz*.5f;
+                        if(rsx+rsz>=0 && rsx<=w && rsy+rsz>=0 && rsy<=h)
+                            sprite(art.glow,rsx,rsy,rsz,rsz,0xdcb96e,rimA);
+                    }
+                }else{
+                    float lx=px-cX*64f, ly=py-cY*64f;
+                    float minEdge=99f;
+                    if(lx<3f && !world.isChunkUnlocked(cX-1,cY))minEdge=Math.min(minEdge,lx);
+                    if(64f-lx<3f && !world.isChunkUnlocked(cX+1,cY))minEdge=Math.min(minEdge,64f-lx);
+                    if(ly<3f && !world.isChunkUnlocked(cX,cY-1))minEdge=Math.min(minEdge,ly);
+                    if(64f-ly<3f && !world.isChunkUnlocked(cX,cY+1))minEdge=Math.min(minEdge,64f-ly);
+                    if(minEdge>=3f)continue;
+                    cov=(1f-minEdge/3f)*.52f;
+                }
+            }
+            float sz=size*tile;
+            float drawX=sx(px)-sz*.5f, drawY=sy(py)-sz*.5f;
+            if(drawX+sz<0 || drawX>w || drawY+sz<0 || drawY>h)continue;
+            int col=((hash&1)==0)?colA:colB;
+            sprite(tex,drawX,drawY,sz,sz,col,baseAlpha*cov*modeMul);
+        }
     }
 }

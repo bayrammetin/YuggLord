@@ -64,6 +64,7 @@ public final class MapPreviewApp extends Playfield {
         skin=new UiSkin();
         batch=new SpriteBatch(8191);
         g=new Game(0);
+        resetAtmosphere(g);
         String[] names={"tap","stone","offering","ascent"};
         for(int i=0;i<names.length;i++) sounds[i]=Gdx.audio.newSound(Gdx.files.internal("assets/sound/"+names[i]+".wav"));
         muted=capture>=0 || checkIntro || checkBlessing;
@@ -119,6 +120,7 @@ public final class MapPreviewApp extends Playfield {
         notice="";
         lifetime=0;
         vfx.clear();
+        resetAtmosphere(next);
         shakePxX=0;
         shakePxY=0;
         focus(32,32);
@@ -305,6 +307,14 @@ public final class MapPreviewApp extends Playfield {
                 && !engine.getClock().isPaused() && capture<0;
         if(capture<0 && !menu){
             vfx.update(g,dt,left,top,endX,endY,simRunning);
+        }
+        if(capture>=0){
+            animTime=2.4f;
+            workAnimTime=1.6f;
+        }else{
+            float worldSpeed=simRunning?Math.min(2.5f,(float)engine.getClock().getSpeedMultiplier()):0f;
+            boolean allowDissolve=!menu && !g.demand.hasPendingBlessingChoice();
+            updateAtmosphere(g,dt,worldSpeed,allowDissolve,left,top,endX,endY);
         }
         shakePxX=(menu || capture>=0)?0f:vfx.shakeX();
         shakePxY=(menu || capture>=0)?0f:vfx.shakeY();
