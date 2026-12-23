@@ -4,17 +4,31 @@ Yugg Lord, dağlık bir dünyada geçen karanlık fantezi temalı 2D izometrik/�
 
 ![Taşata'nın ilk sunusu, işçi atamaları ve merkezdeki altın sunak](docs/koloni.png)
 
-## Windows'ta çalıştırma
+## İndirme ve Kurulum (Windows — Önerilen)
 
-**Kaynak koddan** oynamak için JDK 21 ve Maven kurulu olmalı. Depoyu indirip proje klasöründe PowerShell ile şu komutu çalıştır.
+Oyunu oynamak veya test etmek için **Java, JDK, Maven veya terminal gerekmez.**
+
+1. En güncel Windows paketini indir:
+   [**YuggLord-Windows-x64.zip indir (GitHub Releases)**](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-Windows-x64.zip)
+   *(Tüm sürümler için [Releases](https://github.com/bayrammetin/YuggLord/releases) sayfasına bakabilirsin.)*
+2. İndirdiğin `.zip` dosyasını **tüm içeriğiyle birlikte** masaüstü gibi yazma izni olan bir klasöre çıkar.
+   *(Zip içinden doğrudan çalıştırma; `app` ve `runtime` klasörleri `YuggLord.exe` dosyasının yanında kalmalı.)*
+3. `YuggLord.exe` dosyasına çift tıklayarak oyunu başlat.
+   - Uygulama dijital imzalı olmadığı için Windows SmartScreen *"Bilinmeyen yayıncı"* uyarısı gösterirse **Ek bilgi → Yine de çalıştır** seçeneğini kullan.
+
+Oyun hilal aylı gece gökyüzünden karanlık dağ sırtları, altın sunak ve dökümhaneler üzerinden inen 16-bit açılış sinematiğiyle başlar ve canlı ana menüye (**Yeni Oyun**, **Devam Et**, **Ayarlar**) yerleşir. İniş sırasında **Space**, **Enter**, **Esc** veya sol tık ile doğrudan ana menüye geçebilirsin.
+
+> **Not:** Oyun kayıtları (`saves/colony.dat`), `YuggLord.exe` dosyasının bulunduğu klasörde otomatik olarak oluşturulur.
+
+## Kaynak Koddan Çalıştırma (Geliştiriciler)
+
+Geliştirme yapmak veya kaynak koddan derlemek için **JDK 21** ve **Maven** kurulu olmalıdır. Proje klasöründe PowerShell ile:
 
 ```powershell
 .\run_preview.bat
 ```
 
-İlk çalıştırmada Maven, LibGDX 1.13.1 ve masaüstü bağımlılıklarını indirir. Oyun hilal aylı gece gökyüzünden karanlık dağ sırtları, altın sunak ve dökümhaneler üzerinden inen 16-bit açılış sinematiğiyle başlar ve canlı ana menüye (**Yeni Oyun**, **Devam Et**, **Ayarlar**) yerleşir. İniş sırasında **Space**, **Enter**, **Esc** veya sol tık ile doğrudan ana menüye geçebilirsin.
-
-**Hazır Windows paketin varsa** arşivin tamamını yazma iznin olan bir klasöre çıkar ve `YuggLord.exe` dosyasını aç. `app` ve `runtime` klasörlerini uygulamanın yanında tut. Paket kendi Java çalışma zamanını içerir. Git deposunda kaynak dosyaları ve paketleme betiği bulunur.
+İlk çalıştırmada Maven, LibGDX 1.13.1 ve masaüstü bağımlılıklarını indirir.
 
 ## İlk sunudan yükselişe
 
