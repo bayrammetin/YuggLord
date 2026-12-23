@@ -19,11 +19,12 @@ import static com.yugglord.world.MineManager.*;
 public final class MapPreviewApp extends Playfield {
     private static final Path SAVE=Path.of(System.getProperty("jpackage.app-path","YuggLord.exe"))
             .toAbsolutePath().getParent().resolve("saves/colony.dat");
-    private static final int WORK=1, BUILD=2, STOCK=3, HELP=4, MINE=5, SITE=6, ANIMAL=7, CAVE=8, MOUNTS=9;
+    private static final int WORK=1, BUILD=2, STOCK=3, HELP=4, MINE=5, SITE=6, ANIMAL=7, CAVE=8, MOUNTS=9,
+            RUIN=10, VEIN=11, LAIR=12;
     private static final String[] JOBS={"Boşta","Bakır","Mermer","Bazalt","Mantar","Sunak taşıyıcısı",
             "Madenci","Maden taşıyıcısı","Üretim işçisi","Avcı / Bakıcı"};
     private final SimulationEngine engine=new SimulationEngine();
-    private int panel,placing=-1,selected,dropdown=-1,caveX,caveY;
+    private int panel,placing=-1,selected,dropdown=-1,caveX,caveY,focusX,focusY;
     private int px=18,py=82,dragX,dragY;
     private boolean clicked,dragging,menu=true,win,overPanel;
     private String notice="";
@@ -772,29 +773,29 @@ public final class MapPreviewApp extends Playfield {
             return;
         }
         int animal=g.fauna.at(tx,ty),tamed=g.fauna.tamedAt(tx,ty),site=g.sites.at(tx,ty),storeSlot=g.store.getStorageSlotAt(tx,ty);
+        int lair=g.fauna.lairAt(tx,ty),ruinSlot=g.world.getRuinSlotAt(tx,ty);
         if(animal>=0){selected=animal;open(ANIMAL);}
         else if(tamed>=0){selected=tamed;open(MOUNTS);}
+        else if(lair>=0){selected=lair;focusX=tx;focusY=ty;open(LAIR);}
+        else if(ruinSlot>=0){selected=ruinSlot;focusX=tx;focusY=ty;open(RUIN);}
         else if(g.world.hasFlagAt(tx,ty,FLAG_CAVE_ENTRANCE)){
             caveX=tx;caveY=ty;inspectCave();
         }else if(site>=0){selected=site;open(SITE);}
         else if(storeSlot>=0){selected=storeSlot;open(STOCK);}
         else if(tx==32 && ty==32)open(WORK);
+        else if(g.world.isRichVeinAt(tx,ty)){focusX=tx;focusY=ty;open(VEIN);}
         else if(panel!=0)open(0);
         else {
             byte res=g.world.getSurfaceResourceTypeAt(tx,ty);
-            int space=g.store.getTotalRemainingSpaceAcrossAll();
-            if(res!=0 && space>0){
-                Chunk c=g.world.getChunk(tx>>6,ty>>6);
-                short amount=c.mineSurfaceResource(tx&63,ty&63,(short)Math.min(5,space));
-                g.store.depositNearest(tx,ty,res,amount);
-                g.events().push(WorldEvents.EVT_HARVEST,tx+.5f,ty+.5f,res,amount,1);
-                flash("+"+amount+" "+getResourceDisplayName(res));
+            if(res!=0){
+                int amount=g.handMineTile(tx,ty);
+                if(amount>0)flash("+"+amount+" "+getResourceDisplayName(res));
             }
         }
     }
 
     private void management(){
-        String[] titles={"","İşçiler","İnşa","Depo","Rehber","Maden","Yapı","Fauna","Mağara","Binekler"};
+        String[] titles={"","İşçiler","İnşa","Depo","Rehber","Maden","Yapı","Fauna","Mağara","Binekler","Kadim Harabe","Zengin Damar","Fauna Yuvası"};
         int height=switch(panel){
             case MINE -> 244+33*g.mines.getUnlockedTunnelCount(selected);
             case STOCK -> 496;
@@ -805,6 +806,9 @@ public final class MapPreviewApp extends Playfield {
                     :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && Sites.works(g.sites.type[selected])?318:322);
             case ANIMAL -> 228;
             case MOUNTS -> 492;
+            case RUIN -> 266;
+            case VEIN -> 252;
+            case LAIR -> 256;
             default -> 180;
         };
         int width=392;
@@ -828,7 +832,7 @@ public final class MapPreviewApp extends Playfield {
             case MOUNTS -> mountsPanel(x,y);
             case ANIMAL -> {
                 if(selected<0 || selected>=g.fauna.size || g.fauna.respawn[selected]!=0){open(0);break;}
-                label(Fauna.name(selected)+"    •    Binekler  "+g.fauna.mounts,x,y,BODY,TEXT);
+                label(g.fauna.displayName(selected)+"    •    Binekler  "+g.fauna.mounts,x,y,BODY,TEXT);
                 if(g.fauna.mounts>0 && button("Binekler (P)",x+245,y-3,105,24,GOLD)){open(MOUNTS);break;}
                 label("Avcı / Bakıcı Yugg: "+g.people.getJobCount(JOB_HUNTER),x,y+28,SMALL,BLUE);
                 if(button("+ Avcı ata",x+230,y+23,120,28,MINT) && !g.people.assignIdleWorkerToJob(JOB_HUNTER))
@@ -857,6 +861,80 @@ public final class MapPreviewApp extends Playfield {
                         audio.playUi(SoundSystem.SFX_BUILD);
                         inspectCave();
                     }else flash("Maden sınırını ve serbest stokları kontrol et");
+                }
+            }
+            case RUIN -> {
+                Chunk ch=g.world.getChunk(WorldGrid.toChunkCoord(focusX),WorldGrid.toChunkCoord(focusY));
+                int slot=ch==null?-1:ch.getRuinSlot(WorldGrid.toLocalCoord(focusX),WorldGrid.toLocalCoord(focusY));
+                if(slot<0){open(0);break;}
+                byte rk=ch.getRuinKind(slot);
+                boolean done=ch.isRuinInspected(slot);
+                byte rOre=ch.getRuinRewardOre(slot);
+                int rAmt=ch.getRuinRewardAmount(slot);
+                label(Game.RUIN_NAMES[rk],x,y,BODY,0x70ead6);
+                labelWrapped(Game.RUIN_LORE[rk],x,y+28,350,19,SMALL,MUTED);
+                label("Ödül: +"+rAmt+" "+getResourceDisplayName(rOre)+" • +1 Kadim Bilgi",x,y+86,SMALL,GOLD);
+                label("Toplam Kadim Bilgi: "+g.ancientLoreCount+" (+%"+Math.min(25,g.ancientLoreCount*5)+" maden hızı)",x,y+112,SMALL,BLUE);
+                if(!done){
+                    if(button("Harabeyi İncele",x,y+146,350,40,MINT)){
+                        if(g.inspectRuin(focusX,focusY)){
+                            flash(Game.RUIN_NAMES[rk]+" incelendi!");
+                        }
+                    }
+                }else{
+                    label("Bu harabe incelendi; sırrı açığa çıkarıldı.",x,y+154,SMALL,MINT);
+                }
+            }
+            case VEIN -> {
+                byte res=g.world.getSurfaceResourceTypeAt(focusX,focusY);
+                if(res==RESOURCE_NONE || !g.world.isRichVeinAt(focusX,focusY)){open(0);break;}
+                byte hz=g.world.getRichVeinHazardAt(focusX,focusY);
+                byte bonus=g.world.getRichVeinBonusOreAt(focusX,focusY);
+                short rem=g.world.getSurfaceResourceAmountAt(focusX,focusY);
+                label("Zengin "+getResourceDisplayName(res)+" Damarı",x,y,BODY,GOLD);
+                label("Kalan rezerv: "+rem+"   •   Bonus: "+getResourceDisplayName(bonus),x,y+28,SMALL,MINT);
+                label("Tehlike: "+Game.VEIN_HAZARDS[hz],x,y+52,SMALL,RED);
+                label("Kazı sırasında işçilerde korku ve yorgunluk artar.",x,y+76,SMALL,MUTED);
+                if(button("Elle Kaz (+10 & Bonus)",x,y+110,174,38,GOLD)){
+                    int mined=g.handMineTile(focusX,focusY);
+                    if(mined<=0)flash("Depolarda yer yok");
+                }
+                byte gatherRole=switch(res){
+                    case RESOURCE_MARBLE -> JOB_GATHER_MARBLE;
+                    case RESOURCE_BASALT -> JOB_GATHER_BASALT;
+                    default -> JOB_GATHER_COPPER;
+                };
+                if(button("+ Toplayıcı ata",x+182,y+110,168,38,MINT) && !g.people.assignIdleWorkerToJob(gatherRole)){
+                    flash("Boşta Yugg yok");
+                }
+            }
+            case LAIR -> {
+                if(selected<0 || selected>=g.fauna.lairCount || g.fauna.lairState[selected]==Fauna.LAIR_CLEARED){open(0);break;}
+                boolean pac=g.fauna.lairState[selected]==Fauna.LAIR_PACIFIED;
+                label(Fauna.lairName(g.fauna.lairKind[selected]),x,y,BODY,pac?MINT:RED);
+                if(pac){
+                    label("Bu yuva yatıştırıldı. Yakındaki Yugg'lar sakinleşir.",x,y+30,SMALL,MINT);
+                    if(button("Binekleri Aç (P)",x,y+80,350,36,GOLD))open(MOUNTS);
+                    break;
+                }
+                label("Etki: 4 kare inşa engeli • 8 kare korku ve yavaşlama",x,y+28,SMALL,RED);
+                label("Avcı / Bakıcı Yugg: "+g.people.getJobCount(JOB_HUNTER),x,y+54,SMALL,BLUE);
+                if(button("+ Avcı ata",x+230,y+49,120,26,MINT) && !g.people.assignIdleWorkerToJob(JOB_HUNTER))
+                    flash("Boşta Yugg yok");
+                if(g.fauna.lairOrder[selected]==Fauna.LAIR_ORDER_NONE){
+                    if(button("Temizle (+"+Fauna.LAIR_CLEAR_MEAT_REWARD+" et)",x,y+96,170,40,RED)){
+                        if(g.fauna.orderLair(g,selected,false))flash("Yuva temizleme emri verildi");
+                        else flash("Depolarda "+Fauna.LAIR_CLEAR_MEAT_REWARD+" birim yer yok");
+                    }
+                    if(button("Yatıştır ("+Fauna.LAIR_PACIFY_MUSHROOM_COST+" mantar)",x+178,y+96,172,40,MINT)){
+                        if(g.fauna.orderLair(g,selected,true))flash("Yatıştırma emri verildi • +1 binek");
+                        else flash(Fauna.LAIR_PACIFY_MUSHROOM_COST+" mantar gerekli");
+                    }
+                    label("Yatıştırmak kalıcı sakinleştirme aurası sağlar.",x,y+148,SMALL,MUTED);
+                }else{
+                    String ord=g.fauna.lairOrder[selected]==Fauna.LAIR_ORDER_PACIFY?"Yatıştırma sürüyor (10 mantar taşınacak)":"Temizleme sürüyor (Yugg yola çıkıyor)";
+                    label(ord,x,y+98,SMALL,GOLD);
+                    if(button("Emri iptal et",x,y+128,350,34,RED))g.fauna.cancelLairOrder(g,selected);
                 }
             }
         }

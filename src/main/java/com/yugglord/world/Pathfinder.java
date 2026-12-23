@@ -62,7 +62,8 @@ public final class Pathfinder {
             return true;
         }
         byte flags = chunk.occupancyFlags[idx];
-        return (flags & (FLAG_SOLID | FLAG_HAS_BUILDING | FLAG_CAVE_ENTRANCE | FLAG_CENTRAL_ALTAR)) != 0;
+        return (flags & (FLAG_SOLID | FLAG_HAS_BUILDING | FLAG_CAVE_ENTRANCE | FLAG_CENTRAL_ALTAR
+                | FLAG_ANCIENT_RUIN | FLAG_FAUNA_LAIR)) != 0;
     }
 
     /**
@@ -303,7 +304,8 @@ public final class Pathfinder {
         if (wx == 32 && wy == 31) {
             return true;
         }
-        return (chunk.occupancyFlags[localIdx] & (FLAG_SOLID | FLAG_HAS_BUILDING | FLAG_CAVE_ENTRANCE | FLAG_CENTRAL_ALTAR)) != 0;
+        return (chunk.occupancyFlags[localIdx] & (FLAG_SOLID | FLAG_HAS_BUILDING | FLAG_CAVE_ENTRANCE | FLAG_CENTRAL_ALTAR
+                | FLAG_ANCIENT_RUIN | FLAG_FAUNA_LAIR)) != 0;
     }
 
     private static int heuristic(int x, int y, int gx, int gy) {

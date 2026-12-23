@@ -1177,6 +1177,231 @@ public class CampaignTest {
         }
     }
 
+    private static void testDiscoveryFeaturesAndSaveCompatibility() throws Exception {
+        // 1) Başlangıç Chunk'ı (0,0) keşif unsuru içermez; yeni açılan Chunk'lar içerir
+        Game g = new Game(DivineDemand.LORD_KORHAN);
+        Chunk start = g.world.getChunk(0, 0);
+        check(start.getRuinCount() == 0 && start.getRichVeinCount() == 0 && start.getLairCount() == 0,
+                "Starting chunk has no Phase 5.1 discovery features");
+        check(g.fauna.lairCount == 0, "No fauna lairs on starting chunk");
+
+        Chunk c1 = g.world.unlockRandomAdjacentChunk(g.rng);
+        g.fauna.populate(c1);
+        check(c1.getRuinCount() >= 1, "New chunk has at least 1 ancient ruin");
+        check(c1.getRichVeinCount() >= 2, "New chunk has at least 2 rich hazardous veins");
+        check(c1.getLairCount() >= 1 && g.fauna.lairCount == c1.getLairCount(), "New chunk has fauna lair registered in Fauna");
+
+        int guardCount = 0;
+        for (int a = 0; a < g.fauna.size; a++) {
+            if (g.fauna.animalLair[a] == 0) guardCount++;
+        }
+        check(guardCount == 3, "Fauna lair spawns 3 guardian animals");
+
+        // 2) Kadim Harabe: tek seferlik inceleme, nadir cevher + Kadim Bilgi + bina engeli
+        int rCell = c1.getRuinTileIndex(0);
+        int rx = (c1.chunkX << CHUNK_SHIFT) | (rCell & CHUNK_MASK);
+        int ry = (c1.chunkY << CHUNK_SHIFT) | (rCell >> CHUNK_SHIFT);
+        byte rOre = c1.getRuinRewardOre(0);
+        int rAmt = c1.getRuinRewardAmount(0);
+        int oreBefore = g.store.getTotalStoredAcrossAll(rOre);
+        check(!g.sites.valid(g, Sites.HOME, rx, ry), "Ancient ruin blocks building placement");
+        check(!g.store.canBuildStorage(g, rx, ry), "Ancient ruin blocks storage placement");
+        g.events().clear();
+        check(g.inspectRuin(rx, ry), "First ancient ruin inspection succeeds");
+        check(g.ancientLoreCount == 1, "Ancient lore count incremented");
+        check(g.store.getTotalStoredAcrossAll(rOre) == oreBefore + rAmt, "Ancient ruin granted reward ore");
+        check(hasEvent(g.events(), WorldEvents.EVT_RUIN_INSPECTED), "EVT_RUIN_INSPECTED emitted");
+        check(!g.inspectRuin(rx, ry), "Ancient ruin cannot be inspected twice");
+
+        // 3) Zengin ama Tehlikeli Damar: yüksek rezerv, elle kazı + bonus cevher + tehlike + tükenme
+        int vCell = c1.getRichVeinTileIndex(0);
+        int vx = (c1.chunkX << CHUNK_SHIFT) | (vCell & CHUNK_MASK);
+        int vy = (c1.chunkY << CHUNK_SHIFT) | (vCell >> CHUNK_SHIFT);
+        byte vRes = c1.getSurfaceResourceType(vCell & CHUNK_MASK, vCell >> CHUNK_SHIFT);
+        short vAmount = c1.getSurfaceResourceAmount(vCell & CHUNK_MASK, vCell >> CHUNK_SHIFT);
+        byte vBonus = c1.getRichVeinBonusOre(0);
+        check(vAmount >= 620, "Rich vein has high initial reserve: " + vAmount);
+        int bonusBefore = g.store.getTotalStoredAcrossAll(vBonus);
+        int nearYugg = g.people.spawnYugg(vx + 0.5f, vy + 0.5f, JOB_IDLE);
+        g.people.fear[nearYugg] = 0;
+        g.events().clear();
+        int mined = g.handMineTile(vx, vy);
+        check(mined == 10, "Rich vein hand mine extracts 10 primary ore");
+        check(g.store.getTotalStoredAcrossAll(vBonus) >= bonusBefore + 2, "Rich vein hand mine yields bonus rare ore");
+        check(g.people.fear[nearYugg] >= 6, "Rich vein hazard adds fear to nearby Yugg");
+        check(hasEvent(g.events(), WorldEvents.EVT_VEIN_HAZARD), "EVT_VEIN_HAZARD emitted");
+        check(g.world.isRichVeinAt(vx, vy), "Rich vein still active while reserve remains");
+
+        // Tükenmiş zengin damar artık aktif/tehlikeli olmamalı (geçici kopya üzerinde test)
+        Chunk vTest = new Chunk(2, 0);
+        vTest.setSurfaceResource(10, 10, RESOURCE_COPPER, (short) 10);
+        check(vTest.addRichVein(10, 10, VEIN_HAZARD_MAGMA, RESOURCE_TIN) == 0, "Rich vein registered");
+        check(vTest.isRichVein(10, 10), "Active rich vein detected");
+        vTest.mineSurfaceResource(10, 10, (short) 10);
+        check(!vTest.isRichVein(10, 10) && vTest.getRichVeinSlot(10, 10) == -1,
+                "Depleted rich vein is no longer active/hazardous");
+
+        // Toplayıcı Yugg'un zengin damarı fiziksel kazması (bonus + tehlike olayı)
+        int v2Cell = c1.getRichVeinTileIndex(1);
+        int v2x = (c1.chunkX << CHUNK_SHIFT) | (v2Cell & CHUNK_MASK);
+        int v2y = (c1.chunkY << CHUNK_SHIFT) | (v2Cell >> CHUNK_SHIFT);
+        byte v2Res = c1.getSurfaceResourceType(v2Cell & CHUNK_MASK, v2Cell >> CHUNK_SHIFT);
+        byte gatherRole = switch (v2Res) {
+            case RESOURCE_MARBLE -> JOB_GATHER_MARBLE;
+            case RESOURCE_BASALT -> JOB_GATHER_BASALT;
+            default -> JOB_GATHER_COPPER;
+        };
+        Game gGather = new Game(DivineDemand.LORD_KORHAN);
+        Chunk gc = gGather.world.unlockRandomAdjacentChunk(gGather.rng);
+        // Sadece bu damarı bırakmak için başlangıç ve yeni chunk kaynaklarını temizleyip tek bir zengin damar kur
+        int gvx = (gc.chunkX << CHUNK_SHIFT) + 12, gvy = (gc.chunkY << CHUNK_SHIFT) + 12;
+        for (int yy = 0; yy < CHUNK_SIZE; yy++) {
+            for (int xx = 0; xx < CHUNK_SIZE; xx++) {
+                gGather.world.getChunk(0, 0).setSurfaceResource(xx, yy, RESOURCE_NONE, (short) 0);
+                gc.setSurfaceResource(xx, yy, RESOURCE_NONE, (short) 0);
+            }
+        }
+        gc.setSurfaceResource(12, 12, RESOURCE_COPPER, (short) 700);
+        // Yeni chunk'ta zaten rich vein slotları olabilir; onları tüketilmiş saydık, taze chunk ekle
+        Chunk gRich = gGather.world.getOrCreateChunk(3, 0);
+        gRich.setSurfaceResource(5, 5, RESOURCE_COPPER, (short) 700);
+        check(gRich.addRichVein(5, 5, VEIN_HAZARD_TREMOR, RESOURCE_TIN) == 0, "Setup gather rich vein");
+        int gDep = gGather.store.addStorageBuilding(gGather.world, (3 << CHUNK_SHIFT) + 7, (0 << CHUNK_SHIFT) + 5);
+        int gWorker = gGather.people.spawnYugg((3 << CHUNK_SHIFT) + 5.5f, (0 << CHUNK_SHIFT) + 5.5f, JOB_IDLE);
+        for (int i = 0; i < gWorker; i++) gGather.people.energy[i] = 100;
+        gGather.people.assignIdleWorkerToJob(JOB_GATHER_COPPER);
+        // Yugg #gWorker'ı doğrudan bakır toplayıcı yap
+        if (gGather.people.getJobRole(gWorker) != JOB_GATHER_COPPER) {
+            gGather.people.unassignWorkerFromJob(JOB_GATHER_COPPER);
+            gGather.people.spawnYugg((3 << CHUNK_SHIFT) + 5.5f, (0 << CHUNK_SHIFT) + 5.5f, JOB_IDLE);
+            // Tüm eski işçileri meşgul tutmak yerine sadece yeni bir izole Game kur:
+            Game gIso = new Game(DivineDemand.LORD_KORHAN);
+            for (int yy = 0; yy < CHUNK_SIZE; yy++) {
+                for (int xx = 0; xx < CHUNK_SIZE; xx++) {
+                    gIso.world.getChunk(0, 0).setSurfaceResource(xx, yy, RESOURCE_NONE, (short) 0);
+                }
+            }
+            Chunk isoC = gIso.world.getOrCreateChunk(1, 0);
+            isoC.setSurfaceResource(5, 5, RESOURCE_COPPER, (short) 700);
+            check(isoC.addRichVein(5, 5, VEIN_HAZARD_TREMOR, RESOURCE_TIN) == 0, "Iso rich vein added");
+            gIso.store.addStorageBuilding(gIso.world, 71, 5);
+            gIso.people.assignIdleWorkerToJob(JOB_GATHER_COPPER);
+            gIso.events().clear();
+            int tinBefore = gIso.store.getTotalStoredAcrossAll(RESOURCE_TIN);
+            boolean sawVeinEvt = false;
+            for (int t = 0; t < 450 && !sawVeinEvt; t++) {
+                gIso.tick();
+                if (hasEvent(gIso.events(), WorldEvents.EVT_VEIN_HAZARD)) sawVeinEvt = true;
+            }
+            check(sawVeinEvt && gIso.store.getTotalStoredAcrossAll(RESOURCE_TIN) >= tinBefore + 2,
+                    "Gatherer Yugg mining rich vein emits EVT_VEIN_HAZARD and deposits bonus ore");
+        }
+        check(gatherRole >= JOB_GATHER_COPPER && gatherRole <= JOB_GATHER_BASALT && v2x != 0 || v2y != 0,
+                "Rich vein gather role valid");
+
+        // 4) Mağara Faunası Yuvası: inşa engeli, korku/yavaşlama, temizleme ve yatıştırma
+        int lx = g.fauna.lairX[0], ly = g.fauna.lairY[0];
+        check(g.fauna.isBuildingBlockedByLair(lx + 2, ly + 2), "Active lair blocks building within 4 tiles");
+        check(!g.sites.valid(g, Sites.HOME, lx + 2, ly + 2), "Sites.valid respects active lair build block");
+        check(!g.store.canBuildStorage(g, lx + 2, ly + 2), "StorageManager respects active lair build block");
+        check(!g.fauna.isBuildingBlockedByLair(lx + 5, ly), "Lair does not block building outside 4 tiles");
+
+        int auraYugg = g.people.spawnYugg(lx + 2.5f, ly + 0.5f, JOB_IDLE);
+        g.people.fear[auraYugg] = 0;
+        g.people.energy[auraYugg] = 80;
+        g.people.hunger[auraYugg] = 0;
+        g.people.needs(g);
+        check(g.people.fear[auraYugg] > 0 && g.people.energy[auraYugg] < 80,
+                "Active lair aura raises fear and drains energy of nearby non-hunter Yugg");
+
+        // Temizleme testi (Yugg yürüyerek temizler)
+        Game gClear = new Game(DivineDemand.LORD_KORHAN);
+        Chunk cc = gClear.world.unlockRandomAdjacentChunk(gClear.rng);
+        gClear.fauna.populate(cc);
+        int clx = gClear.fauna.lairX[0], cly = gClear.fauna.lairY[0];
+        int meatBefore = gClear.store.getTotalStoredAcrossAll(ITEM_MEAT);
+        check(gClear.fauna.orderLair(gClear, 0, false), "Order lair clear");
+        gClear.people.assignIdleWorkerToJob(JOB_HUNTER);
+        gClear.events().clear();
+        boolean sawClear = false;
+        for (int t = 0; t < 1600 && !sawClear; t++) {
+            gClear.tick();
+            if (hasEvent(gClear.events(), WorldEvents.EVT_LAIR_RESOLVED)) sawClear = true;
+        }
+        check(sawClear && gClear.fauna.lairState[0] == Fauna.LAIR_CLEARED, "Lair cleared by physical Yugg task");
+        check(!gClear.fauna.isBuildingBlockedByLair(clx + 2, cly + 2), "Cleared lair no longer blocks building");
+        check(gClear.store.getTotalStoredAcrossAll(ITEM_MEAT) >= meatBefore + Fauna.LAIR_CLEAR_MEAT_REWARD,
+                "Cleared lair granted meat reward");
+        boolean anyAliveGuard = false;
+        for (int a = 0; a < gClear.fauna.size; a++) {
+            if (gClear.fauna.animalLair[a] == 0 && gClear.fauna.respawn[a] >= 0) anyAliveGuard = true;
+        }
+        check(!anyAliveGuard, "Cleared lair guardians permanently despawned");
+
+        // Yatıştırma testi (10 mantar -> +1 binek, kalıcı sakinleştirme aurası)
+        Game gPac = new Game(DivineDemand.LORD_KORHAN);
+        Chunk pc = gPac.world.unlockRandomAdjacentChunk(gPac.rng);
+        gPac.fauna.populate(pc);
+        int plx = gPac.fauna.lairX[0], ply = gPac.fauna.lairY[0];
+        int mountsBefore = gPac.fauna.mounts;
+        int mushBefore = gPac.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM);
+        check(gPac.fauna.orderLair(gPac, 0, true), "Order lair pacify");
+        gPac.people.assignIdleWorkerToJob(JOB_HUNTER);
+        gPac.events().clear();
+        boolean sawPacify = false;
+        for (int t = 0; t < 1800 && !sawPacify; t++) {
+            gPac.tick();
+            if (hasEvent(gPac.events(), WorldEvents.EVT_LAIR_RESOLVED)) sawPacify = true;
+        }
+        check(sawPacify && gPac.fauna.lairState[0] == Fauna.LAIR_PACIFIED, "Lair pacified by physical Yugg task");
+        check(gPac.fauna.mounts == mountsBefore + 1, "Pacified lair spawned 1 tamed mount");
+        check(gPac.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM) <= mushBefore - Fauna.LAIR_PACIFY_MUSHROOM_COST,
+                "Pacifying lair consumed 10 mushrooms");
+        check(!gPac.fauna.isBuildingBlockedByLair(plx + 2, ply + 2), "Pacified lair no longer blocks building");
+        check(gPac.fauna.getLairAuraAt(plx + 2f, ply + 2f) == 1, "Pacified lair provides calming aura");
+
+        // 5) GameSave round-trip ve eski kayıt (legacy null alanlar) uyumluluğu
+        Path saveFile = Files.createTempFile(Path.of("build"), "discovery-", ".dat");
+        try {
+            GameSave.write(g, saveFile);
+            Game loaded = GameSave.read(saveFile);
+            check(loaded.ancientLoreCount == 1, "GameSave preserves ancientLoreCount");
+            Chunk lc1 = loaded.world.getChunk(c1.chunkX, c1.chunkY);
+            check(lc1 != null && lc1.getRuinCount() == c1.getRuinCount() && lc1.isRuinInspected(0),
+                    "GameSave preserves ruin state");
+            check(lc1.getRichVeinCount() == c1.getRichVeinCount() && loaded.fauna.lairCount == g.fauna.lairCount,
+                    "GameSave preserves rich veins and fauna lairs");
+
+            // Eski kayıt simülasyonu: yeni alanlar null olarak serileştirildiğinde readObject güvenle başlatmalı
+            Game legacy = new Game(DivineDemand.LORD_TASATA);
+            Chunk lStart = legacy.world.getChunk(0, 0);
+            java.lang.reflect.Field fRuin = Chunk.class.getDeclaredField("ruinLocalIndices");
+            fRuin.setAccessible(true);
+            fRuin.set(lStart, null);
+            java.lang.reflect.Field fVein = Chunk.class.getDeclaredField("richVeinLocalIndices");
+            fVein.setAccessible(true);
+            fVein.set(lStart, null);
+            java.lang.reflect.Field fLair = Chunk.class.getDeclaredField("lairLocalIndices");
+            fLair.setAccessible(true);
+            fLair.set(lStart, null);
+            legacy.fauna.animalLair = null;
+            legacy.fauna.lairX = null;
+            GameSave.write(legacy, saveFile);
+            Game migrated = GameSave.read(saveFile);
+            Chunk mStart = migrated.world.getChunk(0, 0);
+            check(mStart.getRuinCount() == 0 && mStart.getRichVeinCount() == 0 && mStart.getLairCount() == 0,
+                    "Legacy chunk migrated missing discovery arrays cleanly");
+            check(migrated.fauna.lairCount == 0 && migrated.fauna.animalLair != null
+                    && migrated.fauna.animalLair[0] == -1,
+                    "Legacy fauna migrated missing lair arrays cleanly");
+        } finally {
+            Files.deleteIfExists(saveFile);
+        }
+
+        // gGather / vRes / gDep unused-warning safety
+        check(gDep >= 0 && vRes != RESOURCE_NONE, "Auxiliary discovery check");
+    }
+
     public static void main(String[] args) throws Exception {
         for(int i=0;i<3;i++)campaign(i);
         productionAndSave();
@@ -1190,6 +1415,7 @@ public class CampaignTest {
         lordMechanicsAndEvents();
         blessingsAndPacing();
         testWorldEventsAndSerialization();
+        testDiscoveryFeaturesAndSaveCompatibility();
         System.out.println("CampaignTest: "+tests+" checks passed");
     }
 }

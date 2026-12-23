@@ -13,11 +13,51 @@ public final class Fauna implements java.io.Serializable {
     public static final byte POLICY_AUTO = 0, POLICY_HAUL = 1, POLICY_GATHER = 2, POLICY_PEN = 3;
     public static final String[] POLICY_NAMES = {"Oto", "Lojistik", "Toplayıcı", "Dinlen"};
 
+    // --- MAĞARA FAUNASI YUVALARI (Aşama 5.1) ---
+    public static final int MAX_LAIRS = 64;
+    public static final int LAIR_RADIUS = 8;
+    public static final int LAIR_BUILD_BLOCK_RADIUS = 4;
+    public static final int LAIR_PACIFY_MUSHROOM_COST = 10;
+    public static final int LAIR_CLEAR_MEAT_REWARD = 20;
+    public static final byte LAIR_ACTIVE = 0, LAIR_CLEARED = 1, LAIR_PACIFIED = 2;
+    public static final byte LAIR_ORDER_NONE = 0, LAIR_ORDER_CLEAR = 1, LAIR_ORDER_PACIFY = 2;
+
     public final int[] x = new int[LIMIT], y = new int[LIMIT], respawn = new int[LIMIT];
     public final byte[] order = new byte[LIMIT];
     public final boolean[] engaged = new boolean[LIMIT];
     private final int[] homeX = new int[LIMIT], homeY = new int[LIMIT];
+    public short[] animalLair = new short[LIMIT];
     public int size, mounts, beetles;
+
+    public int lairCount;
+    public int[] lairX = new int[MAX_LAIRS], lairY = new int[MAX_LAIRS];
+    public byte[] lairKind = new byte[MAX_LAIRS], lairState = new byte[MAX_LAIRS], lairOrder = new byte[MAX_LAIRS];
+
+    public Fauna() {
+        java.util.Arrays.fill(animalLair, (short) -1);
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        if (animalLair == null || animalLair.length != LIMIT) {
+            animalLair = new short[LIMIT];
+            java.util.Arrays.fill(animalLair, (short) -1);
+        }
+        if (lairX == null || lairX.length != MAX_LAIRS
+                || lairY == null || lairY.length != MAX_LAIRS
+                || lairKind == null || lairKind.length != MAX_LAIRS
+                || lairState == null || lairState.length != MAX_LAIRS
+                || lairOrder == null || lairOrder.length != MAX_LAIRS) {
+            lairCount = 0;
+            lairX = new int[MAX_LAIRS];
+            lairY = new int[MAX_LAIRS];
+            lairKind = new byte[MAX_LAIRS];
+            lairState = new byte[MAX_LAIRS];
+            lairOrder = new byte[MAX_LAIRS];
+        } else {
+            lairCount = Math.max(0, Math.min(MAX_LAIRS, lairCount));
+        }
+    }
 
     // --- FİZİKSEL EVCİL BİNEK / YÜK HAYVANI SoA DİZİLERİ ---
     public final float[] mountX = new float[MAX_MOUNTS], mountY = new float[MAX_MOUNTS];
@@ -35,6 +75,19 @@ public final class Fauna implements java.io.Serializable {
     public static String name(int i) { return i % 2 == 0 ? "Taş böceği" : "Kaya kertenkelesi"; }
     public static String speciesName(byte species) { return species == SPECIES_BEETLE ? "Taş böceği" : "Kaya kertenkelesi"; }
     public static String speciesTrait(byte species) { return species == SPECIES_BEETLE ? "4× Yük (40)" : "2.5× Yük (25) • +%45 Hız"; }
+    public static String lairName(byte kind) { return kind == SPECIES_BEETLE ? "Taş Böceği Yuvası" : "Kaya Kertenkelesi İni"; }
+
+    public byte animalSpecies(int i) {
+        if (animalLair != null && i >= 0 && i < size) {
+            int l = animalLair[i];
+            if (l >= 0 && l < lairCount) return lairKind[l];
+        }
+        return (byte) (i % 2);
+    }
+
+    public String displayName(int i) {
+        return speciesName(animalSpecies(i));
+    }
 
     void populate(Chunk c) {
         for (int k = 0; k < c.getCaveCount() && size <= LIMIT-4; k++) {
@@ -44,9 +97,143 @@ public final class Fauna implements java.io.Serializable {
                 y[size] = homeY[size] = c.chunkY * 64 + (cell >> 6) + (j < 2 ? -2 : 2);
                 order[size] = ORDER_NONE;
                 engaged[size] = false;
+                respawn[size] = 0;
+                animalLair[size] = -1;
                 size++;
             }
         }
+        int[] ox = {-2, 2, 0};
+        int[] oy = {-1, -1, 2};
+        for (int k = 0; k < c.getLairCount() && lairCount < MAX_LAIRS; k++) {
+            int cell = c.getLairTileIndex(k);
+            int wx = (c.chunkX << CHUNK_SHIFT) | (cell & CHUNK_MASK);
+            int wy = (c.chunkY << CHUNK_SHIFT) | (cell >> CHUNK_SHIFT);
+            int lIdx = lairCount++;
+            lairX[lIdx] = wx;
+            lairY[lIdx] = wy;
+            lairKind[lIdx] = c.getLairKind(k);
+            lairState[lIdx] = LAIR_ACTIVE;
+            lairOrder[lIdx] = LAIR_ORDER_NONE;
+            for (int j = 0; j < 3 && size < LIMIT; j++) {
+                x[size] = homeX[size] = wx + ox[j];
+                y[size] = homeY[size] = wy + oy[j];
+                order[size] = ORDER_NONE;
+                engaged[size] = false;
+                respawn[size] = 0;
+                animalLair[size] = (short) lIdx;
+                size++;
+            }
+        }
+    }
+
+    public int lairAt(int wx, int wy) {
+        for (int l = 0; l < lairCount; l++) {
+            if (lairState[l] != LAIR_CLEARED && lairX[l] == wx && lairY[l] == wy) {
+                return l;
+            }
+        }
+        return -1;
+    }
+
+    public boolean isBuildingBlockedByLair(int wx, int wy) {
+        for (int l = 0; l < lairCount; l++) {
+            if (lairState[l] != LAIR_ACTIVE) continue;
+            if (Math.abs(wx - lairX[l]) <= LAIR_BUILD_BLOCK_RADIUS
+                    && Math.abs(wy - lairY[l]) <= LAIR_BUILD_BLOCK_RADIUS) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean isInActiveLairTerritory(float wx, float wy) {
+        float r2 = LAIR_RADIUS * LAIR_RADIUS;
+        for (int l = 0; l < lairCount; l++) {
+            if (lairState[l] != LAIR_ACTIVE) continue;
+            float dx = wx - (lairX[l] + 0.5f);
+            float dy = wy - (lairY[l] + 0.5f);
+            if (dx * dx + dy * dy <= r2) return true;
+        }
+        return false;
+    }
+
+    /**
+     * -1: aktif yuva etki alanı (korku/yorgunluk), +1: yatıştırılmış yuva etki alanı (sakinleştirme), 0: etkisiz.
+     */
+    public int getLairAuraAt(float wx, float wy) {
+        float r2 = LAIR_RADIUS * LAIR_RADIUS;
+        boolean pacified = false;
+        for (int l = 0; l < lairCount; l++) {
+            if (lairState[l] == LAIR_CLEARED) continue;
+            float dx = wx - (lairX[l] + 0.5f);
+            float dy = wy - (lairY[l] + 0.5f);
+            if (dx * dx + dy * dy <= r2) {
+                if (lairState[l] == LAIR_ACTIVE) return -1;
+                pacified = true;
+            }
+        }
+        return pacified ? 1 : 0;
+    }
+
+    public boolean orderLair(Game g, int lairIdx, boolean pacify) {
+        if (lairIdx < 0 || lairIdx >= lairCount || lairState[lairIdx] != LAIR_ACTIVE
+                || lairOrder[lairIdx] != LAIR_ORDER_NONE) {
+            return false;
+        }
+        if (pacify) {
+            if (mounts >= MAX_MOUNTS || !g.store.hasEnoughAcrossAll(RESOURCE_WILD_MUSHROOM, LAIR_PACIFY_MUSHROOM_COST)) {
+                return false;
+            }
+            lairOrder[lairIdx] = LAIR_ORDER_PACIFY;
+        } else {
+            if (g.store.getTotalRemainingSpaceAcrossAll() < LAIR_CLEAR_MEAT_REWARD) {
+                return false;
+            }
+            lairOrder[lairIdx] = LAIR_ORDER_CLEAR;
+        }
+        return true;
+    }
+
+    public boolean cancelLairOrder(Game g, int lairIdx) {
+        if (lairIdx < 0 || lairIdx >= lairCount || lairOrder[lairIdx] == LAIR_ORDER_NONE) {
+            return false;
+        }
+        lairOrder[lairIdx] = LAIR_ORDER_NONE;
+        g.people.onLairOrderCancelled(lairIdx);
+        return true;
+    }
+
+    void completeLairClear(Game g, int lairIdx) {
+        if (lairIdx < 0 || lairIdx >= lairCount || lairState[lairIdx] != LAIR_ACTIVE) return;
+        lairState[lairIdx] = LAIR_CLEARED;
+        lairOrder[lairIdx] = LAIR_ORDER_NONE;
+        int wx = lairX[lairIdx], wy = lairY[lairIdx];
+        Chunk c = g.world.getChunk(WorldGrid.toChunkCoord(wx), WorldGrid.toChunkCoord(wy));
+        if (c != null) {
+            c.clearFaunaLair(WorldGrid.toLocalCoord(wx), WorldGrid.toLocalCoord(wy));
+        }
+        for (int a = 0; a < size; a++) {
+            if (animalLair[a] == lairIdx) {
+                respawn[a] = -1;
+                order[a] = ORDER_NONE;
+                engaged[a] = false;
+                g.people.onFaunaOrderCancelled(a);
+            }
+        }
+        int stored = g.store.depositNearest(wx, wy, ITEM_MEAT, LAIR_CLEAR_MEAT_REWARD);
+        g.announce(lairName(lairKind[lairIdx]) + " temizlendi • +" + stored + " Et");
+        g.emit(WorldEvents.EVT_LAIR_RESOLVED, wx + 0.5f, wy + 0.5f, ITEM_MEAT, stored, 0);
+    }
+
+    void completeLairPacify(Game g, int lairIdx) {
+        if (lairIdx < 0 || lairIdx >= lairCount || lairState[lairIdx] != LAIR_ACTIVE) return;
+        lairState[lairIdx] = LAIR_PACIFIED;
+        lairOrder[lairIdx] = LAIR_ORDER_NONE;
+        int wx = lairX[lairIdx], wy = lairY[lairIdx];
+        byte sp = lairKind[lairIdx];
+        spawnTamedMount(sp, wx + 0.5f, wy + 0.5f);
+        g.announce(lairName(sp) + " yatıştırıldı • +1 Evcil " + speciesName(sp));
+        g.emit(WorldEvents.EVT_LAIR_RESOLVED, wx + 0.5f, wy + 0.5f, RESOURCE_WILD_MUSHROOM, LAIR_PACIFY_MUSHROOM_COST, 1);
     }
 
     public int at(int a, int b) {
@@ -103,15 +290,17 @@ public final class Fauna implements java.io.Serializable {
         if (i < 0 || i >= size) return;
         order[i] = ORDER_NONE;
         engaged[i] = false;
-        respawn[i] = 1800;
+        int l = animalLair[i];
+        respawn[i] = (l >= 0 && l < lairCount && lairState[l] == LAIR_ACTIVE) ? 900 : 1800;
     }
 
     void completeTame(int i) {
         if (i < 0 || i >= size) return;
         order[i] = ORDER_NONE;
         engaged[i] = false;
-        respawn[i] = 1800;
-        spawnTamedMount((i % 2 == 0) ? SPECIES_BEETLE : SPECIES_LIZARD, x[i] + 0.5f, y[i] + 0.5f);
+        int l = animalLair[i];
+        respawn[i] = (l >= 0 && l < lairCount && lairState[l] == LAIR_ACTIVE) ? 900 : 1800;
+        spawnTamedMount(animalSpecies(i), x[i] + 0.5f, y[i] + 0.5f);
     }
 
     /**
@@ -196,9 +385,15 @@ public final class Fauna implements java.io.Serializable {
 
     void tick(Game g) {
         for (int i = 0; i < size; i++) {
+            if (respawn[i] < 0) continue;
             if (respawn[i] > 0) {
                 respawn[i]--;
                 if (respawn[i] == 0) {
+                    int l = animalLair[i];
+                    if (l >= 0 && l < lairCount && lairState[l] == LAIR_CLEARED) {
+                        respawn[i] = -1;
+                        continue;
+                    }
                     x[i] = homeX[i];
                     y[i] = homeY[i];
                     order[i] = ORDER_NONE;
@@ -208,8 +403,9 @@ public final class Fauna implements java.io.Serializable {
             }
             if (engaged[i]) continue;
             if ((g.time + i * 11) % 65 != 0) continue;
+            int range = animalLair[i] >= 0 ? 4 : 3;
             int a = x[i] + g.rng.nextInt(3)-1, b = y[i] + g.rng.nextInt(3)-1;
-            if (Math.abs(a-homeX[i]) <= 3 && Math.abs(b-homeY[i]) <= 3
+            if (Math.abs(a-homeX[i]) <= range && Math.abs(b-homeY[i]) <= range
                     && !g.world.hasFlagAt(a,b,FLAG_HAS_BUILDING) && !g.world.hasFlagAt(a,b,FLAG_CAVE_ENTRANCE)
                     && at(a,b) < 0) { x[i] = a; y[i] = b; }
         }

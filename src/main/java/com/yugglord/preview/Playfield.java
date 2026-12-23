@@ -44,7 +44,7 @@ class Playfield extends ApplicationAdapter {
             STORAGE_SCALE=1.14f, STORAGE_OFFSET_Y=0.44f;
 
     private static final byte RK_CAVE_MINE=0, RK_SITE=1, RK_STORAGE=2, RK_ALTAR=3,
-            RK_FAUNA=4, RK_MOUNT=5, RK_YUGG=6;
+            RK_FAUNA=4, RK_MOUNT=5, RK_YUGG=6, RK_RUIN=7, RK_LAIR=8;
     private float[] rSortY=new float[512], rSortX=new float[512];
     private byte[] rKind=new byte[512];
     private int[] rA=new int[512], rB=new int[512], rOrder=new int[512], rTmp=new int[512];
@@ -416,7 +416,15 @@ class Playfield extends ApplicationAdapter {
             default -> "Kara bulutlar";
         };
         details="";
-        if(item!=0)inspection=getResourceDisplayName(item)+"  × "+world.getSurfaceResourceAmountAt(tx,ty);
+        if(item!=0){
+            inspection=getResourceDisplayName(item)+"  × "+world.getSurfaceResourceAmountAt(tx,ty);
+            if(world.isRichVeinAt(tx,ty)){
+                byte hz=world.getRichVeinHazardAt(tx,ty);
+                byte bonus=world.getRichVeinBonusOreAt(tx,ty);
+                inspection="Zengin "+getResourceDisplayName(item)+" Damarı  × "+world.getSurfaceResourceAmountAt(tx,ty);
+                details=Game.VEIN_HAZARDS[hz]+"   •   Bonus: "+getResourceDisplayName(bonus)+"   •   Tıkla ve kaz";
+            }
+        }
         for(int y=top;y<=endY;y++)for(int x=left;x<=endX;x++){
             byte t=world.getTerrainAt(x,y);
             if(t==0)continue;
@@ -458,7 +466,18 @@ class Playfield extends ApplicationAdapter {
                 fill(px,py,1,th,INK,.65f);
             }
             byte k=world.getSurfaceResourceTypeAt(x,y);
-            if(k!=0 && (mode==0 || tile>24))unit(art.goods[k],x+.5f,y+.5f,.73f);
+            if(k!=0 && (mode==0 || tile>24)){
+                boolean rich=world.isRichVeinAt(x,y);
+                if(rich){
+                    byte hz=world.getRichVeinHazardAt(x,y);
+                    float pulse=.5f+.5f*(float)Math.sin(animTime*4.2f+x*.7f+y*.5f);
+                    int hc=hz==VEIN_HAZARD_GAS?0x68d468:(hz==VEIN_HAZARD_MAGMA?0xff6a28:0xff4448);
+                    spot(x+.5f,y+.5f,1.05f+.22f*pulse,hc,.26f+.14f*pulse);
+                    if(mode==3)spot(x+.5f,y+.5f,3.2f,TINT[3],.62f);
+                }
+                unit(art.goods[k],x+.5f,y+.5f,rich?.82f:.73f);
+                if(rich)unit(art.richVeinOverlay,x+.5f,y+.5f,.96f);
+            }
             else if(k==0 && mode==0 && tile>=16)drawFoliage(world,x,y,t==TERRAIN_STONE);
         }
         if(mode!=0)fill(0,0,w,h,INK,.62f);
@@ -523,9 +542,39 @@ class Playfield extends ApplicationAdapter {
         }
         for(int i=0;i<g.fauna.size;i++)if(g.fauna.respawn[i]==0){
             int x=g.fauna.x[i],y=g.fauna.y[i];
-            if(tx==x && ty==y)inspection=Fauna.name(i)+(g.fauna.order[i]==0?"  •  Avla veya evcilleştir":(g.fauna.order[i]==Fauna.ORDER_TAME?"  •  Evcilleştiriliyor":"  •  Avlanıyor"));
+            if(tx==x && ty==y)inspection=g.fauna.displayName(i)+(g.fauna.order[i]==0?"  •  Avla veya evcilleştir":(g.fauna.order[i]==Fauna.ORDER_TAME?"  •  Evcilleştiriliyor":"  •  Avlanıyor"));
             if(x<left-1 || x>endX+1 || y<top-1 || y>endY+1)continue;
             pushRender(RK_FAUNA,y+.75f,x+.5f,i,0);
+        }
+        // Keşif unsurları (Aşama 5.1): Kadim Harabeler & Fauna Yuvaları
+        int cMinX=(left>>CHUNK_SHIFT)-1, cMaxX=(endX>>CHUNK_SHIFT)+1;
+        int cMinY=(top>>CHUNK_SHIFT)-1, cMaxY=(endY>>CHUNK_SHIFT)+1;
+        for(int cyPos=cMinY;cyPos<=cMaxY;cyPos++)for(int cxPos=cMinX;cxPos<=cMaxX;cxPos++){
+            Chunk ch=world.getChunk(cxPos,cyPos);
+            if(ch==null)continue;
+            for(int r=0;r<ch.getRuinCount();r++){
+                int cell=ch.getRuinTileIndex(r);
+                int rx=(cxPos<<CHUNK_SHIFT)|(cell&CHUNK_MASK), ry=(cyPos<<CHUNK_SHIFT)|(cell>>CHUNK_SHIFT);
+                if(tx==rx && ty==ry){
+                    byte rk=ch.getRuinKind(r);
+                    boolean done=ch.isRuinInspected(r);
+                    inspection=Game.RUIN_NAMES[rk]+(done?"  •  İncelendi":"  •  İncele (Kadim Bilgi)");
+                    details=done?"Bu harabenin sırrı çözüldü.":"Nadir cevher ve kalıcı +%5 maden hızı • Tıkla";
+                }
+                if(rx<left-2 || rx>endX+2 || ry<top-2 || ry>endY+2)continue;
+                pushRender(RK_RUIN,ry+.55f,rx+.5f,cxPos,cyPos*TILES_PER_CHUNK+(rx&CHUNK_MASK)+((ry&CHUNK_MASK)<<CHUNK_SHIFT));
+            }
+        }
+        for(int l=0;l<g.fauna.lairCount;l++){
+            if(g.fauna.lairState[l]==Fauna.LAIR_CLEARED)continue;
+            int lx=g.fauna.lairX[l],ly=g.fauna.lairY[l];
+            if(tx==lx && ty==ly){
+                boolean pac=g.fauna.lairState[l]==Fauna.LAIR_PACIFIED;
+                inspection=Fauna.lairName(g.fauna.lairKind[l])+(pac?"  •  Yatıştırıldı":"  •  Aktif Yuva");
+                details=pac?"Bölge sakinleşti (Korku -2)":"4 kare inşa engeli • 8 kare korku ve yavaşlama • Tıkla";
+            }
+            if(lx<left-2 || lx>endX+2 || ly<top-2 || ly>endY+2)continue;
+            pushRender(RK_LAIR,ly+.55f,lx+.5f,l,0);
         }
         for(int m=0;m<g.fauna.mounts;m++)if(!g.fauna.mountBoarded[m]){
             float mxPos=g.fauna.mountX[m],myPos=g.fauna.mountY[m];
@@ -580,6 +629,7 @@ class Playfield extends ApplicationAdapter {
                     case YuggColonyManager.STATE_NEED_CALM -> "  •  Sakinleşmeye gidiyor";
                     case YuggColonyManager.STATE_HUNT_WALK -> "  •  Avlanıyor";
                     case YuggColonyManager.STATE_TAME_FEED_PICKUP, YuggColonyManager.STATE_TAME_WALK -> "  •  Evcilleştiriyor";
+                    case YuggColonyManager.STATE_LAIR_FEED_PICKUP, YuggColonyManager.STATE_LAIR_WORK -> "  •  Yuvaya gidiyor";
                     default -> "";
                 };
                 String mountNote=p.mounted[i]?("  •  "+(p.ridingBeetle[i]?"Taş böceği":"Kaya kertenkelesi")):"";
@@ -685,6 +735,31 @@ class Playfield extends ApplicationAdapter {
                 case RK_FAUNA -> {
                     int i=rA[idx];
                     if(mode==3)spot(g.fauna.x[i]+.5f,g.fauna.y[i]+.5f,2.5f,TINT[3],.7f);
+                }
+                case RK_RUIN -> {
+                    int cxPos=rA[idx], packed=rB[idx];
+                    int cyPos=Math.floorDiv(packed,TILES_PER_CHUNK);
+                    int local=packed-cyPos*TILES_PER_CHUNK;
+                    int lx=local&CHUNK_MASK, ly=local>>CHUNK_SHIFT;
+                    Chunk ch=world.getChunk(cxPos,cyPos);
+                    int slot=ch==null?-1:ch.getRuinSlot(lx,ly);
+                    if(slot>=0 && !ch.isRuinInspected(slot)){
+                        int rx=(cxPos<<CHUNK_SHIFT)|lx, ry=(cyPos<<CHUNK_SHIFT)|ly;
+                        float breathe=.5f+.5f*(float)Math.sin(animTime*2.3f+rx*.3f);
+                        spot(rx+.5f,ry+.5f,2.1f+.3f*breathe,0x64e2d0,.24f+.12f*breathe);
+                        haloRing(rx+.5f,ry+.5f,1.25f+.15f*breathe,0xe8c482,.22f+.10f*breathe);
+                    }
+                }
+                case RK_LAIR -> {
+                    int l=rA[idx];
+                    int lx=g.fauna.lairX[l], ly=g.fauna.lairY[l];
+                    if(g.fauna.lairState[l]==Fauna.LAIR_ACTIVE){
+                        float pulse=.5f+.5f*(float)Math.sin(animTime*3.4f+l*1.5f);
+                        spot(lx+.5f,ly+.5f,mode==3?(float)Fauna.LAIR_RADIUS:(2.2f+.35f*pulse),0xff3a32,mode==3?.45f:(.22f+.12f*pulse));
+                        if(mode==3)haloRing(lx+.5f,ly+.5f,(float)Fauna.LAIR_BUILD_BLOCK_RADIUS,0xff5042,.42f);
+                    }else if(g.fauna.lairState[l]==Fauna.LAIR_PACIFIED){
+                        spot(lx+.5f,ly+.5f,1.9f,MINT,.20f);
+                    }
                 }
                 case RK_MOUNT -> {
                     int m=rA[idx];
@@ -840,7 +915,26 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_FAUNA -> {
                     int i=rA[idx],x=g.fauna.x[i],y=g.fauna.y[i];
-                    unit(art.animals[(i%2)*2+(int)(g.time/6%2)],x+.5f,y+.5f,.85f);
+                    unit(art.animals[g.fauna.animalSpecies(i)*2+(int)(g.time/6%2)],x+.5f,y+.5f,.85f);
+                }
+                case RK_RUIN -> {
+                    int cxPos=rA[idx], packed=rB[idx];
+                    int cyPos=Math.floorDiv(packed,TILES_PER_CHUNK);
+                    int local=packed-cyPos*TILES_PER_CHUNK;
+                    int lx=local&CHUNK_MASK, ly=local>>CHUNK_SHIFT;
+                    Chunk ch=world.getChunk(cxPos,cyPos);
+                    int slot=ch==null?-1:ch.getRuinSlot(lx,ly);
+                    int rx=(cxPos<<CHUNK_SHIFT)|lx, ry=(cyPos<<CHUNK_SHIFT)|ly;
+                    boolean done=slot>=0 && ch.isRuinInspected(slot);
+                    drawShadow(rx+.5f,ry+.64f,1.35f,.82f,.72f);
+                    unit(done?art.ancientRuinSpent:art.ancientRuin,rx+.5f,ry+.40f,1.38f);
+                }
+                case RK_LAIR -> {
+                    int l=rA[idx];
+                    int lx=g.fauna.lairX[l], ly=g.fauna.lairY[l];
+                    boolean pac=g.fauna.lairState[l]==Fauna.LAIR_PACIFIED;
+                    drawShadow(lx+.5f,ly+.64f,1.42f,.86f,.76f);
+                    unit(pac?art.faunaLairPacified:art.faunaLair,lx+.5f,ly+.42f,1.38f);
                 }
                 case RK_MOUNT -> {
                     int m=rA[idx];
@@ -904,6 +998,36 @@ class Playfield extends ApplicationAdapter {
                     int i=rA[idx],x=g.fauna.x[i],y=g.fauna.y[i];
                     if(g.fauna.order[i]!=0 && tile>16)
                         tag(g.fauna.order[i]==Fauna.ORDER_TAME?"EVCİL":"AV",sx(x+.5f),sy(y-.25f)-18,g.fauna.order[i]==Fauna.ORDER_TAME?MINT:RED);
+                }
+                case RK_RUIN -> {
+                    int cxPos=rA[idx], packed=rB[idx];
+                    int cyPos=Math.floorDiv(packed,TILES_PER_CHUNK);
+                    int local=packed-cyPos*TILES_PER_CHUNK;
+                    int lx=local&CHUNK_MASK, ly=local>>CHUNK_SHIFT;
+                    Chunk ch=world.getChunk(cxPos,cyPos);
+                    int slot=ch==null?-1:ch.getRuinSlot(lx,ly);
+                    int rx=(cxPos<<CHUNK_SHIFT)|lx, ry=(cyPos<<CHUNK_SHIFT)|ly;
+                    if(slot>=0 && !ch.isRuinInspected(slot)){
+                        if(tile>18)tag("KADİM HARABE",sx(rx+.5f),sy(ry-.55f)-18,0x70ead6);
+                        else box(sx(rx+.5f)-3,sy(ry+.5f)-3,7,7,0x70ead6);
+                    }else if(tile>24){
+                        tag("HARABE",sx(rx+.5f),sy(ry-.55f)-18,MUTED);
+                    }
+                }
+                case RK_LAIR -> {
+                    int l=rA[idx];
+                    int lx=g.fauna.lairX[l], ly=g.fauna.lairY[l];
+                    boolean pac=g.fauna.lairState[l]==Fauna.LAIR_PACIFIED;
+                    if(tile>18){
+                        String lbl=pac?"SAKİN YUVA":switch(g.fauna.lairOrder[l]){
+                            case Fauna.LAIR_ORDER_CLEAR -> "TEMİZLENİYOR";
+                            case Fauna.LAIR_ORDER_PACIFY -> "YATIŞTIRILIYOR";
+                            default -> "FAUNA YUVASI";
+                        };
+                        tag(lbl,sx(lx+.5f),sy(ly-.55f)-18,pac?MINT:RED);
+                    }else{
+                        box(sx(lx+.5f)-3,sy(ly+.5f)-3,7,7,pac?MINT:RED);
+                    }
                 }
                 case RK_MOUNT -> {
                     int m=rA[idx];

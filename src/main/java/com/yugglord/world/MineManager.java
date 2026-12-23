@@ -575,6 +575,10 @@ public final class MineManager implements java.io.Serializable {
                 if (deepDrills && (time % 20) < 7) {
                     workGain += activeInside;
                 }
+                if (game != null && game.ancientLoreCount > 0
+                        && (time % 20) < Math.min(5, game.ancientLoreCount)) {
+                    workGain += activeInside;
+                }
                 tunnelWorkProgress[flatIdx] += workGain;
                 int oreCost = workTicksPerOreUnit(oreType, lord >= 0);
                 if (tunnelWorkProgress[flatIdx] >= oreCost) {

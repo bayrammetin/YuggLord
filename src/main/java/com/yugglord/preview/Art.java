@@ -21,7 +21,8 @@ final class Art {
             foliage = new TextureRegion[7], stoneInner = new TextureRegion[4];
     final TextureRegion[][] stoneEdges = new TextureRegion[2][16];
     final TextureRegion white, dirt, stone, cave, altar, glow, smokePuff, spark, buildingPad, contactShadow,
-            darkCloud, darkCloudAlt, mysticRing;
+            darkCloud, darkCloudAlt, mysticRing,
+            ancientRuin, ancientRuinSpent, faunaLair, faunaLairPacified, richVeinOverlay;
     final TextureRegion[][] glyphs = new TextureRegion[4][9000];
     final int[][] advances = new int[4][9000];
     final Texture texture;
@@ -228,6 +229,11 @@ final class Art {
             if(alpha>0) ringImg.setRGB(i,j,(alpha<<24)|0xffffff);
         }
         mysticRing = add(ringImg,96,96);
+        ancientRuin = add(makeRuinSprite(true),48,48);
+        ancientRuinSpent = add(makeRuinSprite(false),48,48);
+        faunaLair = add(makeLairSprite(true),48,48);
+        faunaLairPacified = add(makeLairSprite(false),48,48);
+        richVeinOverlay = add(makeRichVeinSprite(),36,36);
         pen.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         makeFont(SMALL,new Font("Segoe UI",Font.BOLD,13));
         makeFont(BODY,new Font("Segoe UI",Font.BOLD,16));
@@ -244,6 +250,95 @@ final class Art {
         pix.dispose();
         sheet=null;
         pen=null;
+    }
+
+    private BufferedImage makeRuinSprite(boolean active) {
+        BufferedImage img = new BufferedImage(48, 48, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        // Kaide ve kırık taş platform
+        g.setColor(new Color(44, 48, 56, 235));
+        g.fillRoundRect(5, 29, 38, 15, 6, 6);
+        g.setColor(new Color(92, 98, 110));
+        g.fillRoundRect(7, 27, 34, 12, 5, 5);
+        // Sol ve sağ kırık sütunlar
+        g.setColor(new Color(74, 80, 92));
+        g.fillRect(10, 14, 7, 17);
+        g.fillRect(31, 18, 7, 13);
+        g.setColor(new Color(122, 128, 138));
+        g.fillRect(10, 14, 3, 17);
+        g.fillRect(31, 18, 3, 13);
+        // Orta dikilitaş
+        int[] xs = {18, 24, 30, 30, 18};
+        int[] ys = {12, 4, 12, 33, 33};
+        g.setColor(active ? new Color(102, 110, 124) : new Color(72, 76, 84));
+        g.fillPolygon(xs, ys, 5);
+        g.setColor(active ? new Color(148, 156, 170) : new Color(96, 100, 108));
+        g.drawPolygon(xs, ys, 5);
+        // Rün oyması
+        g.setColor(active ? new Color(116, 234, 214, 240) : new Color(80, 88, 96, 130));
+        g.fillRect(23, 11, 2, 14);
+        g.fillRect(20, 16, 8, 2);
+        g.fillOval(21, 9, 6, 4);
+        if (active) {
+            g.setColor(new Color(238, 200, 110, 190));
+            g.fillOval(22, 15, 4, 4);
+        }
+        g.dispose();
+        return img;
+    }
+
+    private BufferedImage makeLairSprite(boolean hostile) {
+        BufferedImage img = new BufferedImage(48, 48, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        // Dış toprak/kaya tümseği
+        g.setColor(hostile ? new Color(68, 42, 38) : new Color(46, 62, 56));
+        g.fillOval(3, 13, 42, 30);
+        g.setColor(hostile ? new Color(94, 62, 54) : new Color(68, 94, 82));
+        g.fillOval(6, 15, 36, 24);
+        // Karanlık yuva ağzı
+        g.setColor(new Color(18, 14, 16));
+        g.fillOval(12, 20, 24, 16);
+        // Diş/sivri kaya kenarları
+        g.setColor(hostile ? new Color(128, 98, 86) : new Color(110, 134, 120));
+        g.fillPolygon(new int[]{10, 14, 18}, new int[]{24, 12, 22}, 3);
+        g.fillPolygon(new int[]{30, 34, 38}, new int[]{22, 11, 24}, 3);
+        // Göz / spor parıltısı
+        g.setColor(hostile ? new Color(255, 86, 68, 235) : new Color(112, 228, 178, 220));
+        g.fillOval(18, 26, 4, 3);
+        g.fillOval(26, 26, 4, 3);
+        if (hostile) {
+            g.setColor(new Color(224, 186, 140, 200));
+            g.fillRect(15, 35, 7, 2);
+            g.fillRect(28, 36, 6, 2);
+        }
+        g.dispose();
+        return img;
+    }
+
+    private BufferedImage makeRichVeinSprite() {
+        BufferedImage img = new BufferedImage(36, 36, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        // Çatlak parıltılı damar halkası
+        g.setStroke(new BasicStroke(2f));
+        g.setColor(new Color(255, 198, 78, 210));
+        g.drawOval(4, 4, 28, 28);
+        g.setColor(new Color(255, 102, 56, 235));
+        g.drawLine(8, 11, 14, 16);
+        g.drawLine(28, 10, 22, 15);
+        g.drawLine(10, 26, 16, 21);
+        g.drawLine(27, 25, 21, 20);
+        // Köşe elmas parıltıları
+        g.setColor(new Color(255, 234, 142, 245));
+        int[] dx = {18, 20, 18, 16};
+        int[] dy = {1, 5, 9, 5};
+        g.fillPolygon(dx, dy, 4);
+        g.fillOval(3, 16, 4, 4);
+        g.fillOval(29, 16, 4, 4);
+        g.dispose();
+        return img;
     }
 
     private void makeFont(int style,Font font) {

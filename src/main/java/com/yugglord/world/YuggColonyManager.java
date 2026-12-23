@@ -38,6 +38,8 @@ public final class YuggColonyManager implements java.io.Serializable {
     public static final byte STATE_HUNT_WALK = 17;           // Avcı Yugg hayvanın yanına yürüyüp avlıyor
     public static final byte STATE_TAME_FEED_PICKUP = 18;    // Evcilleştirme için Depodan 6 mantar almaya gidiyor
     public static final byte STATE_TAME_WALK = 19;           // 6 mantarla hayvanın yanına yürüyüp evcilleştiriyor
+    public static final byte STATE_LAIR_FEED_PICKUP = 20;    // Fauna yuvasını yatıştırmak için Depodan 10 mantar alıyor
+    public static final byte STATE_LAIR_WORK = 21;           // Fauna yuvasını temizleme veya yatıştırma çalışması
 
     private static final byte BUILD_NONE = 0, BUILD_SITE = 1, BUILD_STORAGE = 2, BUILD_MINE = 3;
     private static final int PATH_STRIDE = 24;
@@ -59,6 +61,7 @@ public final class YuggColonyManager implements java.io.Serializable {
     // Engel sakınmalı A* yol bulma (Pathfinder) ve Yugg başına sıkıştırılmış waypoint dizileri (SoA / Zero-GC)
     private transient Pathfinder pathfinder;
     private transient WorldGrid activeWorld;
+    private transient Game activeGame;
     private transient float speedMultiplier = 1f;
     private transient boolean swiftMountsActive;
     private final short[] wpX = new short[MAX_YUGGS * PATH_STRIDE];
@@ -200,13 +203,14 @@ public final class YuggColonyManager implements java.io.Serializable {
             hunger[i] = clamp(hunger[i] + 1);
             boolean atHome = sleeping[i] && states[i] == STATE_NEED_SLEEP && targetRef[i] >= 0
                     && targetRef[i] < g.sites.size && g.sites.built[targetRef[i]] && g.sites.type[targetRef[i]] == Sites.HOME;
+            int lairAura = g.fauna.lairCount > 0 ? g.fauna.getLairAuraAt(tilePosX[i], tilePosY[i]) : 0;
             int energyDelta;
             if (sleeping[i]) {
                 energyDelta = atHome ? 18 : (housed ? 11 : 4);
             } else if (states[i] == STATE_NEED_SLEEP || states[i] == STATE_NEED_FOOD || states[i] == STATE_NEED_CALM) {
                 energyDelta = 0;
             } else {
-                energyDelta = (jobRoles[i] == JOB_IDLE && states[i] == STATE_IDLE_WANDER) ? 2 : -1;
+                energyDelta = (jobRoles[i] == JOB_IDLE && states[i] == STATE_IDLE_WANDER && lairAura >= 0) ? 2 : -1;
             }
             energy[i] = clamp(energy[i] + energyDelta);
             if (sleeping[i] && energy[i] >= 90) {
@@ -217,6 +221,32 @@ public final class YuggColonyManager implements java.io.Serializable {
                 }
             }
             fear[i] = clamp(fear[i] + (hunger[i] > 70 ? hungerFearHigh : -3) + (housed ? 0 : unhousedFear) + ambientDread - faith);
+            // Fauna yuvası etki alanı ve aktif zengin tehlikeli damar yakınlık etkisi
+            if (lairAura < 0) {
+                fear[i] = clamp(fear[i] + (jobRoles[i] == JOB_HUNTER ? 1 : 4));
+                if (jobRoles[i] != JOB_HUNTER) {
+                    energy[i] = clamp(energy[i] - 2);
+                }
+            } else if (lairAura > 0) {
+                fear[i] = clamp(fear[i] - 2);
+            }
+            if (!g.demand.hasBlessing(Blessings.SEISMIC_SUPPORTS)) {
+                int ytx = (int) Math.floor(tilePosX[i]), yty = (int) Math.floor(tilePosY[i]);
+                Chunk yChunk = g.world.getChunk(WorldGrid.toChunkCoord(ytx), WorldGrid.toChunkCoord(yty));
+                if (yChunk != null && yChunk.getRichVeinCount() > 0) {
+                    int rvCount = yChunk.getRichVeinCount();
+                    int lx = WorldGrid.toLocalCoord(ytx), ly = WorldGrid.toLocalCoord(yty);
+                    for (int rv = 0; rv < rvCount; rv++) {
+                        int rvIdx = yChunk.getRichVeinTileIndex(rv);
+                        if (rvIdx < 0 || yChunk.surfaceResourceAmounts[rvIdx] <= 0) continue;
+                        int rx = rvIdx & CHUNK_MASK, ry = rvIdx >> CHUNK_SHIFT;
+                        if (Math.abs(rx - lx) <= 2 && Math.abs(ry - ly) <= 2) {
+                            fear[i] = clamp(fear[i] + 2);
+                            break;
+                        }
+                    }
+                }
+            }
             satisfaction[i] = clamp(100 - hunger[i]/2 - (100-energy[i])/4 - (housed ? 0 : 30));
             int fearPenalty = isMorya ? (fear[i] * 4 / 5) : (fear[i] * 2 / 3);
             obedience[i] = clamp(30 + satisfaction[i]*7/10 - fearPenalty + faith*3 + monumentObedience);
@@ -248,6 +278,26 @@ public final class YuggColonyManager implements java.io.Serializable {
             fear[i] = clamp(fear[i] + delta);
             obedience[i] = clamp(obedience[i] - delta / 2);
             mood[i] = obedience[i] >= 40 ? CALM : obedience[i] >= 25 ? PANIC : obedience[i] >= 10 ? FIGHT : MAD;
+        }
+    }
+
+    void applyCalmWave(int fearDelta, int obedienceDelta) {
+        for (int i = 0; i < yuggCount; i++) {
+            if (fearDelta > 0) fear[i] = clamp(fear[i] - fearDelta);
+            if (obedienceDelta > 0) obedience[i] = clamp(obedience[i] + obedienceDelta);
+            mood[i] = obedience[i] >= 40 ? CALM : obedience[i] >= 25 ? PANIC : obedience[i] >= 10 ? FIGHT : MAD;
+        }
+    }
+
+    void applyLocalFearWave(float wx, float wy, float radius, int fearDelta) {
+        if (fearDelta <= 0) return;
+        float r2 = radius * radius;
+        for (int i = 0; i < yuggCount; i++) {
+            float dx = tilePosX[i] - wx, dy = tilePosY[i] - wy;
+            if (dx * dx + dy * dy <= r2) {
+                fear[i] = clamp(fear[i] + fearDelta);
+                mood[i] = obedience[i] >= 40 ? CALM : obedience[i] >= 25 ? PANIC : obedience[i] >= 10 ? FIGHT : MAD;
+            }
         }
     }
 
@@ -922,6 +972,17 @@ public final class YuggColonyManager implements java.io.Serializable {
         return false;
     }
 
+    private boolean isLairClaimed(int lairIdx, int excludeYugg) {
+        for (int j = 0; j < yuggCount; j++) {
+            if (j == excludeYugg) continue;
+            if ((states[j] == STATE_LAIR_FEED_PICKUP || states[j] == STATE_LAIR_WORK)
+                    && targetRef[j] == lairIdx) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean tryStartFaunaTask(Game g, int i, boolean allowAutoHunt) {
         if (carriedItemAmount[i] > 0) return false;
         int wx = (int) tilePosX[i], wy = (int) tilePosY[i];
@@ -950,8 +1011,57 @@ public final class YuggColonyManager implements java.io.Serializable {
             }
         }
 
+        if (bestIdx >= 0) {
+            targetRef[i] = bestIdx;
+            if (bestIsTame) {
+                states[i] = STATE_TAME_FEED_PICKUP;
+                timerTicks[i] = 15;
+            } else {
+                states[i] = STATE_HUNT_WALK;
+                targetTileX[i] = g.fauna.x[bestIdx];
+                targetTileY[i] = g.fauna.y[bestIdx];
+                timerTicks[i] = 15;
+            }
+            return true;
+        }
+
+        // 1b) Oyuncunun verdiği Fauna Yuvası Temizleme / Yatıştırma emirleri
+        int bestLair = -1;
+        int bestLairDistSq = Integer.MAX_VALUE;
+        boolean bestLairPacify = false;
+        for (int l = 0; l < g.fauna.lairCount; l++) {
+            if (g.fauna.lairState[l] != Fauna.LAIR_ACTIVE || g.fauna.lairOrder[l] == Fauna.LAIR_ORDER_NONE) continue;
+            if (isLairClaimed(l, i)) continue;
+            boolean pacify = g.fauna.lairOrder[l] == Fauna.LAIR_ORDER_PACIFY;
+            if (pacify) {
+                if (!g.store.hasEnoughAcrossAll(RESOURCE_WILD_MUSHROOM, Fauna.LAIR_PACIFY_MUSHROOM_COST)) continue;
+            } else {
+                if (g.store.getTotalRemainingSpaceAcrossAll() < Fauna.LAIR_CLEAR_MEAT_REWARD) continue;
+            }
+            int dx = g.fauna.lairX[l] - wx, dy = g.fauna.lairY[l] - wy;
+            int d2 = dx * dx + dy * dy;
+            if (d2 < bestLairDistSq) {
+                bestLairDistSq = d2;
+                bestLair = l;
+                bestLairPacify = pacify;
+            }
+        }
+        if (bestLair >= 0) {
+            targetRef[i] = bestLair;
+            if (bestLairPacify) {
+                states[i] = STATE_LAIR_FEED_PICKUP;
+                timerTicks[i] = 24;
+            } else {
+                states[i] = STATE_LAIR_WORK;
+                targetTileX[i] = g.fauna.lairX[bestLair];
+                targetTileY[i] = g.fauna.lairY[bestLair];
+                timerTicks[i] = 30;
+            }
+            return true;
+        }
+
         // 2) Atanmış Avcı/Bakıcı Yugg ise ve koloni et stoku limitin altındaysa otomatik avlan
-        if (bestIdx < 0 && allowAutoHunt
+        if (allowAutoHunt
                 && g.store.getTotalStoredAcrossAll(ITEM_MEAT) < g.stockLimit(ITEM_MEAT)
                 && g.store.getTotalRemainingSpaceAcrossAll() >= meatYield) {
             for (int a = 0; a < g.fauna.size; a++) {
@@ -969,16 +1079,94 @@ public final class YuggColonyManager implements java.io.Serializable {
 
         if (bestIdx < 0) return false;
         targetRef[i] = bestIdx;
-        if (bestIsTame) {
-            states[i] = STATE_TAME_FEED_PICKUP;
-            timerTicks[i] = 15;
-        } else {
-            states[i] = STATE_HUNT_WALK;
-            targetTileX[i] = g.fauna.x[bestIdx];
-            targetTileY[i] = g.fauna.y[bestIdx];
-            timerTicks[i] = 15;
-        }
+        states[i] = STATE_HUNT_WALK;
+        targetTileX[i] = g.fauna.x[bestIdx];
+        targetTileY[i] = g.fauna.y[bestIdx];
+        timerTicks[i] = 15;
         return true;
+    }
+
+    private void updateLairTask(Game g, int i) {
+        int l = targetRef[i];
+        if (l < 0 || l >= g.fauna.lairCount || g.fauna.lairState[l] != Fauna.LAIR_ACTIVE
+                || g.fauna.lairOrder[l] == Fauna.LAIR_ORDER_NONE) {
+            targetRef[i] = -1;
+            states[i] = carriedItemAmount[i] > 0 ? STATE_WALK_TO_STORAGE_DROP : STATE_IDLE_WANDER;
+            return;
+        }
+        boolean pacify = g.fauna.lairOrder[l] == Fauna.LAIR_ORDER_PACIFY;
+        if (states[i] == STATE_LAIR_FEED_PICKUP) {
+            if (!pacify) {
+                targetRef[i] = -1;
+                states[i] = carriedItemAmount[i] > 0 ? STATE_WALK_TO_STORAGE_DROP : STATE_IDLE_WANDER;
+                return;
+            }
+            int needed = Fauna.LAIR_PACIFY_MUSHROOM_COST
+                    - (carriedItemType[i] == RESOURCE_WILD_MUSHROOM ? carriedItemAmount[i] : 0);
+            if (needed <= 0) {
+                states[i] = STATE_LAIR_WORK;
+                targetTileX[i] = g.fauna.lairX[l];
+                targetTileY[i] = g.fauna.lairY[l];
+                timerTicks[i] = 24;
+                return;
+            }
+            int sSlot = g.store.findNearestStorageWithItem((int) tilePosX[i], (int) tilePosY[i], RESOURCE_WILD_MUSHROOM);
+            if (sSlot < 0) {
+                if (carriedItemAmount[i] == 0) {
+                    targetRef[i] = -1;
+                    states[i] = STATE_IDLE_WANDER;
+                }
+                return;
+            }
+            targetStorageSlot[i] = sSlot;
+            targetTileX[i] = g.store.getStorageWorldX(sSlot);
+            targetTileY[i] = g.store.getStorageWorldY(sSlot);
+            if (moveTowardsTarget(i)) {
+                int taken = g.store.withdraw(sSlot, RESOURCE_WILD_MUSHROOM, needed);
+                if (taken > 0) {
+                    carriedItemType[i] = RESOURCE_WILD_MUSHROOM;
+                    carriedItemAmount[i] += (short) taken;
+                    if (carriedItemAmount[i] >= Fauna.LAIR_PACIFY_MUSHROOM_COST) {
+                        states[i] = STATE_LAIR_WORK;
+                        targetTileX[i] = g.fauna.lairX[l];
+                        targetTileY[i] = g.fauna.lairY[l];
+                        timerTicks[i] = 24;
+                    }
+                }
+            }
+        } else if (states[i] == STATE_LAIR_WORK) {
+            targetTileX[i] = g.fauna.lairX[l];
+            targetTileY[i] = g.fauna.lairY[l];
+            if (moveTowardsTarget(i)) {
+                if (--timerTicks[i] <= 0) {
+                    if (pacify) {
+                        if (carriedItemType[i] == RESOURCE_WILD_MUSHROOM
+                                && carriedItemAmount[i] >= Fauna.LAIR_PACIFY_MUSHROOM_COST) {
+                            carriedItemAmount[i] -= Fauna.LAIR_PACIFY_MUSHROOM_COST;
+                            if (carriedItemAmount[i] <= 0) {
+                                carriedItemAmount[i] = 0;
+                                carriedItemType[i] = RESOURCE_NONE;
+                            }
+                            g.fauna.completeLairPacify(g, l);
+                        }
+                    } else {
+                        g.fauna.completeLairClear(g, l);
+                    }
+                    targetRef[i] = -1;
+                    states[i] = carriedItemAmount[i] > 0 ? STATE_WALK_TO_STORAGE_DROP : STATE_IDLE_WANDER;
+                }
+            }
+        }
+    }
+
+    void onLairOrderCancelled(int lairIdx) {
+        for (int i = 0; i < yuggCount; i++) {
+            if ((states[i] == STATE_LAIR_FEED_PICKUP || states[i] == STATE_LAIR_WORK)
+                    && targetRef[i] == lairIdx) {
+                targetRef[i] = -1;
+                states[i] = carriedItemAmount[i] > 0 ? STATE_WALK_TO_STORAGE_DROP : STATE_IDLE_WANDER;
+            }
+        }
     }
 
     private void updateFaunaTask(Game g, int i) {
@@ -1401,7 +1589,8 @@ public final class YuggColonyManager implements java.io.Serializable {
         }
         for (int i = yuggCount - 1; i >= 0; i--) {
             if (jobRoles[i] == currentJob) {
-                if ((states[i] == STATE_HUNT_WALK || states[i] == STATE_TAME_WALK) && targetRef[i] >= 0) {
+                if ((states[i] == STATE_HUNT_WALK || states[i] == STATE_TAME_WALK
+                        || states[i] == STATE_LAIR_FEED_PICKUP || states[i] == STATE_LAIR_WORK) && targetRef[i] >= 0) {
                     targetRef[i] = -1;
                 }
                 station[i] = -1;
@@ -1544,6 +1733,8 @@ public final class YuggColonyManager implements java.io.Serializable {
 
     private void update(WorldGrid world, StorageManager storageManager, MineManager mineManager, long currentTick, Game game) {
         this.activeWorld = world;
+        this.activeGame = game;
+        try {
         CentralAltar altar = world.getCentralAltar();
 
         for (int i = 0; i < yuggCount; i++) {
@@ -1585,6 +1776,12 @@ public final class YuggColonyManager implements java.io.Serializable {
                 // Devam eden fiziksel avcılık ve evcilleştirme görevleri
                 if (states[i] == STATE_HUNT_WALK || states[i] == STATE_TAME_FEED_PICKUP || states[i] == STATE_TAME_WALK) {
                     updateFaunaTask(game, i);
+                    continue;
+                }
+
+                // Devam eden fauna yuvası temizleme / yatıştırma görevleri
+                if (states[i] == STATE_LAIR_FEED_PICKUP || states[i] == STATE_LAIR_WORK) {
+                    updateLairTask(game, i);
                     continue;
                 }
 
@@ -1675,6 +1872,9 @@ public final class YuggColonyManager implements java.io.Serializable {
             } else if (role == JOB_HAUL_TO_ALTAR) {
                 updateAltarHauler(i, world, storageManager, altar, currentTick, game);
             }
+        }
+        } finally {
+            this.activeGame = null;
         }
     }
 
@@ -1768,15 +1968,58 @@ public final class YuggColonyManager implements java.io.Serializable {
                 int ly = WorldGrid.toLocalCoord(targetTileY[i]);
                 Chunk chunk = world.getChunk(cx, cy);
                 if (chunk != null) {
-                    short mined = chunk.mineSurfaceResource(lx, ly, capacity(i, game));
-                    if (mined > 0) {
-                        if (game != null) {
-                            game.emit(WorldEvents.EVT_HARVEST, targetTileX[i] + 0.5f, targetTileY[i] + 0.5f, desiredResource, mined, 0);
+                    int rvSlot = chunk.getRichVeinSlot(lx, ly);
+                    if (rvSlot >= 0) {
+                        byte hazardType = chunk.getRichVeinHazard(rvSlot);
+                        byte bonusOre = chunk.getRichVeinBonusOre(rvSlot);
+                        short req = (short) (capacity(i, game) * 3 / 2);
+                        short mined = chunk.mineSurfaceResource(lx, ly, req);
+                        if (mined > 0) {
+                            if (game != null) {
+                                int bonusStored = 0;
+                                if (bonusOre != RESOURCE_NONE && storageManager.getTotalRemainingSpaceAcrossAll() > 0) {
+                                    bonusStored = storageManager.depositNearest(targetTileX[i], targetTileY[i], bonusOre, 2);
+                                    if (bonusStored > 0) {
+                                        game.emit(WorldEvents.EVT_DELIVERY, targetTileX[i] + 0.5f, targetTileY[i] + 0.5f, bonusOre, bonusStored, 0);
+                                    }
+                                }
+                                boolean seismic = game.demand.hasBlessing(Blessings.SEISMIC_SUPPORTS);
+                                int fGain = switch (hazardType) {
+                                    case VEIN_HAZARD_GAS -> 18;
+                                    case VEIN_HAZARD_MAGMA -> 14;
+                                    default -> 22;
+                                };
+                                int eLoss = switch (hazardType) {
+                                    case VEIN_HAZARD_GAS -> 12;
+                                    case VEIN_HAZARD_MAGMA -> 20;
+                                    default -> 10;
+                                };
+                                if (seismic) {
+                                    fGain /= 2;
+                                    eLoss /= 2;
+                                }
+                                fear[i] = clamp(fear[i] + fGain);
+                                energy[i] = clamp(energy[i] - eLoss);
+                                mood[i] = obedience[i] >= 40 ? CALM : obedience[i] >= 25 ? PANIC : obedience[i] >= 10 ? FIGHT : MAD;
+                                game.emit(WorldEvents.EVT_HARVEST, targetTileX[i] + 0.5f, targetTileY[i] + 0.5f, desiredResource, mined, 0);
+                                game.emit(WorldEvents.EVT_VEIN_HAZARD, targetTileX[i] + 0.5f, targetTileY[i] + 0.5f, bonusOre, bonusStored, hazardType);
+                            }
+                            carriedItemType[i] = desiredResource;
+                            carriedItemAmount[i] = mined;
+                            states[i] = STATE_WALK_TO_STORAGE_DROP;
+                            return;
                         }
-                        carriedItemType[i] = desiredResource;
-                        carriedItemAmount[i] = mined;
-                        states[i] = STATE_WALK_TO_STORAGE_DROP;
-                        return;
+                    } else {
+                        short mined = chunk.mineSurfaceResource(lx, ly, capacity(i, game));
+                        if (mined > 0) {
+                            if (game != null) {
+                                game.emit(WorldEvents.EVT_HARVEST, targetTileX[i] + 0.5f, targetTileY[i] + 0.5f, desiredResource, mined, 0);
+                            }
+                            carriedItemType[i] = desiredResource;
+                            carriedItemAmount[i] = mined;
+                            states[i] = STATE_WALK_TO_STORAGE_DROP;
+                            return;
+                        }
                     }
                 }
                 states[i] = STATE_IDLE_WANDER;
@@ -1934,6 +2177,10 @@ public final class YuggColonyManager implements java.io.Serializable {
                 : MOVE_SPEED_TILES_PER_TICK;
         if (mounted[i] && swiftMountsActive) speed *= 1.35f;
         if (speedMultiplier > 0f) speed *= speedMultiplier;
+        if (activeGame != null && activeGame.fauna.lairCount > 0 && jobRoles[i] != JOB_HUNTER
+                && activeGame.fauna.isInActiveLairTerritory(tilePosX[i], tilePosY[i])) {
+            speed *= 0.75f;
+        }
         int gx = targetTileX[i];
         int gy = targetTileY[i];
         WorldGrid world = this.activeWorld;

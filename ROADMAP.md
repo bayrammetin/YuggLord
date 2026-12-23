@@ -86,7 +86,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 ## Aşama 5: Keşif, Yaşayan Harita ve Arayüz Ergonomisi
 *Amaç: Yeni bölge açmayı gerçek bir keşif ödülüne dönüştürmek ve büyük kolonilerin yönetimini rahatlatmak.*
 
-- [ ] **5.1 — Yeni Bölgelerde Keşif Unsurları:**
+- [x] **5.1 — Yeni Bölgelerde Keşif Unsurları:**
   - Açılan yeni Chunk'larda yalnızca standart zemin ve mağara yerine: **Kadim Harabeler** (incelendiğinde tek seferlik nadir cevher/bilgi veren), **Zengin ama Tehlikeli Damarlar** ve bölgeyi koruyan/etkileyen **Mağara Faunası yuvaları**.
 - [ ] **5.2 — Arayüz Cilası, Ekonomi Görünürlüğü ve Teknik Sağlamlaştırma:**
   - Ekran köşesinde tıklanabilir **Küçük Harita (Minimap)** ve son önemli gelişmeleri gösteren daraltılabilir **Olay Günlüğü (Event Log)**.

@@ -19,6 +19,9 @@ public final class WorldEvents {
     public static final byte EVT_LORD_WRATH = 10;
     public static final byte EVT_BUILD_COMPLETE = 11;
     public static final byte EVT_FIGHT_OR_FLEE = 12;
+    public static final byte EVT_RUIN_INSPECTED = 13;
+    public static final byte EVT_VEIN_HAZARD = 14;
+    public static final byte EVT_LAIR_RESOLVED = 15;
 
     private final byte[] kind = new byte[CAPACITY];
     private final float[] wx = new float[CAPACITY];

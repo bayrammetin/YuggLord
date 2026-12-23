@@ -32,6 +32,23 @@ public final class Chunk implements java.io.Serializable {
     private int caveCount;
     private final short[] caveLocalIndices; // Mağaraların Chunk içindeki (0..1023) kare indeksleri
 
+    // --- KEŞİF UNSURLARI (Aşama 5.1: Kadim Harabeler, Zengin/Tehlikeli Damarlar, Fauna Yuvaları) ---
+    private int ruinCount;
+    private short[] ruinLocalIndices;
+    private byte[] ruinKinds;
+    private boolean[] ruinInspected;
+    private byte[] ruinRewardOre;
+    private short[] ruinRewardAmount;
+
+    private int richVeinCount;
+    private short[] richVeinLocalIndices;
+    private byte[] richVeinHazards;
+    private byte[] richVeinBonusOres;
+
+    private int lairCount;
+    private short[] lairLocalIndices;
+    private byte[] lairKinds;
+
     public Chunk(int chunkX, int chunkY) {
         this.chunkX = chunkX;
         this.chunkY = chunkY;
@@ -50,6 +67,70 @@ public final class Chunk implements java.io.Serializable {
         this.caveCount = 0;
         this.caveLocalIndices = new short[MAX_CAVES_PER_CHUNK];
         Arrays.fill(this.caveLocalIndices, (short) -1);
+
+        initDiscoveryArrays();
+    }
+
+    private void initDiscoveryArrays() {
+        this.ruinCount = 0;
+        this.ruinLocalIndices = new short[MAX_RUINS_PER_CHUNK];
+        Arrays.fill(this.ruinLocalIndices, (short) -1);
+        this.ruinKinds = new byte[MAX_RUINS_PER_CHUNK];
+        this.ruinInspected = new boolean[MAX_RUINS_PER_CHUNK];
+        this.ruinRewardOre = new byte[MAX_RUINS_PER_CHUNK];
+        this.ruinRewardAmount = new short[MAX_RUINS_PER_CHUNK];
+
+        this.richVeinCount = 0;
+        this.richVeinLocalIndices = new short[MAX_RICH_VEINS_PER_CHUNK];
+        Arrays.fill(this.richVeinLocalIndices, (short) -1);
+        this.richVeinHazards = new byte[MAX_RICH_VEINS_PER_CHUNK];
+        this.richVeinBonusOres = new byte[MAX_RICH_VEINS_PER_CHUNK];
+
+        this.lairCount = 0;
+        this.lairLocalIndices = new short[MAX_LAIRS_PER_CHUNK];
+        Arrays.fill(this.lairLocalIndices, (short) -1);
+        this.lairKinds = new byte[MAX_LAIRS_PER_CHUNK];
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        if (ruinLocalIndices == null || ruinLocalIndices.length != MAX_RUINS_PER_CHUNK
+                || ruinKinds == null || ruinKinds.length != MAX_RUINS_PER_CHUNK
+                || ruinInspected == null || ruinInspected.length != MAX_RUINS_PER_CHUNK
+                || ruinRewardOre == null || ruinRewardOre.length != MAX_RUINS_PER_CHUNK
+                || ruinRewardAmount == null || ruinRewardAmount.length != MAX_RUINS_PER_CHUNK) {
+            ruinCount = 0;
+            ruinLocalIndices = new short[MAX_RUINS_PER_CHUNK];
+            Arrays.fill(ruinLocalIndices, (short) -1);
+            ruinKinds = new byte[MAX_RUINS_PER_CHUNK];
+            ruinInspected = new boolean[MAX_RUINS_PER_CHUNK];
+            ruinRewardOre = new byte[MAX_RUINS_PER_CHUNK];
+            ruinRewardAmount = new short[MAX_RUINS_PER_CHUNK];
+        } else {
+            ruinCount = Math.max(0, Math.min(MAX_RUINS_PER_CHUNK, ruinCount));
+        }
+
+        if (richVeinLocalIndices == null || richVeinLocalIndices.length != MAX_RICH_VEINS_PER_CHUNK
+                || richVeinHazards == null || richVeinHazards.length != MAX_RICH_VEINS_PER_CHUNK
+                || richVeinBonusOres == null || richVeinBonusOres.length != MAX_RICH_VEINS_PER_CHUNK) {
+            richVeinCount = 0;
+            richVeinLocalIndices = new short[MAX_RICH_VEINS_PER_CHUNK];
+            Arrays.fill(richVeinLocalIndices, (short) -1);
+            richVeinHazards = new byte[MAX_RICH_VEINS_PER_CHUNK];
+            richVeinBonusOres = new byte[MAX_RICH_VEINS_PER_CHUNK];
+        } else {
+            richVeinCount = Math.max(0, Math.min(MAX_RICH_VEINS_PER_CHUNK, richVeinCount));
+        }
+
+        if (lairLocalIndices == null || lairLocalIndices.length != MAX_LAIRS_PER_CHUNK
+                || lairKinds == null || lairKinds.length != MAX_LAIRS_PER_CHUNK) {
+            lairCount = 0;
+            lairLocalIndices = new short[MAX_LAIRS_PER_CHUNK];
+            Arrays.fill(lairLocalIndices, (short) -1);
+            lairKinds = new byte[MAX_LAIRS_PER_CHUNK];
+        } else {
+            lairCount = Math.max(0, Math.min(MAX_LAIRS_PER_CHUNK, lairCount));
+        }
     }
 
     /**
@@ -238,5 +319,147 @@ public final class Chunk implements java.io.Serializable {
 
     public short getCaveTileIndex(int caveSlot) {
         return caveLocalIndices[caveSlot];
+    }
+
+    // --- KADİM HARABELER (ANCIENT RUINS) ---
+
+    public int addAncientRuin(int localX, int localY, byte kind, byte rewardOre, short rewardAmount) {
+        if (ruinCount >= MAX_RUINS_PER_CHUNK) {
+            return -1;
+        }
+        int tileIdx = toIndex(localX, localY);
+        int slot = ruinCount++;
+        ruinLocalIndices[slot] = (short) tileIdx;
+        ruinKinds[slot] = kind;
+        ruinInspected[slot] = false;
+        ruinRewardOre[slot] = rewardOre;
+        ruinRewardAmount[slot] = rewardAmount;
+        surfaceResourceTypes[tileIdx] = RESOURCE_NONE;
+        surfaceResourceAmounts[tileIdx] = 0;
+        occupancyFlags[tileIdx] |= FLAG_ANCIENT_RUIN;
+        return slot;
+    }
+
+    public int getRuinCount() {
+        return ruinCount;
+    }
+
+    public short getRuinTileIndex(int slot) {
+        return ruinLocalIndices[slot];
+    }
+
+    public byte getRuinKind(int slot) {
+        return ruinKinds[slot];
+    }
+
+    public boolean isRuinInspected(int slot) {
+        return ruinInspected[slot];
+    }
+
+    public byte getRuinRewardOre(int slot) {
+        return ruinRewardOre[slot];
+    }
+
+    public short getRuinRewardAmount(int slot) {
+        return ruinRewardAmount[slot];
+    }
+
+    public int getRuinSlot(int localX, int localY) {
+        int tileIdx = toIndex(localX, localY);
+        for (int i = 0; i < ruinCount; i++) {
+            if (ruinLocalIndices[i] == tileIdx) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public void markRuinInspected(int slot) {
+        if (slot >= 0 && slot < ruinCount) {
+            ruinInspected[slot] = true;
+        }
+    }
+
+    // --- ZENGİN AMA TEHLİKELİ DAMARLAR (RICH HAZARDOUS VEINS) ---
+
+    public int addRichVein(int localX, int localY, byte hazardType, byte bonusOre) {
+        if (richVeinCount >= MAX_RICH_VEINS_PER_CHUNK) {
+            return -1;
+        }
+        int tileIdx = toIndex(localX, localY);
+        if (surfaceResourceTypes[tileIdx] == RESOURCE_NONE || surfaceResourceAmounts[tileIdx] <= 0) {
+            return -1;
+        }
+        int slot = richVeinCount++;
+        richVeinLocalIndices[slot] = (short) tileIdx;
+        richVeinHazards[slot] = hazardType;
+        richVeinBonusOres[slot] = bonusOre;
+        return slot;
+    }
+
+    public int getRichVeinCount() {
+        return richVeinCount;
+    }
+
+    public short getRichVeinTileIndex(int slot) {
+        return richVeinLocalIndices[slot];
+    }
+
+    public byte getRichVeinHazard(int slot) {
+        return richVeinHazards[slot];
+    }
+
+    public byte getRichVeinBonusOre(int slot) {
+        return richVeinBonusOres[slot];
+    }
+
+    public int getRichVeinSlot(int localX, int localY) {
+        int tileIdx = toIndex(localX, localY);
+        if (surfaceResourceAmounts[tileIdx] <= 0) {
+            return -1;
+        }
+        for (int i = 0; i < richVeinCount; i++) {
+            if (richVeinLocalIndices[i] == tileIdx) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public boolean isRichVein(int localX, int localY) {
+        return getRichVeinSlot(localX, localY) >= 0;
+    }
+
+    // --- MAĞARA FAUNASI YUVALARI (CAVE FAUNA LAIRS) ---
+
+    public int addFaunaLair(int localX, int localY, byte kind) {
+        if (lairCount >= MAX_LAIRS_PER_CHUNK) {
+            return -1;
+        }
+        int tileIdx = toIndex(localX, localY);
+        int slot = lairCount++;
+        lairLocalIndices[slot] = (short) tileIdx;
+        lairKinds[slot] = kind;
+        surfaceResourceTypes[tileIdx] = RESOURCE_NONE;
+        surfaceResourceAmounts[tileIdx] = 0;
+        occupancyFlags[tileIdx] |= FLAG_FAUNA_LAIR;
+        return slot;
+    }
+
+    public int getLairCount() {
+        return lairCount;
+    }
+
+    public short getLairTileIndex(int slot) {
+        return lairLocalIndices[slot];
+    }
+
+    public byte getLairKind(int slot) {
+        return lairKinds[slot];
+    }
+
+    public void clearFaunaLair(int localX, int localY) {
+        int tileIdx = toIndex(localX, localY);
+        occupancyFlags[tileIdx] &= ~FLAG_FAUNA_LAIR;
     }
 }

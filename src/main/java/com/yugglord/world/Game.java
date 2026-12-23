@@ -16,9 +16,98 @@ public final class Game implements Serializable {
     public final Fauna fauna = new Fauna();
     public final DivineDemand demand;
     public long time;
+    public int ancientLoreCount;
     public static final String[] HAZARDS = {"", "Gaz sızıntısı", "Magma cebi", "Su baskını"};
+    public static final String[] RUIN_NAMES = {"Kadim Mahzen", "Rünlü Dikilitaş", "Sönmüş Kadim Ocak"};
+    public static final String[] RUIN_LORE = {
+        "Mühürlü taş odadan eski madencilerin saf cevherleri ve tünel şemaları çıktı.",
+        "Rünler derinlerin uğultusunu yatıştırıyor; Lord'un sabrı biraz uzadı.",
+        "Külleri soğumuş ocakta nadir cevher ve eski yakıt zulası bulundu."
+    };
+    public static final String[] VEIN_HAZARDS = {"", "Zehirli Gaz Damarı", "Kızgın Magma Damarı", "Kırılgan Fay Damarı"};
     public final byte[] hazard = new byte[MineManager.MAX_MINES];
     public final int[] downtime = new int[MineManager.MAX_MINES];
+
+    public boolean inspectRuin(int wx, int wy) {
+        if (gameOver) return false;
+        Chunk c = world.getChunk(WorldGrid.toChunkCoord(wx), WorldGrid.toChunkCoord(wy));
+        if (c == null) return false;
+        int lx = WorldGrid.toLocalCoord(wx), ly = WorldGrid.toLocalCoord(wy);
+        int slot = c.getRuinSlot(lx, ly);
+        if (slot < 0 || c.isRuinInspected(slot)) return false;
+
+        c.markRuinInspected(slot);
+        byte kind = c.getRuinKind(slot);
+        byte rewardOre = c.getRuinRewardOre(slot);
+        int rewardAmt = c.getRuinRewardAmount(slot);
+        int stored = store.depositNearest(wx, wy, rewardOre, rewardAmt);
+        ancientLoreCount++;
+
+        String bonusText;
+        switch (kind) {
+            case RUIN_OBELISK -> {
+                demand.patienceTicks = Math.min(demand.maxPatienceTicks, demand.patienceTicks + 900);
+                demand.wrath = Math.max(0, demand.wrath - 10);
+                people.applyCalmWave(20, 10);
+                bonusText = "Sabır +45 sn • Öfke -10 • Korku -20";
+            }
+            case RUIN_FORGE -> {
+                int coalStored = store.depositNearest(wx, wy, RESOURCE_COAL, 8);
+                people.applyCalmWave(12, 6);
+                bonusText = "+" + coalStored + " Kömür • Korku -12";
+            }
+            default -> {
+                people.applyCalmWave(10, 5);
+                bonusText = "Korku -10 • İtaat +5";
+            }
+        }
+        String name = RUIN_NAMES[Math.max(0, Math.min(RUIN_NAMES.length - 1, kind))];
+        String lore = RUIN_LORE[Math.max(0, Math.min(RUIN_LORE.length - 1, kind))];
+        int lorePct = Math.min(25, ancientLoreCount * 5);
+        announce(name + " incelendi • +" + stored + " " + getResourceDisplayName(rewardOre) + " • Kadim Bilgi (+" + lorePct + "% maden hızı)");
+        triggerLordEvent(name + " • Kadim Bilgi #" + ancientLoreCount,
+                lore,
+                "+" + stored + " " + getResourceDisplayName(rewardOre) + " • " + bonusText,
+                EVENT_TONE_RITUAL, LORD_EVENT_DURATION_TICKS);
+        emit(WorldEvents.EVT_RUIN_INSPECTED, wx + 0.5f, wy + 0.5f, rewardOre, stored, kind);
+        return true;
+    }
+
+    public int handMineTile(int wx, int wy) {
+        if (gameOver) return 0;
+        byte res = world.getSurfaceResourceTypeAt(wx, wy);
+        int space = store.getTotalRemainingSpaceAcrossAll();
+        if (res == RESOURCE_NONE || space <= 0) return 0;
+        Chunk c = world.getChunk(WorldGrid.toChunkCoord(wx), WorldGrid.toChunkCoord(wy));
+        if (c == null) return 0;
+        int lx = WorldGrid.toLocalCoord(wx), ly = WorldGrid.toLocalCoord(wy);
+        int rvSlot = c.getRichVeinSlot(lx, ly);
+        if (rvSlot >= 0) {
+            byte hazardType = c.getRichVeinHazard(rvSlot);
+            byte bonusOre = c.getRichVeinBonusOre(rvSlot);
+            short mined = c.mineSurfaceResource(lx, ly, (short) Math.min(10, space));
+            if (mined > 0) {
+                store.depositNearest(wx, wy, res, mined);
+                int bonusStored = 0;
+                if (bonusOre != RESOURCE_NONE && store.getTotalRemainingSpaceAcrossAll() > 0) {
+                    bonusStored = store.depositNearest(wx, wy, bonusOre, 2);
+                }
+                int fearGain = demand.hasBlessing(Blessings.SEISMIC_SUPPORTS) ? 3 : 6;
+                people.applyLocalFearWave(wx + 0.5f, wy + 0.5f, 5f, fearGain);
+                emit(WorldEvents.EVT_HARVEST, wx + 0.5f, wy + 0.5f, res, mined, 1);
+                emit(WorldEvents.EVT_VEIN_HAZARD, wx + 0.5f, wy + 0.5f, bonusOre, bonusStored, hazardType);
+                String bonusMsg = bonusStored > 0 ? (" • +" + bonusStored + " " + getResourceDisplayName(bonusOre)) : "";
+                announce(VEIN_HAZARDS[hazardType] + " • +" + mined + " " + getResourceDisplayName(res) + bonusMsg);
+            }
+            return mined;
+        }
+        short mined = c.mineSurfaceResource(lx, ly, (short) Math.min(5, space));
+        if (mined > 0) {
+            store.depositNearest(wx, wy, res, mined);
+            emit(WorldEvents.EVT_HARVEST, wx + 0.5f, wy + 0.5f, res, mined, 1);
+        }
+        return mined;
+    }
 
     private void geology() {
         boolean korhan = demand.lord == DivineDemand.LORD_KORHAN;
@@ -127,6 +216,7 @@ public final class Game implements Serializable {
         miracleTicks = Math.max(0, miracleTicks);
         if (miracleDurationTicks <= 0) miracleDurationTicks = MIRACLE_DURATION_TICKS;
         eventUntil = Math.max(0, eventUntil);
+        ancientLoreCount = Math.max(0, ancientLoreCount);
         syncBlessingBonuses();
     }
 
@@ -430,10 +520,10 @@ public final class Game implements Serializable {
             } else {
                 gift = "Yükseliş";
             }
-            announce("Bölge açıldı  " + newestX + ", " + newestY + "    •    " + gift);
+            announce("Bölge açıldı  " + newestX + ", " + newestY + "    •    " + gift + " • Harabe, Zengin Damar & Fauna Yuvası");
             triggerLordEvent(DivineDemand.cycleTitle(demand.lord, n),
                     DivineDemand.cycleBody(demand.lord, n),
-                    "Bölge (" + newestX + ", " + newestY + ") açıldı • " + gift,
+                    "Bölge (" + newestX + ", " + newestY + ") açıldı • " + gift + " • Yeni keşifler!",
                     EVENT_TONE_GOLD, LORD_EVENT_DURATION_TICKS);
             emit(WorldEvents.EVT_CYCLE_COMPLETE, 32.5f, 31.05f, RESOURCE_NONE, n, 0);
         }

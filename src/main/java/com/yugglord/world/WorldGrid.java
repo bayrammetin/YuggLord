@@ -202,6 +202,205 @@ public final class WorldGrid implements java.io.Serializable {
             chunk.addCave(caveLx, caveLy);
             placed++;
         }
+
+        if (!isStartingChunk) {
+            populateDiscoveryFeatures(chunk, rng);
+        }
+    }
+
+    private static boolean farFromCaves(Chunk chunk, int lx, int ly, int minDist) {
+        int minD2 = minDist * minDist;
+        for (int i = 0; i < chunk.getCaveCount(); i++) {
+            int cell = chunk.getCaveTileIndex(i);
+            int dx = (cell & CHUNK_MASK) - lx;
+            int dy = (cell >> CHUNK_SHIFT) - ly;
+            if (dx * dx + dy * dy < minD2) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean farFromRuins(Chunk chunk, int lx, int ly, int minDist) {
+        int minD2 = minDist * minDist;
+        for (int i = 0; i < chunk.getRuinCount(); i++) {
+            int cell = chunk.getRuinTileIndex(i);
+            int dx = (cell & CHUNK_MASK) - lx;
+            int dy = (cell >> CHUNK_SHIFT) - ly;
+            if (dx * dx + dy * dy < minD2) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean farFromRichVeins(Chunk chunk, int lx, int ly, int minDist) {
+        int minD2 = minDist * minDist;
+        for (int i = 0; i < chunk.getRichVeinCount(); i++) {
+            int cell = chunk.getRichVeinTileIndex(i);
+            int dx = (cell & CHUNK_MASK) - lx;
+            int dy = (cell >> CHUNK_SHIFT) - ly;
+            if (dx * dx + dy * dy < minD2) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Yeni açılan Chunk'lara keşif unsurları yerleştirir:
+     * 1) 1 adet Kadim Harabe (tek seferlik nadir cevher ve Kadim Bilgi)
+     * 2) 2-3 adet Zengin ama Tehlikeli Damar (yüksek rezerv + bonus nadir cevher + tehlike)
+     * 3) 1 adet Mağara Faunası yuvası (koruyucu hayvanlar + bölge etkisi)
+     */
+    private void populateDiscoveryFeatures(Chunk chunk, Random rng) {
+        int ring = Math.max(1, Math.max(Math.abs(chunk.chunkX - STARTING_CHUNK_X), Math.abs(chunk.chunkY - STARTING_CHUNK_Y)));
+
+        // 1) Kadim Harabe
+        int rx = -1, ry = -1;
+        for (int attempt = 0; attempt < 80; attempt++) {
+            int cx = 6 + rng.nextInt(CHUNK_SIZE - 12);
+            int cy = 6 + rng.nextInt(CHUNK_SIZE - 12);
+            if (!chunk.hasFlag(cx, cy, FLAG_CAVE_ENTRANCE) && farFromCaves(chunk, cx, cy, 6)) {
+                rx = cx;
+                ry = cy;
+                break;
+            }
+        }
+        if (rx < 0) {
+            outer:
+            for (int cy = 6; cy < CHUNK_SIZE - 6; cy += 3) {
+                for (int cx = 6; cx < CHUNK_SIZE - 6; cx += 3) {
+                    if (!chunk.hasFlag(cx, cy, FLAG_CAVE_ENTRANCE) && farFromCaves(chunk, cx, cy, 6)) {
+                        rx = cx;
+                        ry = cy;
+                        break outer;
+                    }
+                }
+            }
+        }
+        if (rx >= 0) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    chunk.setTerrain(rx + dx, ry + dy, TERRAIN_STONE);
+                    chunk.setSurfaceResource(rx + dx, ry + dy, RESOURCE_NONE, (short) 0);
+                }
+            }
+            byte kind = (byte) rng.nextInt(3);
+            byte[] orePool = ring == 1
+                    ? new byte[]{RESOURCE_COAL, RESOURCE_TIN, RESOURCE_IRON}
+                    : (ring == 2
+                        ? new byte[]{RESOURCE_TIN, RESOURCE_IRON, RESOURCE_BRAMIT}
+                        : new byte[]{RESOURCE_IRON, RESOURCE_BRAMIT, RESOURCE_RAMTIN});
+            byte rewardOre = orePool[rng.nextInt(orePool.length)];
+            short rewardAmt = switch (kind) {
+                case RUIN_VAULT -> (short) (18 + rng.nextInt(7));
+                case RUIN_OBELISK -> (short) (10 + rng.nextInt(5));
+                default -> (short) (14 + rng.nextInt(5));
+            };
+            chunk.addAncientRuin(rx, ry, kind, rewardOre, rewardAmt);
+        }
+
+        // 2) Zengin ama Tehlikeli Damarlar (2-3 adet)
+        int veinsToPlace = 2 + rng.nextInt(2);
+        byte[] primaryPool = {RESOURCE_COPPER, RESOURCE_BASALT, RESOURCE_MARBLE};
+        byte[] bonusPool = ring == 1
+                ? new byte[]{RESOURCE_COAL, RESOURCE_TIN}
+                : (ring == 2
+                    ? new byte[]{RESOURCE_TIN, RESOURCE_IRON}
+                    : new byte[]{RESOURCE_IRON, RESOURCE_BRAMIT});
+        int placedVeins = 0;
+        for (int v = 0; v < veinsToPlace; v++) {
+            int vx = -1, vy = -1;
+            for (int attempt = 0; attempt < 80; attempt++) {
+                int cx = 5 + rng.nextInt(CHUNK_SIZE - 10);
+                int cy = 5 + rng.nextInt(CHUNK_SIZE - 10);
+                if (!chunk.hasFlag(cx, cy, (byte) (FLAG_CAVE_ENTRANCE | FLAG_ANCIENT_RUIN))
+                        && farFromCaves(chunk, cx, cy, 5)
+                        && farFromRuins(chunk, cx, cy, 5)
+                        && farFromRichVeins(chunk, cx, cy, 6)) {
+                    vx = cx;
+                    vy = cy;
+                    break;
+                }
+            }
+            if (vx < 0) {
+                outer:
+                for (int cy = 5; cy < CHUNK_SIZE - 5; cy += 3) {
+                    for (int cx = 5; cx < CHUNK_SIZE - 5; cx += 3) {
+                        if (!chunk.hasFlag(cx, cy, (byte) (FLAG_CAVE_ENTRANCE | FLAG_ANCIENT_RUIN))
+                                && farFromCaves(chunk, cx, cy, 5)
+                                && farFromRuins(chunk, cx, cy, 5)
+                                && farFromRichVeins(chunk, cx, cy, 6)) {
+                            vx = cx;
+                            vy = cy;
+                            break outer;
+                        }
+                    }
+                }
+            }
+            if (vx >= 0) {
+                chunk.setTerrain(vx, vy, TERRAIN_STONE);
+                byte primary = primaryPool[rng.nextInt(primaryPool.length)];
+                short amount = (short) (620 + rng.nextInt(280));
+                chunk.setSurfaceResource(vx, vy, primary, amount);
+                byte hazard = (byte) (1 + rng.nextInt(3));
+                byte bonusOre = bonusPool[rng.nextInt(bonusPool.length)];
+                chunk.addRichVein(vx, vy, hazard, bonusOre);
+                placedVeins++;
+            }
+        }
+        // Fallback safety in case random placement couldn't hit minimum
+        if (placedVeins == 0) {
+            int fx = 10, fy = 10;
+            if (!chunk.hasFlag(fx, fy, (byte) (FLAG_CAVE_ENTRANCE | FLAG_ANCIENT_RUIN))) {
+                chunk.setTerrain(fx, fy, TERRAIN_STONE);
+                chunk.setSurfaceResource(fx, fy, RESOURCE_COPPER, (short) 650);
+                chunk.addRichVein(fx, fy, VEIN_HAZARD_GAS, bonusPool[0]);
+            }
+        }
+
+        // 3) Mağara Faunası Yuvası (1 adet)
+        int lx = -1, ly = -1;
+        for (int attempt = 0; attempt < 100; attempt++) {
+            int cx = 7 + rng.nextInt(CHUNK_SIZE - 14);
+            int cy = 7 + rng.nextInt(CHUNK_SIZE - 14);
+            if (!chunk.hasFlag(cx, cy, (byte) (FLAG_CAVE_ENTRANCE | FLAG_ANCIENT_RUIN))
+                    && farFromCaves(chunk, cx, cy, 8)
+                    && farFromRuins(chunk, cx, cy, 6)
+                    && farFromRichVeins(chunk, cx, cy, 4)) {
+                lx = cx;
+                ly = cy;
+                break;
+            }
+        }
+        if (lx < 0) {
+            outer:
+            for (int cy = 7; cy < CHUNK_SIZE - 7; cy += 3) {
+                for (int cx = 7; cx < CHUNK_SIZE - 7; cx += 3) {
+                    if (!chunk.hasFlag(cx, cy, (byte) (FLAG_CAVE_ENTRANCE | FLAG_ANCIENT_RUIN))
+                            && farFromCaves(chunk, cx, cy, 8)
+                            && farFromRuins(chunk, cx, cy, 6)
+                            && farFromRichVeins(chunk, cx, cy, 4)) {
+                        lx = cx;
+                        ly = cy;
+                        break outer;
+                    }
+                }
+            }
+        }
+        if (lx >= 0) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (!chunk.isRichVein(lx + dx, ly + dy)) {
+                        chunk.setSurfaceResource(lx + dx, ly + dy, RESOURCE_NONE, (short) 0);
+                    }
+                }
+            }
+            chunk.setTerrain(lx, ly, TERRAIN_STONE);
+            byte kind = (byte) rng.nextInt(2); // Fauna.SPECIES_BEETLE (0) veya Fauna.SPECIES_LIZARD (1)
+            chunk.addFaunaLair(lx, ly, kind);
+        }
     }
 
     // --- KOORDİNAT DÖNÜŞÜM VE BIT-PACKING METOTLARI ---
@@ -327,6 +526,40 @@ public final class WorldGrid implements java.io.Serializable {
     public void addFlagAt(int worldX, int worldY, byte flag) {
         Chunk chunk = getOrCreateChunk(toChunkCoord(worldX), toChunkCoord(worldY));
         chunk.addFlag(toLocalCoord(worldX), toLocalCoord(worldY), flag);
+    }
+
+    public int getRuinSlotAt(int worldX, int worldY) {
+        Chunk chunk = getChunk(toChunkCoord(worldX), toChunkCoord(worldY));
+        if (chunk == null) {
+            return -1;
+        }
+        return chunk.getRuinSlot(toLocalCoord(worldX), toLocalCoord(worldY));
+    }
+
+    public boolean isRichVeinAt(int worldX, int worldY) {
+        Chunk chunk = getChunk(toChunkCoord(worldX), toChunkCoord(worldY));
+        if (chunk == null) {
+            return false;
+        }
+        return chunk.isRichVein(toLocalCoord(worldX), toLocalCoord(worldY));
+    }
+
+    public byte getRichVeinHazardAt(int worldX, int worldY) {
+        Chunk chunk = getChunk(toChunkCoord(worldX), toChunkCoord(worldY));
+        if (chunk == null) {
+            return VEIN_HAZARD_NONE;
+        }
+        int slot = chunk.getRichVeinSlot(toLocalCoord(worldX), toLocalCoord(worldY));
+        return slot >= 0 ? chunk.getRichVeinHazard(slot) : VEIN_HAZARD_NONE;
+    }
+
+    public byte getRichVeinBonusOreAt(int worldX, int worldY) {
+        Chunk chunk = getChunk(toChunkCoord(worldX), toChunkCoord(worldY));
+        if (chunk == null) {
+            return RESOURCE_NONE;
+        }
+        int slot = chunk.getRichVeinSlot(toLocalCoord(worldX), toLocalCoord(worldY));
+        return slot >= 0 ? chunk.getRichVeinBonusOre(slot) : RESOURCE_NONE;
     }
 
     // --- DAHİLİ HASH TABLOSU YARDIMCILARI ---

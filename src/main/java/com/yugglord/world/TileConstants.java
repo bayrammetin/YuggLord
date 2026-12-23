@@ -61,6 +61,20 @@ public final class TileConstants {
     // imar edildiğinde "Maden" (Mine) adında 6 seviyeli ve tünelli özel bir binaya dönüşür.
     public static final int MIN_CAVES_PER_CHUNK = 1;
     public static final int MAX_CAVES_PER_CHUNK = 3;
+    public static final int MAX_RUINS_PER_CHUNK = 2;
+    public static final int MAX_RICH_VEINS_PER_CHUNK = 4;
+    public static final int MAX_LAIRS_PER_CHUNK = 2;
+
+    // --- KEŞİF UNSURLARI (Aşama 5.1) ---
+    public static final byte RUIN_VAULT = 0;                 // Kadim Mahzen
+    public static final byte RUIN_OBELISK = 1;               // Rünlü Dikilitaş
+    public static final byte RUIN_FORGE = 2;                 // Sönmüş Kadim Ocak
+
+    public static final byte VEIN_HAZARD_NONE = 0;
+    public static final byte VEIN_HAZARD_GAS = 1;            // Zehirli Gaz Damarı
+    public static final byte VEIN_HAZARD_MAGMA = 2;          // Kızgın Magma Damarı
+    public static final byte VEIN_HAZARD_TREMOR = 3;         // Kırılgan Fay Damarı
+
     public static final byte MINE_MIN_LEVEL = 1;
     public static final byte MINE_MAX_LEVEL = 6;
     public static final int MAX_TUNNELS_PER_MINE = 8;        // Seviye 6'da maks tünel: 6 + 2 = 8 tünel
@@ -74,6 +88,8 @@ public final class TileConstants {
     public static final byte FLAG_CAVE_ENTRANCE = 1 << 3;    // Bit 3 (8): Bu karede doğal bir mağara var mı?
     public static final byte FLAG_CENTRAL_ALTAR = 1 << 4;    // Bit 4 (16): Bu karede Merkezi Altın Sunak (Y-Sort Pivotu) var mı?
     public static final byte FLAG_STORAGE_BUILDING = 1 << 5; // Bit 5 (32): Bu karede Depolama Binası (Seviye 1-3) var mı?
+    public static final byte FLAG_ANCIENT_RUIN = 1 << 6;     // Bit 6 (64): Bu karede Kadim Harabe var mı?
+    public static final byte FLAG_FAUNA_LAIR = (byte) (1 << 7); // Bit 7 (-128): Bu karede Mağara Faunası yuvası var mı?
 
     // --- ÖZEL BİNA / YAPI ENTITY SABİTLERİ ---
     public static final int NO_ENTITY = -1;

@@ -334,6 +334,42 @@ final class VfxSystem {
                         spawnFloat(x, y - 0.45f, "Terk etti!", Playfield.RED, 1.75f);
                     }
                 }
+                case WorldEvents.EVT_RUIN_INSPECTED -> {
+                    spawnGoldenBurst(x, y - 0.2f, 22, 2.4f, false);
+                    spawnSparkBurst(x, y - 0.2f, 14, 0x70ead6, 1.15f, false);
+                    if (amt > 0 && item > RESOURCE_NONE && item < MAX_ITEM_TYPES) {
+                        spawnFloat(x, y - 0.65f, "+" + amt + " " + getResourceDisplayName(item), 0x70ead6, 2.0f);
+                    }
+                    spawnFloat(x, y - 1.05f, "Kadim Bilgi!", Playfield.GOLD, 2.1f);
+                    addShake(0.32f);
+                }
+                case WorldEvents.EVT_VEIN_HAZARD -> {
+                    int hCol = switch (extra) {
+                        case VEIN_HAZARD_GAS -> 0x78c86a;
+                        case VEIN_HAZARD_MAGMA -> COLOR_EMBER;
+                        default -> COLOR_RED_WARN;
+                    };
+                    spawnHazardBurst(x, y, 6, false);
+                    spawnSparkBurst(x, y, 6, hCol, 0.95f, false);
+                    if (amt > 0 && item > RESOURCE_NONE && item < MAX_ITEM_TYPES) {
+                        spawnFloat(x, y - 0.55f, "+" + amt + " " + getResourceDisplayName(item), Playfield.GOLD, 1.75f);
+                    }
+                    addShake(0.30f);
+                }
+                case WorldEvents.EVT_LAIR_RESOLVED -> {
+                    if (extra == 1) {
+                        spawnGoldenBurst(x, y, 18, 2.1f, false);
+                        spawnSparkBurst(x, y, 12, Playfield.MINT, 1.0f, false);
+                        spawnFloat(x, y - 0.7f, "Yuva yatıştırıldı!", Playfield.MINT, 2.1f);
+                    } else {
+                        spawnHazardBurst(x, y, 10, false);
+                        if (amt > 0 && item > RESOURCE_NONE && item < MAX_ITEM_TYPES) {
+                            spawnFloat(x, y - 0.65f, "+" + amt + " " + getResourceDisplayName(item), Playfield.GOLD, 1.9f);
+                        }
+                        spawnFloat(x, y - 1.05f, "Yuva temizlendi", Playfield.MINT, 1.9f);
+                    }
+                    addShake(0.42f);
+                }
                 default -> {
                 }
             }
@@ -507,6 +543,52 @@ final class VfxSystem {
                     range(-0.14f, 0.14f), range(-0.65f, -0.25f), -0.05f,
                     range(0.65f, 1.15f), 0.18f, 0.04f,
                     0.82f, col, SHAPE_SPARK, true);
+        }
+
+        // Keşif unsurları (Aşama 5.1): Kadim Harabe parıltısı, Zengin Damar dumanı/kıvılcımı, Fauna Yuvası sporu
+        int cMinX = minX >> CHUNK_SHIFT, cMaxX = maxX >> CHUNK_SHIFT;
+        int cMinY = minY >> CHUNK_SHIFT, cMaxY = maxY >> CHUNK_SHIFT;
+        for (int cyPos = cMinY; cyPos <= cMaxY; cyPos++) {
+            for (int cxPos = cMinX; cxPos <= cMaxX; cxPos++) {
+                Chunk ch = g.world.getChunk(cxPos, cyPos);
+                if (ch == null) continue;
+                for (int r = 0; r < ch.getRuinCount(); r++) {
+                    if (ch.isRuinInspected(r)) continue;
+                    int cell = ch.getRuinTileIndex(r);
+                    int rx = (cxPos << CHUNK_SHIFT) | (cell & CHUNK_MASK);
+                    int ry = (cyPos << CHUNK_SHIFT) | (cell >> CHUNK_SHIFT);
+                    if (rx >= minX && rx <= maxX && ry >= minY && ry <= maxY && rand01() < 0.35f) {
+                        spawn(rx + 0.5f + range(-0.35f, 0.35f), ry + 0.3f + range(-0.25f, 0.25f),
+                                range(-0.15f, 0.15f), range(-0.55f, -0.2f), -0.05f,
+                                range(0.6f, 1.05f), 0.16f, 0.04f,
+                                0.8f, rand01() < 0.6f ? 0x70ead6 : COLOR_GOLD_SHIMMER, SHAPE_SPARK, true);
+                    }
+                }
+                for (int v = 0; v < ch.getRichVeinCount(); v++) {
+                    int cell = ch.getRichVeinTileIndex(v);
+                    if (cell < 0 || ch.surfaceResourceAmounts[cell] <= 0) continue;
+                    int vx = (cxPos << CHUNK_SHIFT) | (cell & CHUNK_MASK);
+                    int vy = (cyPos << CHUNK_SHIFT) | (cell >> CHUNK_SHIFT);
+                    if (vx >= minX && vx <= maxX && vy >= minY && vy <= maxY && rand01() < 0.32f) {
+                        byte hz = ch.getRichVeinHazard(v);
+                        int col = hz == VEIN_HAZARD_GAS ? 0x78c86a : (hz == VEIN_HAZARD_MAGMA ? COLOR_EMBER : COLOR_RED_WARN);
+                        spawn(vx + 0.5f + range(-0.25f, 0.25f), vy + 0.35f,
+                                range(-0.18f, 0.18f), range(-0.6f, -0.25f), -0.08f,
+                                range(0.55f, 0.95f), 0.16f, hz == VEIN_HAZARD_GAS ? 0.52f : 0.04f,
+                                0.68f, col, hz == VEIN_HAZARD_GAS ? SHAPE_SMOKE : SHAPE_SPARK, true);
+                    }
+                }
+            }
+        }
+        for (int l = 0; l < g.fauna.lairCount; l++) {
+            if (g.fauna.lairState[l] != Fauna.LAIR_ACTIVE) continue;
+            int lx = g.fauna.lairX[l], ly = g.fauna.lairY[l];
+            if (lx >= minX && lx <= maxX && ly >= minY && ly <= maxY && rand01() < 0.38f) {
+                spawn(lx + 0.5f + range(-0.35f, 0.35f), ly + 0.35f,
+                        range(-0.22f, 0.22f), range(-0.55f, -0.22f), -0.06f,
+                        range(0.75f, 1.25f), 0.22f, 0.58f,
+                        0.55f, COLOR_CRIMSON_SMOKE, SHAPE_SMOKE, true);
+            }
         }
     }
 
