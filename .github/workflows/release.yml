@@ -15,6 +15,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -52,7 +56,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          - os: macos-latest
             arch: arm64
             mach: arm64
           - os: macos-15-intel
@@ -152,15 +156,24 @@ jobs:
           fi
           echo "Bundle architecture and native jars verified."
 
-      - name: Verify bundled JRE (save path, headless AWT fonts, GameSave)
+      - name: Verify bundled runtime, launcher config, save path, headless AWT fonts, GameSave
         run: |
           set -euo pipefail
           APP="build/release-mac/YuggLord.app"
-          JRE_JAVA="$APP/Contents/runtime/Contents/Home/bin/java"
+          RUNTIME_HOME="$APP/Contents/runtime/Contents/Home"
           APP_DIR="$APP/Contents/app"
+          CFG_FILE="$APP_DIR/YuggLord.cfg"
           TMP_VERIFY="$(mktemp -d)"
           trap 'rm -rf "$TMP_VERIFY"' EXIT
-          mkdir -p "$TMP_VERIFY/com/yugglord/preview"
+          mkdir -p "$TMP_VERIFY/com/yugglord/preview" build
+
+          test -f "$RUNTIME_HOME/lib/server/libjvm.dylib"
+          grep -q "java.desktop" "$RUNTIME_HOME/release"
+          grep -q "jdk.unsupported" "$RUNTIME_HOME/release"
+          grep -q "jdk.charsets" "$RUNTIME_HOME/release"
+          grep -q -- "-XstartOnFirstThread" "$CFG_FILE"
+          grep -q -- "-Djava.awt.headless=true" "$CFG_FILE"
+          echo "Embedded runtime modules and launcher config OK."
 
           cat > "$TMP_VERIFY/com/yugglord/preview/MacBundleVerify.java" <<'EOF'
           package com.yugglord.preview;
@@ -223,10 +236,19 @@ jobs:
           }
           EOF
 
-          javac -encoding UTF-8 --release 21 -cp "$APP_DIR/*" -d "$TMP_VERIFY" "$TMP_VERIFY/com/yugglord/preview/MacBundleVerify.java"
-          "$JRE_JAVA" -XstartOnFirstThread -Djava.awt.headless=true \
+          if ! javac -encoding UTF-8 --release 21 -cp "$APP_DIR/*" -d "$TMP_VERIFY" "$TMP_VERIFY/com/yugglord/preview/MacBundleVerify.java" 2>&1 | tee build/verify-macos.log; then
+            LAST_LINES="$(tail -n 15 build/verify-macos.log | tr '\r' ' ' | tr '\n' ' ')"
+            echo "::error title=MacBundleVerify compile failed::${LAST_LINES}"
+            exit 1
+          fi
+          if ! java --limit-modules java.base,java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets \
+            -XstartOnFirstThread -Djava.awt.headless=true \
             -Djpackage.app-path=/Applications/YuggLord.app/Contents/MacOS/YuggLord \
-            -cp "$TMP_VERIFY:$APP_DIR/*" com.yugglord.preview.MacBundleVerify
+            -cp "$TMP_VERIFY:$APP_DIR/*" com.yugglord.preview.MacBundleVerify 2>&1 | tee build/verify-macos.log; then
+            LAST_LINES="$(tail -n 15 build/verify-macos.log | tr '\r' ' ' | tr '\n' ' ')"
+            echo "::error title=MacBundleVerify failed::${LAST_LINES}"
+            exit 1
+          fi
 
       - name: Smoke test launcher (--intro-check)
         run: |
