@@ -427,7 +427,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                     amt -= fillB;
                     if (amt > 0 && matchesFuel) {
                         int fillF = Math.min(amt, Sites.FUEL_BUFFER_CAP - s.fuelBuf[b]);
-                        s.fuelBuf[b] += (short) fillF;
+                        s.addFuel(b, carried, fillF);
                         amt -= fillF;
                     }
                     if (amt > 0) {
@@ -437,7 +437,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                     }
                 } else if (matchesFuel && carried == ITEM_FUEL) {
                     int fillF = Math.min(amt, Sites.FUEL_BUFFER_CAP - s.fuelBuf[b]);
-                    s.fuelBuf[b] += (short) fillF;
+                    s.addFuel(b, carried, fillF);
                     amt -= fillF;
                 } else if (matchesA && s.inA[b] < needA) {
                     int fillA = Math.min(amt, Sites.INPUT_BUFFER_CAP - s.inA[b]);
@@ -449,7 +449,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                     amt -= fillB;
                 } else if (matchesFuel) {
                     int fillF = Math.min(amt, Sites.FUEL_BUFFER_CAP - s.fuelBuf[b]);
-                    s.fuelBuf[b] += (short) fillF;
+                    s.addFuel(b, carried, fillF);
                     amt -= fillF;
                 } else if (matchesA) {
                     int fillA = Math.min(amt, Sites.INPUT_BUFFER_CAP - s.inA[b]);
@@ -590,7 +590,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 }
                 if (needA > 0) s.inA[b] -= (short) needA;
                 if (needB > 0) s.inB[b] -= (short) needB;
-                if (needFuel > 0) s.fuelBuf[b] -= (short) needFuel;
+                if (needFuel > 0) s.burnFuel(b, needFuel);
                 s.noFuel[b] = false;
                 int produced = Sites.outputCount(t, prod, g);
                 s.outBuf[b] += (short) produced;

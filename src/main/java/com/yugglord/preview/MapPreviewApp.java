@@ -1588,7 +1588,7 @@ public final class MapPreviewApp extends Playfield {
             }
         }else if(t==Sites.DUMP)label("Toplam cüruf   "+s.waste,x,y+85,BODY,GOLD);
         else label(t==Sites.HOME?"Yatak   "+g.beds():"İtaat   %"+g.obedience,x,y+85,BODY,MINT);
-        int refund=g.siteBuildCost(t)/2;
+        int refund=s.demolishRefund(g,selected);
         if(button("Yapıyı yık   (+"+refund+" mermer / bazalt)",x,demolishY,352,34,RED)){
             if(s.demolish(g,selected)){
                 audio.playUi(SoundSystem.SFX_STONE);

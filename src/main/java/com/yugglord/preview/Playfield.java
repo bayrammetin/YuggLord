@@ -600,7 +600,7 @@ class Playfield extends ApplicationAdapter {
         for(int i=0;i<sites.size;i++){
             int x=sites.x[i],y=sites.y[i],kind=sites.type[i];
             if(x==tx && y==ty){
-                if(!sites.built[i])inspection=Sites.NAMES[kind]+" şantiyesi  •  %"+sites.buildProgressPercent(i);
+                if(!sites.built[i])inspection=Sites.NAMES[kind]+" şantiyesi  •  %"+sites.buildProgressPercent(g,i);
                 else inspection=kind==Sites.FOUNDRY
                         ?(Sites.NAMES[kind]+" S"+sites.level[i]+(sites.noFuel[i]?"  •  Yakıt yok":""))
                         :Sites.NAMES[kind];
@@ -920,7 +920,7 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_SITE -> {
                     int i=rA[idx],x=sites.x[i],y=sites.y[i],kind=sites.type[i];
-                    if(!sites.built[i])drawScaffoldBody(art.sites[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,x,y,sites.buildProgressPercent(i));
+                    if(!sites.built[i])drawScaffoldBody(art.sites[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,x,y,sites.buildProgressPercent(g,i));
                     else {
                         byte act=siteActivity[i];
                         if(act==0){
@@ -1064,9 +1064,9 @@ class Playfield extends ApplicationAdapter {
                 case RK_SITE -> {
                     int i=rA[idx],x=sites.x[i],y=sites.y[i],kind=sites.type[i];
                     if(!sites.built[i]){
-                        drawScaffoldTag(x,y,sites.buildProgressPercent(i));
+                        drawScaffoldTag(x,y,sites.buildProgressPercent(g,i));
                     } else {
-                        boolean stuck=sites.slag[i]>=Sites.SLAG_LIMIT;
+                        boolean stuck=sites.slag[i]>=Sites.slagLimit(g);
                         if(stuck || sites.paused[i])tag(stuck?"CÜRUF":"II",sx(x+.5f),sy(y)-20,RED);
                         else if(kind==Sites.FOUNDRY && sites.noFuel[i])tag("YAKIT",sx(x+.5f),sy(y)-20,GOLD);
                     }

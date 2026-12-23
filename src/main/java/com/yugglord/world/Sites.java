@@ -25,6 +25,10 @@ public final class Sites implements java.io.Serializable {
     public byte[] level = new byte[LIMIT];
     public short[] inA = new short[LIMIT], inB = new short[LIMIT], fuelBuf = new short[LIMIT], outBuf = new short[LIMIT];
     public boolean[] noFuel = new boolean[LIMIT];
+    /** Şantiye açılırken geçerli olan birim bedel; sonradan seçilen lütuf iadeyi değiştirmesin diye saklanır (0: eski kayıt). */
+    private short[] paidCost = new short[LIMIT];
+    /** Yakıt tamponundaki biyoyakıt payı; kalanı kömürdür. */
+    private short[] bioFuel = new short[LIMIT];
     public final int[] count = new int[NAMES.length];
 
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
@@ -35,6 +39,8 @@ public final class Sites implements java.io.Serializable {
         if (fuelBuf == null || fuelBuf.length != LIMIT) fuelBuf = new short[LIMIT];
         if (outBuf == null || outBuf.length != LIMIT) outBuf = new short[LIMIT];
         if (noFuel == null || noFuel.length != LIMIT) noFuel = new boolean[LIMIT];
+        if (paidCost == null || paidCost.length != LIMIT) paidCost = new short[LIMIT];
+        if (bioFuel == null || bioFuel.length != LIMIT) bioFuel = new short[LIMIT];
         for (int i = 0; i < size; i++) {
             if (level[i] <= 0) level[i] = 1;
         }
@@ -45,19 +51,32 @@ public final class Sites implements java.io.Serializable {
         return -1;
     }
 
-    public int buildProgressPercent(int i) {
-        if (i < 0 || i >= size) return 0;
-        if (built[i]) return 100;
-        int total = COST[type[i]] * 2 + BUILD_WORK_TICKS;
-        int left = marbleNeed[i] + basaltNeed[i] + workNeed[i];
-        return Math.max(0, Math.min(99, 100 * (total - left) / Math.max(1, total)));
+    /** Yapının kurulurken ödenen mermer (ve aynı miktarda bazalt) bedeli. */
+    public int paidCost(Game g, int i) {
+        if (paidCost[i] > 0) return paidCost[i];
+        return Math.max(g.siteBuildCost(type[i]), Math.max(marbleNeed[i], basaltNeed[i]));
+    }
+
+    /** Tamamlanmış yapı yıkıldığında geri verilecek mermer (ve aynı miktarda bazalt). */
+    public int demolishRefund(Game g, int i) {
+        return paidCost(g, i) / 2;
+    }
+
+    void addFuel(int i, byte item, int amount) {
+        fuelBuf[i] += (short) amount;
+        if (item == ITEM_FUEL) bioFuel[i] += (short) amount;
+    }
+
+    /** Önce biyoyakıtı yakar; kömür çelik üretimine de lazım olduğu için tamponda kalır. */
+    void burnFuel(int i, int amount) {
+        fuelBuf[i] -= (short) amount;
+        bioFuel[i] = (short) Math.max(0, bioFuel[i] - amount);
     }
 
     public int buildProgressPercent(Game g, int i) {
         if (i < 0 || i >= size) return 0;
         if (built[i]) return 100;
-        int cost = g == null ? COST[type[i]] : g.siteBuildCost(type[i]);
-        int total = cost * 2 + BUILD_WORK_TICKS;
+        int total = paidCost(g, i) * 2 + BUILD_WORK_TICKS;
         int left = marbleNeed[i] + basaltNeed[i] + workNeed[i];
         return Math.max(0, Math.min(99, 100 * (total - left) / Math.max(1, total)));
     }
@@ -294,6 +313,8 @@ public final class Sites implements java.io.Serializable {
         built[size] = false;
         marbleNeed[size] = (short) cost;
         basaltNeed[size] = (short) cost;
+        paidCost[size] = (short) cost;
+        bioFuel[size] = 0;
         workNeed[size] = BUILD_WORK_TICKS;
         product[size] = switch (t) {
             case FOUNDRY -> ITEM_REFINED_COPPER;
@@ -329,15 +350,16 @@ public final class Sites implements java.io.Serializable {
         if (siteIdx < 0 || siteIdx >= size) return false;
         int wx = x[siteIdx], wy = y[siteIdx], t = type[siteIdx];
         boolean wasBuilt = built[siteIdx];
-        int cost = g.siteBuildCost(t);
-        int refundMarble = wasBuilt ? (cost / 2) : Math.max(0, cost - marbleNeed[siteIdx]);
-        int refundBasalt = wasBuilt ? (cost / 2) : Math.max(0, cost - basaltNeed[siteIdx]);
+        int cost = paidCost(g, siteIdx);
+        int refundMarble = wasBuilt ? demolishRefund(g, siteIdx) : Math.max(0, cost - marbleNeed[siteIdx]);
+        int refundBasalt = wasBuilt ? demolishRefund(g, siteIdx) : Math.max(0, cost - basaltNeed[siteIdx]);
         byte oldProd = product[siteIdx];
         byte oldA = inputA(t, oldProd);
         byte oldB = inputB(t, oldProd);
         int bufA = inA[siteIdx];
         int bufB = inB[siteIdx];
-        int bufFuel = fuelBuf[siteIdx];
+        int bufBio = Math.min(bioFuel[siteIdx], fuelBuf[siteIdx]);
+        int bufCoal = fuelBuf[siteIdx] - bufBio;
         int bufOut = outBuf[siteIdx];
 
         Chunk c = g.world.getChunk(wx >> 6, wy >> 6);
@@ -361,6 +383,8 @@ public final class Sites implements java.io.Serializable {
             fuelBuf[siteIdx] = fuelBuf[last];
             outBuf[siteIdx] = outBuf[last];
             noFuel[siteIdx] = noFuel[last];
+            paidCost[siteIdx] = paidCost[last];
+            bioFuel[siteIdx] = bioFuel[last];
             Chunk moved = g.world.getChunk(x[siteIdx] >> 6, y[siteIdx] >> 6);
             if (moved != null) moved.setBuildingEntity(x[siteIdx] & 63, y[siteIdx] & 63, 3000 + siteIdx);
         }
@@ -377,10 +401,13 @@ public final class Sites implements java.io.Serializable {
         fuelBuf[last] = 0;
         outBuf[last] = 0;
         noFuel[last] = false;
+        paidCost[last] = 0;
+        bioFuel[last] = 0;
 
         if (bufA > 0 && oldA != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldA, bufA);
         if (bufB > 0 && oldB != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldB, bufB);
-        if (bufFuel > 0) g.store.depositNearest(wx, wy, RESOURCE_COAL, bufFuel);
+        if (bufCoal > 0) g.store.depositNearest(wx, wy, RESOURCE_COAL, bufCoal);
+        if (bufBio > 0) g.store.depositNearest(wx, wy, ITEM_FUEL, bufBio);
         if (bufOut > 0 && oldProd != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldProd, bufOut);
         if (refundMarble > 0) {
             g.store.depositNearest(wx, wy, RESOURCE_MARBLE, refundMarble);

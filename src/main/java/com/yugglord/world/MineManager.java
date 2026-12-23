@@ -64,6 +64,8 @@ public final class MineManager implements java.io.Serializable {
     final short[] marbleNeed = new short[MAX_MINES];
     final short[] basaltNeed = new short[MAX_MINES];
     final short[] workNeed = new short[MAX_MINES];
+    /** Şantiye açılırken geçerli olan birim bedel; sonradan seçilen lütuf iadeyi değiştirmesin diye saklanır (0: eski kayıt). */
+    private short[] paidCost = new short[MAX_MINES];
 
     // --- TÜNEL SoA DİZİLERİ (Düzleştirilmiş 1D: [mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx]) ---
     private final byte[] tunnelResourceTypes = new byte[MAX_MINES * MAX_TUNNELS_PER_MINE];
@@ -89,6 +91,7 @@ public final class MineManager implements java.io.Serializable {
             }
             internalReserves = migrated;
         }
+        if (paidCost == null || paidCost.length != MAX_MINES) paidCost = new short[MAX_MINES];
         buildDiscountPct = Math.max(0, Math.min(75, buildDiscountPct));
         upgradeDiscountPct = Math.max(0, Math.min(75, upgradeDiscountPct));
     }
@@ -260,6 +263,7 @@ public final class MineManager implements java.io.Serializable {
             basaltNeed[mineSlot] = (short) buildCost;
             workNeed[mineSlot] = BUILD_MINE_WORK_TICKS;
         }
+        paidCost[mineSlot] = (short) buildCost;
 
         int baseTunnelIdx = mineSlot * MAX_TUNNELS_PER_MINE;
         for (int t = 0; t < MAX_TUNNELS_PER_MINE; t++) {
@@ -306,7 +310,7 @@ public final class MineManager implements java.io.Serializable {
         int refundBasalt;
         int copperInvested = 0;
         if (wasBuilt) {
-            int buildCost = getEffectiveBuildCost();
+            int buildCost = paidCost(mineSlot);
             int marbleInvested = buildCost;
             int basaltInvested = buildCost;
             for (byte l = 1; l < lvl; l++) {
@@ -321,7 +325,7 @@ public final class MineManager implements java.io.Serializable {
             refundMarble = marbleInvested / 2;
             refundBasalt = basaltInvested / 2;
         } else {
-            int buildCost = getEffectiveBuildCost();
+            int buildCost = paidCost(mineSlot);
             refundMarble = Math.max(0, buildCost - marbleNeed[mineSlot]);
             refundBasalt = Math.max(0, buildCost - basaltNeed[mineSlot]);
         }
@@ -341,6 +345,7 @@ public final class MineManager implements java.io.Serializable {
             marbleNeed[mineSlot] = marbleNeed[last];
             basaltNeed[mineSlot] = basaltNeed[last];
             workNeed[mineSlot] = workNeed[last];
+            paidCost[mineSlot] = paidCost[last];
 
             int dstTunnelBase = mineSlot * MAX_TUNNELS_PER_MINE;
             int srcTunnelBase = last * MAX_TUNNELS_PER_MINE;
@@ -379,6 +384,7 @@ public final class MineManager implements java.io.Serializable {
         marbleNeed[last] = 0;
         basaltNeed[last] = 0;
         workNeed[last] = 0;
+        paidCost[last] = 0;
 
         g.onMineSwapRemoved(mineSlot, last);
         if (refundMarble > 0) {
@@ -399,6 +405,11 @@ public final class MineManager implements java.io.Serializable {
         return true;
     }
 
+    private int paidCost(int mineSlot) {
+        if (paidCost[mineSlot] > 0) return paidCost[mineSlot];
+        return Math.max(getEffectiveBuildCost(), Math.max(marbleNeed[mineSlot], basaltNeed[mineSlot]));
+    }
+
     void completeBuild(int mineSlot) {
         checkMineSlot(mineSlot);
         built[mineSlot] = true;
@@ -415,7 +426,7 @@ public final class MineManager implements java.io.Serializable {
     public int buildProgressPercent(int mineSlot) {
         checkMineSlot(mineSlot);
         if (built[mineSlot]) return 100;
-        int total = getEffectiveBuildCost() * 2 + BUILD_MINE_WORK_TICKS;
+        int total = paidCost(mineSlot) * 2 + BUILD_MINE_WORK_TICKS;
         int left = marbleNeed[mineSlot] + basaltNeed[mineSlot] + workNeed[mineSlot];
         return Math.max(0, Math.min(99, 100 * (total - left) / Math.max(1, total)));
     }

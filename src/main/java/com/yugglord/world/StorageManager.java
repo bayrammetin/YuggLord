@@ -34,6 +34,8 @@ public final class StorageManager implements java.io.Serializable {
     final short[] marbleNeed = new short[MAX_STORAGE_BUILDINGS];
     final short[] basaltNeed = new short[MAX_STORAGE_BUILDINGS];
     final short[] workNeed = new short[MAX_STORAGE_BUILDINGS];
+    /** Şantiye açılırken geçerli olan birim bedel; sonradan seçilen lütuf iadeyi değiştirmesin diye saklanır (0: eski kayıt). */
+    private short[] paidCost = new short[MAX_STORAGE_BUILDINGS];
 
     // Düzleştirilmiş 1D stok dizisi: [slot * MAX_ITEM_TYPES + itemType]
     private int[] inventory = new int[MAX_STORAGE_BUILDINGS * MAX_ITEM_TYPES];
@@ -80,6 +82,7 @@ public final class StorageManager implements java.io.Serializable {
             flowBucketTicks = Math.max(0, Math.min(FLOW_BUCKET_TICKS - 1, flowBucketTicks));
             flowTotalTicks = Math.max(0, Math.min(FLOW_WINDOW_TICKS, flowTotalTicks));
         }
+        if (paidCost == null || paidCost.length != MAX_STORAGE_BUILDINGS) paidCost = new short[MAX_STORAGE_BUILDINGS];
         suppressFlowTracking = false;
         capacityBonusPct = Math.max(0, Math.min(200, capacityBonusPct));
         upgradeDiscountPct = Math.max(0, Math.min(75, upgradeDiscountPct));
@@ -210,7 +213,13 @@ public final class StorageManager implements java.io.Serializable {
         marbleNeed[slot] = (short) cost;
         basaltNeed[slot] = (short) cost;
         workNeed[slot] = BUILD_STORAGE_WORK_TICKS;
+        paidCost[slot] = (short) cost;
         return slot;
+    }
+
+    private int paidCost(int slot) {
+        if (paidCost[slot] > 0) return paidCost[slot];
+        return Math.max(getEffectiveBuildCost(), Math.max(marbleNeed[slot], basaltNeed[slot]));
     }
 
     void completeBuild(int slot) {
@@ -237,7 +246,7 @@ public final class StorageManager implements java.io.Serializable {
     public int buildProgressPercent(int slot) {
         checkSlot(slot);
         if (built[slot]) return 100;
-        int total = getEffectiveBuildCost() * 2 + BUILD_STORAGE_WORK_TICKS;
+        int total = paidCost(slot) * 2 + BUILD_STORAGE_WORK_TICKS;
         int left = marbleNeed[slot] + basaltNeed[slot] + workNeed[slot];
         return Math.max(0, Math.min(99, 100 * (total - left) / Math.max(1, total)));
     }
@@ -323,14 +332,14 @@ public final class StorageManager implements java.io.Serializable {
         int refundMarble;
         int refundBasalt;
         if (wasBuilt) {
-            int invested = getEffectiveBuildCost();
+            int invested = paidCost(slot);
             for (byte l = 1; l < lvl; l++) {
                 invested += getEffectiveUpgradeCost(l);
             }
             refundMarble = invested / 2;
             refundBasalt = invested / 2;
         } else {
-            int buildCost = getEffectiveBuildCost();
+            int buildCost = paidCost(slot);
             refundMarble = Math.max(0, buildCost - marbleNeed[slot]);
             refundBasalt = Math.max(0, buildCost - basaltNeed[slot]);
         }
@@ -359,6 +368,7 @@ public final class StorageManager implements java.io.Serializable {
             marbleNeed[slot] = marbleNeed[last];
             basaltNeed[slot] = basaltNeed[last];
             workNeed[slot] = workNeed[last];
+            paidCost[slot] = paidCost[last];
             int lastBase = last * MAX_ITEM_TYPES;
             for (int k = 0; k < MAX_ITEM_TYPES; k++) {
                 inventory[baseIdx + k] = inventory[lastBase + k];
@@ -375,6 +385,7 @@ public final class StorageManager implements java.io.Serializable {
         marbleNeed[last] = 0;
         basaltNeed[last] = 0;
         workNeed[last] = 0;
+        paidCost[last] = 0;
 
         // Yıkılan deponun içindeki stokları kalan en yakın depolara aktar (iç aktarım üretim akışına sayılmaz)
         suppressFlowTracking = true;
