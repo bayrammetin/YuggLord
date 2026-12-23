@@ -15,10 +15,15 @@ import java.io.IOException;
 final class Art {
     static final int SMALL = 0, BODY = 1, HEADER = 2, TITLE = 3;
     final TextureRegion[] goods = new TextureRegion[TileConstants.MAX_ITEM_TYPES], sites = new TextureRegion[7],
-            mines = new TextureRegion[7], stores = new TextureRegion[4], workers = new TextureRegion[4],
-            animals = new TextureRegion[4], lords = new TextureRegion[3],
+            mines = new TextureRegion[7], stores = new TextureRegion[4], yuggWork = new TextureRegion[4],
+            lords = new TextureRegion[3],
             dirts = new TextureRegion[3], stones = new TextureRegion[3],
             foliage = new TextureRegion[7], stoneInner = new TextureRegion[4];
+    /** Yürüyüş kareleri [görünüm][kare]; görünüm: 0 yan (sağa bakar), 1 ön, 2 arka. */
+    final TextureRegion[][] yugg = new TextureRegion[3][4], rider = new TextureRegion[3][1],
+            lizard = new TextureRegion[3][4], beetle = new TextureRegion[3][4];
+    static final int UNIT_CELL = 64, UNIT_BASELINE = 61, RIDER_HEIGHT = 48;
+    final TextureRegion yuggIcon;
     final TextureRegion[][] stoneEdges = new TextureRegion[2][16];
     final TextureRegion white, dirt, stone, cave, altar, glow, smokePuff, spark, buildingPad, contactShadow,
             darkCloud, darkCloudAlt, mysticRing,
@@ -49,6 +54,10 @@ final class Art {
         TextureRegion r = region(w,h);
         pen.drawImage(image,r.getRegionX(),r.getRegionY(),w,h,null);
         return r;
+    }
+
+    private TextureRegion cell(BufferedImage image, int column, int line, int height) {
+        return add(image.getSubimage(column*UNIT_CELL,line*UNIT_CELL,UNIT_CELL,height),UNIT_CELL,height);
     }
 
     private BufferedImage tint(BufferedImage src, float rf, float gf, float bf) {
@@ -122,11 +131,19 @@ final class Art {
         for(int i=0;i<sites.length;i++) sites[i] = add(buildings[i]);
         for(int i=1;i<=6;i++) mines[i]=add("mine_lvl"+i);
         for(int i=1;i<=3;i++) stores[i]=add("storage_lvl"+i);
-        BufferedImage frames = load("yugg_walk_24x24");
+        BufferedImage people = load("yugg_sheet"), fauna = load("fauna_sheet");
         for(int i=0;i<4;i++){
-            workers[i]=add(frames.getSubimage(i*24,0,24,24),24,24);
-            animals[i]=add((i<2?"beetle":"lizard")+(i%2));
+            for(int v=0;v<3;v++)yugg[v][i]=cell(people,i,v,UNIT_CELL);
+            yuggWork[i]=cell(people,i,3,UNIT_CELL);
+            lizard[0][i]=cell(fauna,i,0,UNIT_CELL);
+            beetle[0][i]=cell(fauna,i,1,UNIT_CELL);
         }
+        for(int v=0;v<3;v++)rider[v][0]=cell(people,1,v,RIDER_HEIGHT);
+        for(int v=1;v<3;v++)for(int i=0;i<2;i++){
+            lizard[v][i]=lizard[v][i+2]=cell(fauna,(v-1)*2+i,2,UNIT_CELL);
+            beetle[v][i]=beetle[v][i+2]=cell(fauna,(v-1)*2+i,3,UNIT_CELL);
+        }
+        yuggIcon = add(people.getSubimage(UNIT_CELL+9,UNIT_CELL+15,47,47),47,47);
         BufferedImage portraits = load("lords");
         int width=portraits.getWidth()/3;
         pen.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);

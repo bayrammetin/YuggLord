@@ -29,6 +29,7 @@ class Playfield extends ApplicationAdapter {
     final VfxSystem vfx=new VfxSystem();
     float shakePxX, shakePxY;
     float animTime, workAnimTime;
+    final UnitAnimator units=new UnitAnimator();
     private final Matrix4 matrix=new Matrix4();
 
     private static final int MAX_KNOWN_CHUNKS=128, MAX_DISSOLVES=16;
@@ -236,6 +237,78 @@ class Playfield extends ApplicationAdapter {
         float dw=base*stretchX, dh=base*stretchY;
         sprite(r,sx(x)-dw*.5f+offPxX,sy(y)+base*.5f-dh+offPxY,dw,dh,color,alpha);
     }
+    private static final float YUGG_SCALE=.90f, ANIMAL_SCALE=.90f;
+    private static final float[] SWING_TIME={.34f,.44f,.70f,1f};
+
+    /** Birim karesini ayak tabanından yerleştirir; sola bakan birim aynalanır. */
+    private void stand(TextureRegion r,float x,float footY,float scale,boolean mirror,float stretch,float liftPx,float alpha){
+        float s=tile*scale, dw=s*(2f-stretch), dh=s*stretch;
+        float px=sx(x)-dw*.5f, py=sy(footY)-dh*Art.UNIT_BASELINE/Art.UNIT_CELL-liftPx;
+        sprite(r,mirror?px+dw:px,py,mirror?-dw:dw,dh,0xffffff,alpha);
+    }
+    private static int view(byte facing){return facing==UnitAnimator.DOWN?1:(facing==UnitAnimator.UP?2:0);}
+
+    private void drawAnimal(boolean beetle,byte facing,boolean walking,int frame,int seed,float x,float footY){
+        TextureRegion[][] set=beetle?art.beetle:art.lizard;
+        float breathe=walking?1f:1f+.018f*(float)Math.sin(animTime*2.2f+seed*1.7f);
+        float lift=walking && (frame&1)==1?tile*.018f:0f;
+        stand(set[view(facing)][walking?frame:0],x,footY,ANIMAL_SCALE,facing==UnitAnimator.LEFT,breathe,lift,1f);
+    }
+
+    /** Hayvan bir sonraki kareye yürürken de tıklanabilsin: önce göründüğü yere, sonra simülasyondaki karesine bakar. */
+    int animalUnderMouse(){
+        for(int i=0;i<g.fauna.size;i++)if(g.fauna.respawn[i]==0
+                && Math.abs(sx(units.fauna.x[i])-mx)<tile*.45f && Math.abs(sy(units.fauna.y[i])-my)<tile*.45f)return i;
+        return g.fauna.at(tx,ty);
+    }
+
+    private void drawCarried(byte item,float x,float y){
+        if(item!=0)unit(art.goods[item],x,y,.34f);
+    }
+
+    private void drawYugg(YuggColonyManager p,int i){
+        UnitAnimator.Track t=units.yuggs;
+        float x=t.x[i],y=t.y[i],foot=y+.30f;
+        byte facing=t.facing[i],carried=p.getCarriedItemType(i);
+        boolean left=facing==UnitAnimator.LEFT,walking=t.walking(i);
+        int frame=t.frame(i),view=view(facing);
+
+        if(p.sleeping[i]){
+            float s=tile*YUGG_SCALE,breathe=1f+.03f*(float)Math.sin(animTime*1.7f+i);
+            batch.setColor(.86f,.88f,.96f,1f);
+            // Sırtüstü uzanır: yan görünüm 90° döner, nefes göğsü kaldırır
+            batch.draw(art.yugg[0][1],sx(x)-s*.5f,h-sy(y+.12f)-s*.5f,s*.5f,s*.5f,s,s,breathe,1f,90f);
+            return;
+        }
+        if(p.mounted[i]){
+            float seat=foot-.27f-(walking && (frame&1)==1?.018f:0f);
+            float top=seat-YUGG_SCALE*Art.RIDER_HEIGHT/Art.UNIT_CELL;
+            float rw=tile*YUGG_SCALE,rh=rw*Art.RIDER_HEIGHT/Art.UNIT_CELL;
+            // Önden bakışta binici hayvanın başının arkasında kalır
+            boolean behind=facing==UnitAnimator.DOWN;
+            if(!behind)drawAnimal(p.ridingBeetle[i],facing,walking,frame,i,x,foot+.12f);
+            if(behind)top-=.10f;
+            sprite(art.rider[view][0],left?sx(x)+rw*.5f:sx(x)-rw*.5f,sy(top),left?-rw:rw,rh,0xffffff,1f);
+            if(behind)drawAnimal(p.ridingBeetle[i],facing,walking,frame,i,x,foot+.12f);
+            drawCarried(carried,x+(left?.24f:-.24f),foot-.30f);
+            return;
+        }
+        if(units.working[i]){
+            float phase=(workAnimTime*1.15f+i*.37f)%1f;
+            int swing=0;
+            while(phase>=SWING_TIME[swing])swing++;
+            stand(art.yuggWork[swing],x+units.workShift[i],foot,YUGG_SCALE,t.lookLeft[i],1f,0f,1f);
+            return;
+        }
+        x+=units.workShift[i];
+        float bob=walking && (frame&1)==1?.022f:0f;
+        float breathe=walking?1f:1f+.014f*(float)Math.sin(animTime*2.4f+i*1.3f);
+        boolean back=facing==UnitAnimator.UP;
+        if(back)drawCarried(carried,x+.17f,foot-.50f-bob);
+        stand(art.yugg[view][walking?frame:1],x,foot,YUGG_SCALE,left,breathe,bob*tile,1f);
+        if(!back)drawCarried(carried,x+(view==1?0f:(left?-.19f:.19f)),foot-.25f-bob);
+    }
+
     private boolean hasKnownChunk(long key){
         for(int i=0;i<knownChunkCount;i++)if(knownChunks[i]==key)return true;
         return false;
@@ -264,6 +337,7 @@ class Playfield extends ApplicationAdapter {
         knownChunkCount=0;
         dissolveCount=0;
         workAnimTime=0f;
+        units.reset();
         if(game==null){lastLoadedChunkCount=0;return;}
         WorldGrid world=game.world;
         for(int y=-8;y<=8;y++)for(int x=-8;x<=8;x++){
@@ -544,11 +618,12 @@ class Playfield extends ApplicationAdapter {
             if(sxPos<left-1 || sxPos>endX+1 || syPos<top-1 || syPos>endY+1)continue;
             pushRender(RK_STORAGE,syPos+.5f,sxPos+.5f,i,0);
         }
+        int pointedAnimal=animalUnderMouse();
         for(int i=0;i<g.fauna.size;i++)if(g.fauna.respawn[i]==0){
             int x=g.fauna.x[i],y=g.fauna.y[i];
-            if(tx==x && ty==y)inspection=g.fauna.displayName(i)+(g.fauna.order[i]==0?"  •  Avla veya evcilleştir":(g.fauna.order[i]==Fauna.ORDER_TAME?"  •  Evcilleştiriliyor":"  •  Avlanıyor"));
+            if(i==pointedAnimal)inspection=g.fauna.displayName(i)+(g.fauna.order[i]==0?"  •  Avla veya evcilleştir":(g.fauna.order[i]==Fauna.ORDER_TAME?"  •  Evcilleştiriliyor":"  •  Avlanıyor"));
             if(x<left-1 || x>endX+1 || y<top-1 || y>endY+1)continue;
-            pushRender(RK_FAUNA,y+.75f,x+.5f,i,0);
+            pushRender(RK_FAUNA,units.fauna.y[i]+.25f,units.fauna.x[i],i,0);
         }
         // Keşif unsurları (Aşama 5.1): Kadim Harabeler & Fauna Yuvaları
         int cMinX=(left>>CHUNK_SHIFT)-1, cMaxX=(endX>>CHUNK_SHIFT)+1;
@@ -581,7 +656,7 @@ class Playfield extends ApplicationAdapter {
             pushRender(RK_LAIR,ly+.55f,lx+.5f,l,0);
         }
         for(int m=0;m<g.fauna.mounts;m++)if(!g.fauna.mountBoarded[m]){
-            float mxPos=g.fauna.mountX[m],myPos=g.fauna.mountY[m];
+            float mxPos=units.mounts.x[m],myPos=units.mounts.y[m];
             if(sx(mxPos)<-80 || sx(mxPos)>w+80 || sy(myPos)<-80 || sy(myPos)>h+80)continue;
             pushRender(RK_MOUNT,myPos+.25f,mxPos,m,0);
             if(Math.abs(sx(mxPos)-mx)<tile*.45 && Math.abs(sy(myPos)-my)<tile*.45){
@@ -595,7 +670,7 @@ class Playfield extends ApplicationAdapter {
             pushRender(RK_ALTAR,32.25f,32.5f,0,0);
         }
         for(int i=0;i<p.getYuggCount();i++){
-            float x=p.getTilePosX(i),y=p.getTilePosY(i);
+            float x=units.yuggs.x[i],y=units.yuggs.y[i];
             if(p.isYuggInsideMine(i))continue;
             byte yRole=p.getJobRole(i), yState=p.getState(i);
             boolean ySleep=p.sleeping[i];
@@ -670,6 +745,15 @@ class Playfield extends ApplicationAdapter {
                     if(g.store.isStorageBuilt(i))drawShadow(g.store.getStorageWorldX(i)+.5f,g.store.getStorageWorldY(i)+.64f,1.16f,.78f,.88f);
                 }
                 case RK_ALTAR -> drawShadow(32.5f,32.15f,3.6f,2.0f,.75f);
+                case RK_FAUNA -> drawShadow(units.fauna.x[rA[idx]],units.fauna.y[rA[idx]]+.27f,.86f,.34f,.80f);
+                case RK_MOUNT -> drawShadow(units.mounts.x[rA[idx]],units.mounts.y[rA[idx]]+.27f,.86f,.34f,.80f);
+                case RK_YUGG -> {
+                    int i=rA[idx];
+                    float x=units.yuggs.x[i]+units.workShift[i],y=units.yuggs.y[i];
+                    if(p.sleeping[i])drawShadow(x,y+.24f,.80f,.34f,.75f);
+                    else if(p.mounted[i])drawShadow(x,y+.41f,.92f,.38f,.85f);
+                    else drawShadow(x,y+.29f,.58f,.27f,.85f);
+                }
             }
         }
         for(int k=0;k<rCount;k++){
@@ -738,7 +822,7 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_FAUNA -> {
                     int i=rA[idx];
-                    if(mode==3)spot(g.fauna.x[i]+.5f,g.fauna.y[i]+.5f,2.5f,TINT[3],.7f);
+                    if(mode==3)spot(units.fauna.x[i],units.fauna.y[i],2.5f,TINT[3],.7f);
                 }
                 case RK_RUIN -> {
                     int cxPos=rA[idx], packed=rB[idx];
@@ -767,7 +851,7 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_MOUNT -> {
                     int m=rA[idx];
-                    spot(g.fauna.mountX[m],g.fauna.mountY[m],1.15f,MINT,.25f);
+                    spot(units.mounts.x[m],units.mounts.y[m],1.15f,MINT,.25f);
                 }
                 case RK_ALTAR -> {
                     if(mode==0){
@@ -794,7 +878,7 @@ class Playfield extends ApplicationAdapter {
                     int i=rA[idx];
                     byte carried=p.getCarriedItemType(i);
                     if(mode==1 || mode==2 && carried!=0 || mode==3 && p.mood[i]!=0 || mode==4 && p.getJobRole(i)!=0)
-                        spot(p.getTilePosX(i),p.getTilePosY(i),2.6f,TINT[mode],mode==4?p.obedience[i]/100f:.7f);
+                        spot(units.yuggs.x[i],units.yuggs.y[i],2.6f,TINT[mode],mode==4?p.obedience[i]/100f:.7f);
                 }
             }
         }
@@ -918,8 +1002,9 @@ class Playfield extends ApplicationAdapter {
                     spot(32.5f,30.55f,1.35f,miracle?0xdca2ff:0xffe28a,.16f+.12f*br);
                 }
                 case RK_FAUNA -> {
-                    int i=rA[idx],x=g.fauna.x[i],y=g.fauna.y[i];
-                    unit(art.animals[g.fauna.animalSpecies(i)*2+(int)(g.time/6%2)],x+.5f,y+.5f,.85f);
+                    int i=rA[idx];
+                    UnitAnimator.Track t=units.fauna;
+                    drawAnimal(g.fauna.animalSpecies(i)==Fauna.SPECIES_BEETLE,t.facing[i],t.walking(i),t.frame(i),i,t.x[i],t.y[i]+.28f);
                 }
                 case RK_RUIN -> {
                     int cxPos=rA[idx], packed=rB[idx];
@@ -942,20 +1027,13 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_MOUNT -> {
                     int m=rA[idx];
-                    float mxPos=g.fauna.mountX[m],myPos=g.fauna.mountY[m];
-                    boolean beetle=g.fauna.mountSpecies[m]==Fauna.SPECIES_BEETLE;
-                    unit(art.animals[(beetle?0:2)+(int)(g.time/6%2)],mxPos,myPos,.88f);
+                    UnitAnimator.Track t=units.mounts;
+                    drawAnimal(g.fauna.mountSpecies[m]==Fauna.SPECIES_BEETLE,t.facing[m],t.walking(m),t.frame(m),m,t.x[m],t.y[m]+.28f);
                 }
                 case RK_YUGG -> {
                     int i=rA[idx];
-                    float x=p.getTilePosX(i),y=p.getTilePosY(i);
-                    byte carried=p.getCarriedItemType(i);
-                    if(p.mounted[i])unit(art.animals[(p.ridingBeetle[i]?0:2)+(int)(g.time/6%2)],x,y+.15f,.85f);
-                    if(tile<16)box(sx(x),sy(y),3,3,TEXT);
-                    else {
-                        unit(art.workers[p.sleeping[i]?0:(int)((g.time/4+i)%4)],x,y,.59f);
-                        if(carried!=0)unit(art.goods[carried],x-.22f,y-.2f,.34f);
-                    }
+                    if(tile<16)box(sx(units.yuggs.x[i]),sy(units.yuggs.y[i]),3,3,TEXT);
+                    else drawYugg(p,i);
                 }
             }
         }
@@ -999,7 +1077,8 @@ class Playfield extends ApplicationAdapter {
                     else if(tile>20)tag("DEPO S"+g.store.getStorageLevel(i),sx(sxPos+.5f),sy(syPos-.4f)-19,BLUE);
                 }
                 case RK_FAUNA -> {
-                    int i=rA[idx],x=g.fauna.x[i],y=g.fauna.y[i];
+                    int i=rA[idx];
+                    float x=units.fauna.x[i]-.5f,y=units.fauna.y[i]-.5f;
                     if(g.fauna.order[i]!=0 && tile>16)
                         tag(g.fauna.order[i]==Fauna.ORDER_TAME?"EVCİL":"AV",sx(x+.5f),sy(y-.25f)-18,g.fauna.order[i]==Fauna.ORDER_TAME?MINT:RED);
                 }
@@ -1035,12 +1114,12 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_MOUNT -> {
                     int m=rA[idx];
-                    float mxPos=g.fauna.mountX[m],myPos=g.fauna.mountY[m];
+                    float mxPos=units.mounts.x[m],myPos=units.mounts.y[m];
                     if(tile>22)tag("BİNEK",sx(mxPos),sy(myPos-.4f)-18,g.fauna.mountPolicy[m]==Fauna.POLICY_PEN?GOLD:MINT);
                 }
                 case RK_YUGG -> {
                     int i=rA[idx];
-                    float x=p.getTilePosX(i),y=p.getTilePosY(i);
+                    float x=units.yuggs.x[i],y=units.yuggs.y[i];
                     if(tile>=16 && (p.mood[i]!=0 || p.sleeping[i]))
                         center(p.sleeping[i]?"z":"!",sx(x),sy(y-.7f),SMALL,p.sleeping[i]?BLUE:RED);
                 }

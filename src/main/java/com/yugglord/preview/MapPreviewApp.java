@@ -362,10 +362,13 @@ public final class MapPreviewApp extends Playfield {
         if(capture>=0){
             animTime=2.4f;
             workAnimTime=1.6f;
+            units.reset();
+            units.update(g,0f,0f);
         }else{
             float worldSpeed=simRunning?Math.min(2.5f,(float)engine.getClock().getSpeedMultiplier()):0f;
             boolean allowDissolve=!menu && !g.demand.hasPendingBlessingChoice();
             updateAtmosphere(g,dt,worldSpeed,allowDissolve,left,top,endX,endY);
+            units.update(g,dt,simRunning?engine.getClock().getSpeedMultiplier():0f);
         }
         shakePxX=(menu || capture>=0)?0f:vfx.shakeX();
         shakePxY=(menu || capture>=0)?0f:vfx.shakeY();
@@ -471,9 +474,9 @@ public final class MapPreviewApp extends Playfield {
         return switch(id){
             case Blessings.DEEP_DRILLS, Blessings.SEISMIC_SUPPORTS -> art.mines[2];
             case Blessings.BLAST_FURNACE, Blessings.CLEAN_SMELTING -> art.sites[Sites.FOUNDRY];
-            case Blessings.STRONG_HAULERS -> art.workers[0];
+            case Blessings.STRONG_HAULERS -> art.yuggIcon;
             case Blessings.PREFAB_MASONRY -> art.sites[Sites.CUTTER];
-            case Blessings.SWIFT_MOUNTS -> art.animals[0];
+            case Blessings.SWIFT_MOUNTS -> art.beetle[0][0];
             case Blessings.DEEP_VAULTS -> art.stores[2];
             case Blessings.BOUNTIFUL_SPORES -> art.sites[Sites.FARM];
             case Blessings.SANCTUARY_HYMN -> art.sites[Sites.SHRINE];
@@ -553,7 +556,7 @@ public final class MapPreviewApp extends Playfield {
         skin.drawTopBar(batch,h,w,58);
         // Left Yugg compartment
         skin.drawInsetSlot(batch,h,8,6,200,44);
-        icon(art.workers[0],16,10,36);
+        icon(art.yuggIcon,16,10,36);
         label("Yugg  "+p.getYuggCount()+" / "+g.beds(),58,7,BODY,TEXT);
         label("Boşta "+p.getJobCount(JOB_IDLE)+"   Binek "+g.fauna.getActiveMountedCount()+"/"+g.fauna.mounts,58,30,SMALL,g.fauna.mounts>0?MINT:MUTED);
         if(hit(118,26,90,24))open(panel==MOUNTS?0:MOUNTS);
@@ -1092,7 +1095,7 @@ public final class MapPreviewApp extends Playfield {
             }else flash("Boş araziyi ve inşa bedelini kontrol et");
             return;
         }
-        int animal=g.fauna.at(tx,ty),tamed=g.fauna.tamedAt(tx,ty),site=g.sites.at(tx,ty),storeSlot=g.store.getStorageSlotAt(tx,ty);
+        int animal=animalUnderMouse(),tamed=g.fauna.tamedAt(tx,ty),site=g.sites.at(tx,ty),storeSlot=g.store.getStorageSlotAt(tx,ty);
         int lair=g.fauna.lairAt(tx,ty),ruinSlot=g.world.getRuinSlotAt(tx,ty);
         if(animal>=0){selected=animal;open(ANIMAL);}
         else if(tamed>=0){selected=tamed;open(MOUNTS);}
@@ -1293,7 +1296,7 @@ public final class MapPreviewApp extends Playfield {
                 case JOB_HAUL_TO_ALTAR -> art.altar;
                 case JOB_MINE_HAULER -> art.mines[1];
                 case JOB_CRAFTER -> art.sites[2];
-                default -> art.animals[0];
+                default -> art.beetle[0][0];
             },x,a,28);
             label(JOBS[role],x+38,a+4,BODY,role==JOB_HAUL_TO_ALTAR?GOLD:TEXT);
             if(button("–",x+226,a,32,28,TEXT))p.unassignWorkerFromJob(role);
@@ -1322,7 +1325,7 @@ public final class MapPreviewApp extends Playfield {
             skin.drawInsetSlot(batch,h,x-4,rowY-2,360,46);
             byte sp=f.mountSpecies[m];
             int r=f.mountRider[m];
-            icon(art.animals[sp==Fauna.SPECIES_BEETLE?0:2],x+2,rowY+2,36);
+            icon((sp==Fauna.SPECIES_BEETLE?art.beetle:art.lizard)[0][0],x+2,rowY+2,36);
             label(Fauna.speciesName(sp)+" #"+(m+1),x+46,rowY,SMALL,TEXT);
             String state=r<0?"Otlakta boşta":(f.mountBoarded[m]?("Binici: "+JOBS[g.people.getJobRole(r)]):"Biniciye yürüyor");
             label(state,x+46,rowY+20,SMALL,f.mountBoarded[m]?MINT:MUTED);

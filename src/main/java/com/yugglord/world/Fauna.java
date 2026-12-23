@@ -4,7 +4,7 @@ import static com.yugglord.world.TileConstants.*;
 
 public final class Fauna implements java.io.Serializable {
     private static final long serialVersionUID = 1L;
-    private static final int LIMIT = 256;
+    public static final int LIMIT = 256;
     public static final int MAX_MOUNTS = 128;
     private static final int MOUNT_PATH_STRIDE = 16;
 

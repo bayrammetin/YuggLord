@@ -621,17 +621,17 @@ public final class IntroScreen extends ScreenAdapter {
             d.x = pt.x;
             d.y = pt.y;
             d.facingRight = forward ? (pt.dirX >= 0) : (pt.dirX < 0);
-            d.frame = moving ? (((int) ((t + i * 0.3f) * 6.5f)) & 3) : 0;
+            d.frame = moving ? (((int) ((t + i * 0.3f) * 6.5f)) & 3) : 1;
         }
 
         Arrays.sort(colonistDraws, Comparator.comparingDouble(a -> a.y));
 
         for (ColonistDraw u : colonistDraws) {
-            int dw = 24, dh = 24;
+            int dw = 32, dh = 32;
             int dx = Math.round(u.x - dw / 2f);
-            int dy = Math.round(vy + u.y - dh);
-            rect(dx + 5, dy + dh - 3, dw - 10, 3, 0x07080c, 0.52f);
-            drawFlipped(art.workers[u.frame], dx, dy, dw, dh, !u.facingRight, 0xc7bdb8, 1f);
+            int dy = Math.round(vy + u.y - dh * Art.UNIT_BASELINE / (float) Art.UNIT_CELL);
+            rect(dx + 9, Math.round(vy + u.y) - 3, dw - 18, 3, 0x07080c, 0.52f);
+            drawFlipped(art.yugg[0][u.frame], dx, dy, dw, dh, !u.facingRight, 0xc7bdb8, 1f);
         }
     }
 

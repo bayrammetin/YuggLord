@@ -7,7 +7,11 @@ javac -encoding UTF-8 -d build\classes src\main\java\com\yugglord\world\*.java s
 if errorlevel 1 goto fail
 if exist build\lib\ready-1.13.1 (
     echo LibGDX ekranlari derleniyor...
-    javac -encoding UTF-8 -cp "build\classes;build\lib\*" -d build\classes src\main\java\com\yugglord\preview\*.java
+    javac -encoding UTF-8 -cp "build\classes;build\lib\*" -d build\classes src\main\java\com\yugglord\preview\*.java src\test\java\com\yugglord\preview\*.java
+    if errorlevel 1 goto fail
+)
+if exist build\lib\ready-1.13.1 (
+    java -cp build\classes com.yugglord.preview.UnitAnimatorTest
     if errorlevel 1 goto fail
 )
 for %%T in (world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest) do (
