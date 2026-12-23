@@ -1485,7 +1485,7 @@ public class CampaignTest {
         check(g.getLogCount() == Game.EVENT_LOG_CAPACITY, "Event log caps at ring buffer capacity");
         check(g.getLogText(0).equals("Olay #" + (Game.EVENT_LOG_CAPACITY + 9)), "Event log returns newest entry at index 0");
 
-        // v2 kayıt başlığı + ekonomi akışı + olay günlüğü round-trip
+        // Güncel kayıt başlığı + ekonomi akışı + olay günlüğü round-trip
         g.store.deposit(0, RESOURCE_COPPER, 15);
         for (int i = 0; i < 100; i++) g.store.tickFlow();
         int prodBefore = g.store.getProducedPerMinute(RESOURCE_COPPER);
@@ -1493,10 +1493,10 @@ public class CampaignTest {
         try {
             GameSave.write(g, saveFile);
             check(GameSave.readFormatVersion(saveFile) == GameSave.CURRENT_FORMAT_VERSION,
-                    "GameSave writes v2 format header");
+                    "GameSave writes current format header");
             Game restored = GameSave.read(saveFile);
             check(restored.getLoadedSaveVersion() == GameSave.CURRENT_FORMAT_VERSION,
-                    "Loaded v2 save reports version 2");
+                    "Loaded save reports current version");
             check(restored.getLogCount() == g.getLogCount() && restored.getLogText(0).equals(g.getLogText(0)),
                     "GameSave preserves event log entries");
             check(restored.store.getProducedPerMinute(RESOURCE_COPPER) == prodBefore,
