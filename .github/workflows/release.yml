@@ -356,7 +356,7 @@ jobs:
                ```bash
                xattr -cr /Applications/YuggLord.app
                ```
-          - Kayıt dosyaları macOS'ta `~/Library/Application Support/YuggLord/saves/colony.dat` konumuna kaydedilir.
+          - Kayıt dosyaları macOS'ta `~/Library/Application Support/YuggLord/saves` klasörüne kaydedilir.
           EOF
 
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

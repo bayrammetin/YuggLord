@@ -33,7 +33,7 @@ Oyunu oynamak veya test etmek için **Java, JDK, Maven veya terminal gerekmez.**
 
 Oyun hilal aylı gece gökyüzünden karanlık dağ sırtları, altın sunak ve dökümhaneler üzerinden inen 16-bit açılış sinematiğiyle başlar ve canlı ana menüye (**Yeni Oyun**, **Devam Et**, **Ayarlar**) yerleşir. İniş sırasında **Space**, **Enter**, **Esc** veya sol tık ile doğrudan ana menüye geçebilirsin.
 
-> **Not:** Oyun kayıtları (`saves/colony.dat`) Windows paketinde `YuggLord.exe` dosyasının bulunduğu klasörde, macOS paketinde ise `~/Library/Application Support/YuggLord/saves/colony.dat` konumunda otomatik olarak oluşturulur.
+> **Not:** Oyun kayıtları (`saves` klasörü) Windows paketinde `YuggLord.exe` dosyasının bulunduğu yerde, macOS paketinde ise `~/Library/Application Support/YuggLord/saves` konumunda otomatik olarak oluşturulur.
 
 ## Kaynak Koddan Çalıştırma (Geliştiriciler)
 
@@ -81,9 +81,9 @@ Her sunu komşu bir bölgeyi açar. Dördüncü sunu çift hasat, beşinci sunu 
 | Boşluk, üst çubuk | Duraklat veya sürdür, 1× / 2× / 5× hız seç |
 | F1, F11, V | Rehber, teknik bilgi, ses |
 | Sağ tık, Esc | Yerleştirmeyi iptal et veya paneli kapat. Panel kapalıyken Esc menüyü açar. |
-| F5 | Tek kayıt yuvasını güncelle |
+| F5 | Oynanan yuvaya kaydet (yeni oyunda yuva sorar) |
 
-**Kapatmadan veya başka bir Lord seçmeden önce F5 ile kaydet.** Ana menüde **Kaydı yükle** düğmesini kullan. Kayıt dosyası `saves/colony.dat` kaynak sürümde proje kökünde, Windows paketinde `YuggLord.exe` yanında, macOS paketinde `~/Library/Application Support/YuggLord/saves/colony.dat` konumunda oluşturulur.
+Üç kayıt yuvası ve ayrı bir otomatik kayıt vardır. Oyun 3 dakikada bir ve her sunudan sonra kendiliğinden kaydeder; kaydedilmemiş ilerleme varken pencere kapatılırsa, ana menüye dönülürse ya da yeni oyun başlatılırsa önce sorar. Esc duraklatma menüsünü açar; kaydetme ve yükleme ekranları oradadır, ana menüde ise **Devam Et** düğmesi kayıtları listeler. Dosyalar `saves` klasöründedir: `colony.dat` (1. yuva), `colony-2.dat`, `colony-3.dat` ve `autosave.dat`. Klasör kaynak sürümde proje kökünde, Windows paketinde `YuggLord.exe` yanında, macOS paketinde `~/Library/Application Support/YuggLord/` altındadır.
 
 ## Test ve paketleme
 

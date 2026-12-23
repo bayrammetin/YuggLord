@@ -59,6 +59,13 @@ public final class MapPreviewApp extends Playfield {
     private int introCapture,blessingCapture;
     private IntroScreen intro;
     private boolean resume,audioPopup;
+    SaveSlots slots=new SaveSlots(SAVE);
+    /** Oynanan koloninin yuvası; yeni oyunda ve otomatik kayıttan açılınca SaveSlots.NONE. */
+    int currentSlot=SaveSlots.NONE;
+    private long savedTick;
+    private boolean touched,offeringDone,quitting,checkMenu;
+    private int menuCapture;
+    private final GameMenu overlay=new GameMenu(this);
     private final SoundSystem audio=new SoundSystem();
 
     private void cue(int id){
@@ -84,9 +91,13 @@ public final class MapPreviewApp extends Playfield {
             switch(args[0]){
                 case "--check" -> {app.capture=0;cfg.setInitialVisible(false);}
                 case "--intro-check" -> {app.checkIntro=true;cfg.setInitialVisible(false);}
+                case "--menu-check" -> {app.checkMenu=true;cfg.setInitialVisible(false);}
                 case "--blessing-check" -> {app.checkBlessing=true;cfg.setInitialVisible(false);}
             }
         }
+        cfg.setWindowListener(new Lwjgl3WindowAdapter(){
+            @Override public boolean closeRequested(){return app.closeAllowed();}
+        });
         new Lwjgl3Application(app,cfg);
     }
 
@@ -96,7 +107,7 @@ public final class MapPreviewApp extends Playfield {
         batch=new SpriteBatch(8191);
         g=new Game(0);
         resetAtmosphere(g);
-        audio.load(capture<0 && !checkIntro && !checkBlessing);
+        audio.load(interactive());
         engine.registerSystem(t->{
             if(win || g.gameOver)return;
             int n=g.demand.level();
@@ -109,17 +120,18 @@ public final class MapPreviewApp extends Playfield {
                 return;
             }
             if(n!=g.demand.level()){
+                offeringDone=true;
                 win=g.demand.level()==DivineDemand.ASCENSION;
                 audio.playCycleComplete(win);
             }
         });
         Gdx.input.setInputProcessor(new InputAdapter(){
             @Override public boolean scrolled(float x,float y){
-                if(!introActive && !menu && !win && !g.gameOver && !g.demand.hasPendingBlessingChoice())zoom(tile*(float)Math.pow(1.18,-y));
+                if(!introActive && !halted() && !win && !g.gameOver && !g.demand.hasPendingBlessingChoice())zoom(tile*(float)Math.pow(1.18,-y));
                 return true;
             }
         });
-        if(capture<0 && !checkBlessing){
+        if(capture<0 && !checkBlessing && !checkMenu){
             intro=new IntroScreen(art,skin,batch,!checkIntro,new IntroScreen.Listener(){
                 @Override public void onTap(){audio.playUi(SoundSystem.SFX_TAP);}
                 @Override public boolean isMuted(){return audio.isAllMuted();}
@@ -134,6 +146,7 @@ public final class MapPreviewApp extends Playfield {
             introActive=true;
             intro.show();
         }
+        if(checkMenu)prepareMenuCheck();
         if(checkBlessing){
             start(new Game(1));
             g.world.getCentralAltar().completeCurrentCycle();
@@ -146,8 +159,18 @@ public final class MapPreviewApp extends Playfield {
         }
     }
 
+    /** Pencerede gerçekten oynanıyor; ekran görüntüsü kipleri değil. */
+    private boolean interactive(){return capture<0 && !checkIntro && !checkBlessing && !checkMenu;}
+    /** Lord seçimi veya üstte açılan bir ekran varken koloni durur. */
+    private boolean halted(){return menu || overlay.isOpen();}
+
     private void start(Game next){
+        overlay.close();
+        currentSlot=SaveSlots.NONE;
+        offeringDone=false;
+        slots.resetAutosaveTimer();
         g=next;
+        discardProgress();
         win=false;
         selected=0;
         notice="";
@@ -171,21 +194,81 @@ public final class MapPreviewApp extends Playfield {
         engine.getClock().setSpeedMultiplier(1);
     }
 
-    private static String formatTime(int seconds){
+    static String formatTime(int seconds){
         return String.format("%d:%02d",seconds/60,seconds%60);
     }
     private void flash(String text){notice=text;lifetime=3;}
-    private void save(){
+    /** Şu anki durumu kayıtlı sayar: bundan sonrası için kayıt sorusu sorulmaz. */
+    void discardProgress(){savedTick=g.time;touched=false;}
+    /** Kayıttan sonra hiçbir şeye dokunulmadıysa ilk 5 saniye için soru sorulmaz. */
+    boolean hasUnsavedProgress(){return resume && !g.gameOver && (touched || g.time-savedTick>100);}
+    int unsavedSeconds(){return (int)((g.time-savedTick)/20);}
+
+    boolean saveTo(int slot){
         try{
-            Files.createDirectories(SAVE.getParent());
-            GameSave.write(g,SAVE);
-            flash("Koloni kaydedildi");
-        }catch(IOException e){flash("Kayıt yazılamadı");e.printStackTrace();}
+            slots.save(g,slot);
+            currentSlot=slot;
+            discardProgress();
+            flash("Koloni kaydedildi • "+GameMenu.slotName(slot));
+            return true;
+        }catch(IOException e){
+            flash("Kayıt yazılamadı");
+            e.printStackTrace();
+            return false;
+        }
     }
 
-    private void load(){
-        try{start(GameSave.read(SAVE));flash("Kayıt yüklendi");}
-        catch(IOException | RuntimeException e){flash("Kayıt okunamadı");e.printStackTrace();}
+    private void quickSave(){
+        if(currentSlot==SaveSlots.NONE)overlay.openSave(GameMenu.CLOSED);
+        else saveTo(currentSlot);
+    }
+
+    private void autosave(){
+        try{
+            slots.save(g,SaveSlots.AUTO);
+            flash("Otomatik kaydedildi");
+        }catch(IOException e){flash("Otomatik kayıt yazılamadı");e.printStackTrace();}
+    }
+
+    void load(int slot){
+        try{
+            start(slots.load(slot));
+            if(slot!=SaveSlots.AUTO)currentSlot=slot;
+            flash("Kayıt yüklendi");
+        }catch(IOException e){flash("Kayıt okunamadı");e.printStackTrace();}
+    }
+
+    void openLordSelection(){menu=true;}
+    void leaveToMainMenu(){
+        resume=false;
+        menu=true;
+        returnToIntroMenu();
+    }
+    void quit(){
+        quitting=true;
+        Gdx.app.exit();
+    }
+    /** Pencere kapatılırken çağrılır; soru gerekiyorsa kapanmayı durdurur. */
+    private boolean closeAllowed(){
+        if(quitting || introActive || !interactive() || !hasUnsavedProgress())return true;
+        overlay.guard(this::quit);
+        return false;
+    }
+
+    private void prepareMenuCheck(){
+        slots=new SaveSlots(Path.of("build/menu-check/colony.dat"));
+        try{
+            for(int i=0;i<2;i++){
+                Game sample=new Game(i==0?0:2);
+                for(int t=0;t<2600*(i+1);t++)sample.tick();
+                slots.save(sample,i==0?0:SaveSlots.AUTO);
+            }
+            Files.write(slots.file(1),new byte[]{1,2,3});
+        }catch(IOException e){throw new IllegalStateException(e);}
+        start(new Game(1));
+        for(int t=0;t<1500;t++)g.tick();
+        currentSlot=0;
+        overlay.openPause();
     }
 
     @Override public void dispose(){
@@ -222,14 +305,14 @@ public final class MapPreviewApp extends Playfield {
         Gdx.gl.glViewport(0,0,Gdx.graphics.getBackBufferWidth(),Gdx.graphics.getBackBufferHeight());
     }
 
-    private void returnToIntroMenu(){
+    void returnToIntroMenu(){
         if(intro==null)return;
         introActive=true;
         intro.openAtMenu();
     }
     private boolean key(int code){return Gdx.input.isKeyJustPressed(code);}
     /** Menüyü açan Esc basışı aynı karede menüyü geri kapatmasın. */
-    private boolean escape(){return !escUsed && key(ESCAPE);}
+    boolean escape(){return !escUsed && key(ESCAPE);}
     private boolean held(int code){return Gdx.input.isKeyPressed(code);}
     private boolean hover(int x,int y,int a,int b){return mx>=x && mx<x+a && my>=y && my<y+b;}
     private boolean hit(int x,int y,int a,int b){
@@ -238,10 +321,10 @@ public final class MapPreviewApp extends Playfield {
         cue(0);
         return true;
     }
-    private void card(int x,int y,int a,int b){
+    void card(int x,int y,int a,int b){
         skin.drawPanel(batch,h,x,y,a,b);
     }
-    private boolean button(String text,int x,int y,int a,int b,int color){
+    boolean button(String text,int x,int y,int a,int b,int color){
         return button(text,x,y,a,b,color,false);
     }
     private boolean button(String text,int x,int y,int a,int b,int color,boolean active){
@@ -253,7 +336,7 @@ public final class MapPreviewApp extends Playfield {
         center(text,txPos,tyPos,SMALL,textColor);
         return hit(x,y,a,b);
     }
-    private boolean menuButton(String text,int x,int y,int a,int b){
+    boolean menuButton(String text,int x,int y,int a,int b){
         boolean over=hover(x,y,a,b);
         skin.drawMenuButton(batch,h,x,y,a,b,over);
         int txPos=x+a/2,tyPos=y+b/2-11;
@@ -289,7 +372,7 @@ public final class MapPreviewApp extends Playfield {
         if(key(HOME))focus(32,32);
         if(key(C))cave(0,0);
         if(key(N))cave(g.newestX,g.newestY);
-        if(key(F5))save();
+        if(key(F5))quickSave();
         if(key(TAB))open(panel==WORK?0:WORK);
         if(key(B))open(panel==BUILD?0:BUILD);
         if(key(I)){if(selected<0||selected>=g.store.getStorageCount())selected=0;open(panel==STOCK?0:STOCK);}
@@ -299,7 +382,7 @@ public final class MapPreviewApp extends Playfield {
             if(audioPopup)audioPopup=false;
             else if(dropdown>=0)dropdown=-1;
             else if(placing>=0 || panel!=0)open(0);
-            else {menu=true;escUsed=true;}
+            else {overlay.openPause();escUsed=true;}
         }
         if(Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)){audioPopup=false;open(0);}
     }
@@ -333,9 +416,9 @@ public final class MapPreviewApp extends Playfield {
                     menu=true;
                 }else if(act==IntroScreen.ACTION_CONTINUE){
                     leaveIntro();
-                    if(resume)menu=false;
-                    else if(Files.isRegularFile(SAVE))load();
-                    else{menu=true;flash("Kayıt bulunamadı • Yeni oyun için bir Lord seç");}
+                    menu=true;
+                    if(slots.hasAny())overlay.openLoad(GameMenu.INTRO);
+                    else{flash("Kayıt bulunamadı • Yeni oyun için bir Lord seç");}
                 }
             }
             return;
@@ -343,20 +426,29 @@ public final class MapPreviewApp extends Playfield {
         lifetime-=dt;
         escUsed=false;
         clicked=Gdx.input.isButtonJustPressed(Input.Buttons.LEFT);
-        if(!menu && !win && !g.gameOver && !g.demand.hasPendingBlessingChoice()){
+        if(!halted() && !win && !g.gameOver && !g.demand.hasPendingBlessingChoice()){
             keys(dt);
-            if(!menu && capture<0)engine.update(dt);
+            if(!halted() && capture<0){
+                engine.update(dt);
+                boolean due=slots.autosaveDue(engine.getClock().isPaused()?0f:dt,offeringDone);
+                offeringDone=false;
+                if(due && interactive() && !g.gameOver)autosave();
+            }
+        }else if(!halted() && !g.gameOver && escape()){
+            overlay.openPause();
+            escUsed=true;
         }
+        if(clicked && !halted())touched=true;
         layout();
         float halfW=(w*.5f)/tile, halfH=(h*.5f)/tile;
-        audio.consumeEvents(g,capture<0 && !menu && !g.gameOver,cx,cy,halfW,halfH);
-        vfx.consumeEvents(g,capture<0 && !menu);
+        audio.consumeEvents(g,capture<0 && !halted() && !g.gameOver,cx,cy,halfW,halfH);
+        vfx.consumeEvents(g,capture<0 && !halted());
         int left=(int)Math.floor(cx-w*.5/tile)-2, top=(int)Math.floor(cy-h*.5/tile)-2;
         int endX=left+(int)(w/tile)+5, endY=top+(int)(h/tile)+5;
-        boolean simRunning=!menu && !win && !g.gameOver && !g.demand.hasPendingBlessingChoice()
+        boolean simRunning=!halted() && !win && !g.gameOver && !g.demand.hasPendingBlessingChoice()
                 && !engine.getClock().isPaused() && capture<0;
-        audio.update(g,dt,false,menu,simRunning,cx,cy,left,top,endX,endY);
-        if(capture<0 && !menu){
+        audio.update(g,dt,false,halted(),simRunning,cx,cy,left,top,endX,endY);
+        if(capture<0 && !halted()){
             vfx.update(g,dt,left,top,endX,endY,simRunning);
         }
         if(capture>=0){
@@ -366,7 +458,7 @@ public final class MapPreviewApp extends Playfield {
             units.update(g,0f,0f);
         }else{
             float worldSpeed=simRunning?Math.min(2.5f,(float)engine.getClock().getSpeedMultiplier()):0f;
-            boolean allowDissolve=!menu && !g.demand.hasPendingBlessingChoice();
+            boolean allowDissolve=!halted() && !g.demand.hasPendingBlessingChoice();
             updateAtmosphere(g,dt,worldSpeed,allowDissolve,left,top,endX,endY);
             units.update(g,dt,simRunning?engine.getClock().getSpeedMultiplier():0f);
         }
@@ -375,7 +467,9 @@ public final class MapPreviewApp extends Playfield {
         Gdx.gl.glViewport(0,0,Gdx.graphics.getBackBufferWidth(),Gdx.graphics.getBackBufferHeight());
         ScreenUtils.clear(.033f,.047f,.078f,1f);
         batch.begin();
-        renderWorld(menu?-1:placing);
+        renderWorld(halted()?-1:placing);
+        boolean overlayOpen=overlay.isOpen(),overlayClick=clicked;
+        if(overlayOpen)clicked=false; // Üstteki ekran açıkken alttaki arayüz tıklama ve tuş almaz
         if(menu)selection();
         else if(g.gameOver)defeat();
         else if(win)victory();
@@ -387,6 +481,10 @@ public final class MapPreviewApp extends Playfield {
             blessingSelection();
         }
         else hud();
+        if(overlayOpen){
+            clicked=overlayClick;
+            overlay.draw();
+        }
         if(lifetime>0)tag(notice,w/2,h-126,GOLD);
         batch.end();
         if(checkBlessing){
@@ -400,13 +498,24 @@ public final class MapPreviewApp extends Playfield {
                 captureImage("blessing1.png");
                 Gdx.app.exit();
             }
-        }else if(capture>=0)captureFrame();
+        }else if(checkMenu)captureMenus();
+        else if(capture>=0)captureFrame();
     }
 
     private void captureImage(String filename){
         Pixmap frame=Pixmap.createFromFrameBuffer(0,0,Gdx.graphics.getBackBufferWidth(),Gdx.graphics.getBackBufferHeight());
         PixmapIO.writePNG(Gdx.files.local("build/"+filename),frame,6,true);
         frame.dispose();
+    }
+
+    private void captureMenus(){
+        captureImage("menu"+menuCapture+".png");
+        switch(menuCapture++){
+            case 0 -> overlay.openSave(GameMenu.PAUSE);
+            case 1 -> overlay.openLoad(GameMenu.PAUSE);
+            case 2 -> overlay.guard(()->{});
+            default -> Gdx.app.exit();
+        }
     }
 
     private void captureFrame(){
@@ -452,11 +561,13 @@ public final class MapPreviewApp extends Playfield {
             center(notes[i],x+149,y+346,SMALL,MUTED);
             center(DivineDemand.SHORT_TRAITS[i],x+149,y+367,SMALL,color[i]);
             if(hot)skin.drawPanelGlowFrame(batch,h,x,y,298,392,color[i]);
-            if(hit(x,y,298,392))start(new Game(i));
+            int lord=i;
+            if(hit(x,y,298,392))overlay.guard(()->start(new Game(lord)));
         }
         center("Altı sunuyu tamamla ve dağın hâkimi ol.",mid,top+566,BODY,TEXT);
-        if(resume && (menuButton("Oyuna dön",mid-105,top+598,210,44)||escape()))menu=false;
-        else if(!resume && intro!=null && (menuButton("Ana menü",mid-105,top+598,210,44)||escape()))returnToIntroMenu();
+        boolean esc=!overlay.isOpen() && escape();
+        if(resume && (menuButton("Oyuna dön",mid-105,top+598,210,44)||esc))menu=false;
+        else if(!resume && intro!=null && (menuButton("Ana menü",mid-105,top+598,210,44)||esc))returnToIntroMenu();
     }
 
     private void victory(){
@@ -520,8 +631,9 @@ public final class MapPreviewApp extends Playfield {
             centerWrapped(Blessings.DESC2[id],x+cw/2,nextY+8,textMaxW,18,SMALL,MUTED);
             if(hot)skin.drawPanelGlowFrame(batch,h,x,cardY,cw,ch,accent);
             boolean pressed=button("SEÇ  ["+(i+1)+"]",x+28,cardY+ch-52,cw-56,36,accent,hot);
-            if(pressed || hit(x,cardY,cw,ch) || (i<keyCodes.length && key(keyCodes[i]))){
+            if(pressed || hit(x,cardY,cw,ch) || (!overlay.isOpen() && i<keyCodes.length && key(keyCodes[i]))){
                 if(g.chooseBlessing(id)){
+                    touched=true;
                     cue(2);
                     flash("Lütuf seçildi: "+Blessings.NAME[id]);
                     return;
@@ -541,14 +653,13 @@ public final class MapPreviewApp extends Playfield {
         center(g.defeatSummary(),x,y+16,BODY,GOLD);
         center("Tamamlanan sunu: "+g.demand.level()+"  •  Süre: "+formatTime((int)(g.time/20))+"  •  Ölüm/Terk: "+(g.deaths+g.fled),x,y+52,SMALL,TEXT);
         skin.drawDivider(batch,h,x-220,y+80,440);
-        boolean saved=Files.isRegularFile(SAVE);
         if(button("Yeni Oyun ("+DivineDemand.NAMES[g.demand.lord]+")",x-150,y+98,300,40,GOLD))
             start(new Game(g.demand.lord));
-        if(button("Lord Seç",x-(saved?150:88),y+150,saved?144:176,36,MINT)){
+        if(button("Lord Seç",x-150,y+150,144,36,MINT)){
             resume=false;
             menu=true;
         }
-        if(saved && button("Son Kaydı Yükle",x+6,y+150,144,36,BLUE))load();
+        if(button("Kayıt Yükle",x+6,y+150,144,36,BLUE))overlay.openLoad(GameMenu.CLOSED);
     }
 
     private void hud(){
@@ -594,7 +705,7 @@ public final class MapPreviewApp extends Playfield {
                 clock.setSpeedMultiplier(v);clock.setPaused(false);
             }
         }
-        if(button("Kaydet",w-168,12,70,34,TEXT))save();
+        if(button("Kaydet",w-168,12,70,34,TEXT))quickSave();
         if(button(audio.isAllMuted()?"Ses×":"Ses",w-92,12,46,34,audio.isAllMuted()?RED:(audioPopup?GOLD:TEXT),audioPopup))audioPopup=!audioPopup;
         if(button("?",w-40,12,32,34,GOLD,panel==HELP))open(HELP);
         if(my<=58)clicked=false;
