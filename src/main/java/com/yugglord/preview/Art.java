@@ -24,6 +24,10 @@ final class Art {
     /** Yürüyüş kareleri [görünüm][kare]; görünüm: 0 yan (sağa bakar), 1 ön, 2 arka. */
     final TextureRegion[][] yugg = new TextureRegion[3][4], rider = new TextureRegion[3][1],
             lizard = new TextureRegion[3][4], beetle = new TextureRegion[3][4];
+    /** İnşaat aşamaları [yapı][aşama]; BuildingArt üretir. */
+    final TextureRegion[][] siteStages = new TextureRegion[7][BuildingArt.STAGES];
+    final TextureRegion[] storeStages = new TextureRegion[BuildingArt.STAGES], mineStages = new TextureRegion[BuildingArt.STAGES],
+            flames = new TextureRegion[BuildingArt.FLAMES], saws = new TextureRegion[BuildingArt.SAWS];
     static final int UNIT_CELL = 64, UNIT_BASELINE = 61, RIDER_HEIGHT = 48;
     final TextureRegion yuggIcon;
     final TextureRegion[][] stoneEdges = new TextureRegion[2][16];
@@ -84,6 +88,11 @@ final class Art {
         return add(img,img.getWidth(),img.getHeight());
     }
 
+    private void stages(TextureRegion[] into, String name, int[][] embers) throws IOException {
+        BufferedImage full = load(name);
+        for (int s = 0; s < into.length; s++) into[s] = add(BuildingArt.construction(full, s, embers), full.getWidth(), full.getHeight());
+    }
+
     private static final String TURKISH_LETTERS = "ÇĞİÖŞÜçğıöşüâîû";
     private static final String EXTRA_GLYPHS = "ÇĞİÖŞÜçğıöşüâîû•×→–";
 
@@ -133,6 +142,11 @@ final class Art {
         for(int i=0;i<sites.length;i++) sites[i] = add(buildings[i]);
         for(int i=1;i<=6;i++) mines[i]=add("mine_lvl"+i);
         for(int i=1;i<=3;i++) stores[i]=add("storage_lvl"+i);
+        for(int i=0;i<sites.length;i++) stages(siteStages[i],buildings[i],BuildingArt.EMBERS[i]);
+        stages(storeStages,"storage_lvl1",new int[0][]);
+        stages(mineStages,"mine_lvl1",new int[0][]);
+        for(int i=0;i<flames.length;i++) flames[i]=add(BuildingArt.flame(i),BuildingArt.FLAME_W,BuildingArt.FLAME_H);
+        for(int i=0;i<saws.length;i++) saws[i]=add(BuildingArt.saw(i),BuildingArt.SAW_W,BuildingArt.SAW_H);
         BufferedImage people = load("yugg_sheet"), jobs = load("yugg_jobs"), fauna = load("fauna_sheet");
         for(int i=0;i<4;i++){
             for(int v=0;v<3;v++)yugg[v][i]=cell(people,i,v,UNIT_CELL);

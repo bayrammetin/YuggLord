@@ -69,6 +69,8 @@ final class VfxSystem {
     private float shakeY;
 
     // Çevresel yayıcı zamanlayıcısı ve hızlı xorshift32 RNG (Zero-GC)
+    /** Playfield doldurur: 0 duruyor, 1 açık, 2 çalışıyor. */
+    byte[] siteActivity = new byte[Sites.LIMIT];
     private float ambientTimer;
     private int rngState = 0x5f3759df;
 
@@ -470,22 +472,35 @@ final class VfxSystem {
 
     private void emitAmbientParticles(Game g, int minX, int minY, int maxX, int maxY) {
         Sites sites = g.sites;
-        int slagLimit = Sites.slagLimit(g);
         for (int i = 0; i < sites.size; i++) {
-            if (!sites.built[i] || sites.type[i] != Sites.FOUNDRY || sites.paused[i] || sites.noFuel[i] || sites.slag[i] >= slagLimit) {
-                continue;
-            }
+            int kind = sites.type[i], act = siteActivity[i];
+            if (!sites.built[i] || act == 0 || BuildingArt.VENTS[kind] == null) continue;
             int x = sites.x[i], y = sites.y[i];
             if (x < minX || x > maxX || y < minY || y > maxY) continue;
+            float cx = x + Playfield.ventX(kind), cy = y + Playfield.ventY(kind);
+            if (kind == Sites.HOME) { // Ocak dumanı; içeride uyuyan varsa daha gür
+                if (rand01() < (act == 2 ? 0.42f : 0.20f)) {
+                    spawn(cx + range(-0.03f, 0.03f), cy, range(0.05f, 0.18f), range(-0.48f, -0.30f), -0.05f,
+                            range(1.3f, 2.0f), 0.13f, range(0.38f, 0.56f), 0.40f, 0x9a9ea6, SHAPE_SMOKE, true);
+                }
+                continue;
+            }
+            if (kind == Sites.STILL) { // İmbik buharı
+                if (rand01() < (act == 2 ? 0.60f : 0.25f)) {
+                    int steam = sites.product[i] == ITEM_FUEL ? 0xe0c49a : 0xc8b4ea;
+                    spawn(cx + range(-0.04f, 0.04f), cy, range(-0.05f, 0.12f), range(-0.58f, -0.34f), -0.05f,
+                            range(0.7f, 1.2f), 0.11f, range(0.28f, 0.42f), 0.46f, steam, SHAPE_SMOKE, true);
+                }
+                continue;
+            }
             // Dökümhane bacası: duman + yükselen kıvılcımlar
-            float cx = x + 0.62f, cy = y - 0.12f;
-            if (rand01() < 0.72f) {
+            if (rand01() < (act == 2 ? 0.85f : 0.45f)) {
                 spawn(cx + range(-0.08f, 0.08f), cy,
                         range(0.08f, 0.34f), range(-0.95f, -0.55f), -0.14f,
                         range(1.1f, 1.8f), 0.24f, range(0.75f, 1.10f),
                         0.58f, rand01() < 0.5f ? COLOR_SMOKE : 0x7a7e85, SHAPE_SMOKE, true);
             }
-            if (rand01() < 0.52f) {
+            if (rand01() < (act == 2 ? 0.60f : 0.22f)) {
                 spawn(cx + range(-0.10f, 0.10f), cy + 0.05f,
                         range(-0.35f, 0.45f), range(-1.35f, -0.75f), 0.35f,
                         range(0.35f, 0.68f), 0.14f, 0.04f,

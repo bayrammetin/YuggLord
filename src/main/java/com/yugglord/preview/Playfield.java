@@ -39,7 +39,7 @@ class Playfield extends ApplicationAdapter {
     private final int[] dissolveCx=new int[MAX_DISSOLVES], dissolveCy=new int[MAX_DISSOLVES];
     private final float[] dissolveAge=new float[MAX_DISSOLVES], dissolveWait=new float[MAX_DISSOLVES];
     private int dissolveCount;
-    private final byte[] siteActivity=new byte[Sites.LIMIT];
+    private final byte[] siteActivity=vfx.siteActivity;
     private final byte[] mineActivity=new byte[MineManager.MAX_MINES];
 
     private static final float SITE_SCALE=1.06f, SITE_OFFSET_Y=0.44f,
@@ -239,6 +239,27 @@ class Playfield extends ApplicationAdapter {
     }
     private static final float YUGG_SCALE=.90f, ANIMAL_SCALE=.90f;
 
+    /** Çalışan yapının alevleri ve testeresi. Konumlar yapı görselinin pikselleridir. */
+    private void drawLivingParts(int kind,int x,int y,byte act,int seed){
+        if(tile<14f)return;
+        float[][] fires=BuildingArt.FIRES[kind];
+        for(int f=0;f<fires.length;f++){
+            int frame=(int)(animTime*(act==2?13f:9f)+seed*2.3f+f*1.7f)%BuildingArt.FLAMES;
+            float wide=fires[f][2],high=wide*BuildingArt.FLAME_H/BuildingArt.FLAME_W;
+            sitePart(art.flames[frame],x,y,fires[f][0]-wide*.5f,fires[f][1]-high,wide,high);
+        }
+        if(kind==Sites.CUTTER){
+            int frame=act==2?(int)(workAnimTime*22f+seed)%BuildingArt.SAWS:0; // Yalnızca başında işçi varken döner
+            sitePart(art.saws[frame],x,y,BuildingArt.SAW_X-BuildingArt.SAW_W*.5f,BuildingArt.SAW_Y-BuildingArt.SAW_H,BuildingArt.SAW_W,BuildingArt.SAW_H);
+        }
+    }
+    private void sitePart(TextureRegion r,int x,int y,float px,float py,float pw,float ph){
+        float base=Math.max(4f,tile*SITE_SCALE),k=base/BuildingArt.SPRITE;
+        sprite(r,sx(x+.5f)-base*.5f+px*k,sy(y+SITE_OFFSET_Y)-base*.5f+py*k,pw*k,ph*k,0xffffff,1f);
+    }
+    static float ventX(int kind){return .5f+(BuildingArt.VENTS[kind][0]/BuildingArt.SPRITE-.5f)*SITE_SCALE;}
+    static float ventY(int kind){return SITE_OFFSET_Y+(BuildingArt.VENTS[kind][1]/BuildingArt.SPRITE-.5f)*SITE_SCALE;}
+
     /** Birim karesini ayak tabanından yerleştirir; sola bakan birim aynalanır. */
     private void stand(TextureRegion r,float x,float footY,float scale,boolean mirror,float stretch,float liftPx,float alpha){
         float s=tile*scale, dw=s*(2f-stretch), dh=s*stretch;
@@ -405,9 +426,9 @@ class Playfield extends ApplicationAdapter {
     }
     void focus(int x,int y){cx=x+.5f;cy=y+.5f;tile=43;}
 
-    void drawScaffoldBody(TextureRegion r, float cxTile, float cyTile, float scale, int tileX, int tileY, int progressPct) {
+    void drawScaffoldBody(TextureRegion[] stages, float cxTile, float cyTile, float scale, int tileX, int tileY, int progressPct) {
         int size = Math.max(4, Math.round(tile * scale));
-        sprite(r, sx(cxTile) - size / 2f, sy(cyTile) - size / 2f, size, size, 0xd8a868, .44f);
+        sprite(stages[BuildingArt.stage(progressPct)], sx(cxTile) - size / 2f, sy(cyTile) - size / 2f, size, size, 0xffffff, 1f);
         int px = sx(tileX), py = sy(tileY), tw = Math.max(4, (int) tile);
         frame(px, py, tw, tw, GOLD);
         if (tile >= 16) {
@@ -889,7 +910,7 @@ class Playfield extends ApplicationAdapter {
                     int i=g.mines.getMineSlotAt(x,y);
                     if(i>=0 && !g.mines.isMineBuilt(i)){
                         unit(art.cave,x+.5f,y+.5f,1.6f);
-                        drawScaffoldBody(art.mines[1],x+.5f,y+.35f,1.5f,x,y,g.mines.buildProgressPercent(i));
+                        drawScaffoldBody(art.mineStages,x+.5f,y+.35f,1.5f,x,y,g.mines.buildProgressPercent(i));
                     } else if(i>=0){
                         byte act=mineActivity[i];
                         int lvl=g.mines.getMineLevel(i);
@@ -916,7 +937,7 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_SITE -> {
                     int i=rA[idx],x=sites.x[i],y=sites.y[i],kind=sites.type[i];
-                    if(!sites.built[i])drawScaffoldBody(art.sites[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,x,y,sites.buildProgressPercent(g,i));
+                    if(!sites.built[i])drawScaffoldBody(art.siteStages[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,x,y,sites.buildProgressPercent(g,i));
                     else {
                         byte act=siteActivity[i];
                         if(act==0){
@@ -927,26 +948,6 @@ class Playfield extends ApplicationAdapter {
                             float flick=fireFlicker(animTime,i*31+7);
                             float sxF=1f, syF=1f, ox=0f, oy=0f;
                             switch(kind){
-                                case Sites.FOUNDRY -> {
-                                    float amp=act==2?.032f:.018f;
-                                    float wave=(float)Math.sin(workAnimTime*(act==2?4.2f:2.6f)+phase);
-                                    syF=1f+wave*amp;
-                                    sxF=1f-wave*amp*.65f;
-                                }
-                                case Sites.CUTTER -> {
-                                    float cyc=(workAnimTime*(act==2?1.8f:1.1f)+phase)%1f;
-                                    if(cyc<.16f){
-                                        float st=1f-cyc/.16f;
-                                        syF=1f-st*.055f;
-                                        sxF=1f+st*.04f;
-                                        oy=st*1.2f;
-                                    }
-                                }
-                                case Sites.STILL -> {
-                                    float wob=(float)Math.sin(workAnimTime*(act==2?5.2f:3.4f)+phase);
-                                    sxF=1f+wob*.022f;
-                                    syF=1f-wob*.022f;
-                                }
                                 case Sites.FARM -> {
                                     float sw=(float)Math.sin(workAnimTime*1.9f+phase);
                                     syF=1f+sw*.026f;
@@ -954,6 +955,7 @@ class Playfield extends ApplicationAdapter {
                                 }
                             }
                             unitAnim(art.sites[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,sxF,syF,ox,oy,0xffffff,1f);
+                            drawLivingParts(kind,x,y,act,i);
                             switch(kind){
                                 case Sites.FOUNDRY -> {
                                     spot(x+.5f,y+.56f,(act==2?.52f:.42f),0xff9a32,.28f+.14f*(flick-.82f)/.36f);
@@ -989,7 +991,7 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_STORAGE -> {
                     int i=rA[idx],sxPos=g.store.getStorageWorldX(i),syPos=g.store.getStorageWorldY(i);
-                    if(!g.store.isStorageBuilt(i))drawScaffoldBody(art.stores[1],sxPos+.5f,syPos+STORAGE_OFFSET_Y,STORAGE_SCALE,sxPos,syPos,g.store.buildProgressPercent(i));
+                    if(!g.store.isStorageBuilt(i))drawScaffoldBody(art.storeStages,sxPos+.5f,syPos+STORAGE_OFFSET_Y,STORAGE_SCALE,sxPos,syPos,g.store.buildProgressPercent(i));
                     else unit(art.stores[g.store.getStorageLevel(i)],sxPos+.5f,syPos+STORAGE_OFFSET_Y,STORAGE_SCALE);
                 }
                 case RK_ALTAR -> {

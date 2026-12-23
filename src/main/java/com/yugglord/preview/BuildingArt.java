@@ -1,0 +1,169 @@
+package com.yugglord.preview;
+
+import com.yugglord.world.Sites;
+
+import java.awt.image.BufferedImage;
+
+/** Binaların hareketli parçaları ve inşaat aşamaları. Açılışta bir kez çizilir; pencere gerektirmez. */
+final class BuildingArt {
+    static final int STAGES = 3, FLAMES = 6, SAWS = 4;
+    static final int FLAME_W = 9, FLAME_H = 13, SAW_W = 15, SAW_H = 8;
+    /** Yapı görselinin kenarı; aşağıdaki konumlar bu pikseldedir. */
+    static final float SPRITE = 80f;
+    /** Alevler: tabanın ortası x, taban y, genişlik. [yapı türü][alev] */
+    static final float[][][] FIRES = new float[7][0][];
+    /** İnşaat bitmeden sönük duracak ocak ve pota: x0, y0, x1, y1. */
+    static final int[][][] EMBERS = new int[7][0][];
+    /** Bacalar ve buhar çıkışları: x, y. */
+    static final float[][] VENTS = new float[7][];
+    /** Taş atölyesindeki testerenin merkezi. */
+    static final float SAW_X = 27f, SAW_Y = 47f;
+
+    static {
+        FIRES[Sites.FOUNDRY] = new float[][]{{31.5f, 57f, 9f}};
+        FIRES[Sites.STILL] = new float[][]{{30.5f, 58.5f, 7f}};
+        FIRES[Sites.SHRINE] = new float[][]{{15f, 47f, 8f}, {64.5f, 47f, 8f}, {40.5f, 60.5f, 8f}};
+        EMBERS[Sites.FOUNDRY] = new int[][]{{24, 42, 38, 64}, {46, 44, 68, 68}};
+        EMBERS[Sites.STILL] = new int[][]{{24, 46, 44, 68}};
+        EMBERS[Sites.SHRINE] = new int[][]{{9, 28, 21, 47}, {58, 28, 72, 47}, {35, 44, 46, 61}};
+        VENTS[Sites.FOUNDRY] = new float[]{41.5f, 10f};
+        VENTS[Sites.HOME] = new float[]{24f, 11f};
+        VENTS[Sites.STILL] = new float[]{23f, 19f};
+    }
+
+    private static final int WOOD = 0xff9a6a38, WOOD_LIGHT = 0xffc08c50, WOOD_DARK = 0xff5a3a22, INK = 0xff1c1620;
+    private static final float[] REVEAL = {.34f, .66f, 1f};
+
+    private BuildingArt() {
+    }
+
+    /** İnşaat ilerlemesine göre çizilecek aşama: 0 temel, 1 duvar, 2 çatı. */
+    static int stage(int percent) {
+        return Math.max(0, Math.min(STAGES - 1, percent * STAGES / 100));
+    }
+
+    /** Bitmiş yapının görselinden inşaat aşaması üretir: alttan yükselen duvar ve ahşap iskele. */
+    static BufferedImage construction(BufferedImage full, int stage, int[][] embers) {
+        int w = full.getWidth(), h = full.getHeight();
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        int left = w, right = 0, top = h, bottom = 0;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            if ((full.getRGB(x, y) >>> 24) < 40) continue;
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+        }
+        int unit = Math.max(1, Math.round(w / SPRITE));
+        int cut = stage == STAGES - 1 ? top : Math.round(bottom - (bottom - top) * REVEAL[stage]);
+        for (int x = left; x <= right; x++) {
+            int course = x / (5 * unit);
+            int edge = stage == STAGES - 1 ? top : cut + ((course * 7 + stage * 3) % 4 - 1) * 2 * unit; // Eksik taş sıraları
+            for (int y = Math.max(top, edge); y <= bottom; y++) {
+                int argb = full.getRGB(x, y);
+                if (argb >>> 24 == 0) continue;
+                out.setRGB(x, y, y < edge + unit && stage < STAGES - 1 ? INK : muted(cold(argb, x, y, embers)));
+            }
+        }
+        int mid = (left + right) / 2, sideFoot = bottom - (bottom - top) / 4, frontFoot = bottom - 3 * unit;
+        int[] poles = {left + 5 * unit, mid, right - 5 * unit};
+        int reach = stage == 0 ? cut - 5 * unit : (stage == 1 ? cut - 8 * unit : top + (bottom - top) / 5);
+        for (int i = 0; i < 3; i++) {
+            int foot = i == 1 ? frontFoot : sideFoot;
+            int head = stage == 0 ? foot - 15 * unit : reach + (i == 1 ? 4 * unit : 0);
+            pole(out, poles[i], head, foot, unit);
+        }
+        if (stage == 0) {
+            rope(out, poles[0], sideFoot - 12 * unit, poles[1], frontFoot - 12 * unit, unit);
+            rope(out, poles[1], frontFoot - 12 * unit, poles[2], sideFoot - 12 * unit, unit);
+        } else {
+            int gap = Math.max(12 * unit, (sideFoot - reach) / 2);
+            for (int y = reach + 5 * unit; y < sideFoot - 6 * unit; y += gap) {
+                plank(out, poles[0], y, poles[1], y + 4 * unit, unit);
+                plank(out, poles[1], y + 4 * unit, poles[2], y, unit);
+            }
+        }
+        return out;
+    }
+
+    private static int cold(int argb, int x, int y, int[][] embers) {
+        int r = argb >> 16 & 255, b = argb & 255;
+        if (r < 120 || r < b + 60) return argb;
+        for (int[] e : embers) {
+            if (x >= e[0] && x <= e[2] && y >= e[1] && y <= e[3]) return argb & 0xff000000 | (r > 200 ? 0x3a2c2a : 0x4a3a34);
+        }
+        return argb;
+    }
+
+    /** Bitmemiş duvar biraz solgun ve tozlu durur. */
+    private static int muted(int argb) {
+        int r = argb >> 16 & 255, g = argb >> 8 & 255, b = argb & 255, grey = (r * 3 + g * 5 + b * 2) / 10;
+        return argb & 0xff000000 | mix(r, grey, 8) << 16 | mix(g, grey, 4) << 8 | mix(b, grey, 0);
+    }
+
+    private static int mix(int c, int grey, int dust) {
+        return Math.min(255, (c * 6 + grey * 4) / 10 + dust);
+    }
+
+    private static void pole(BufferedImage out, int x, int y0, int y1, int unit) {
+        fill(out, x - unit, y0 - unit, 4 * unit, y1 - y0 + 2 * unit, INK);
+        fill(out, x, y0, unit, y1 - y0, WOOD_LIGHT);
+        fill(out, x + unit, y0, unit, y1 - y0, WOOD);
+    }
+
+    private static void plank(BufferedImage out, int x0, int y0, int x1, int y1, int unit) {
+        for (int x = x0; x <= x1; x++) {
+            int y = y0 + (y1 - y0) * (x - x0) / Math.max(1, x1 - x0);
+            fill(out, x, y, 1, unit, WOOD_LIGHT);
+            fill(out, x, y + unit, 1, unit, WOOD_DARK);
+            fill(out, x, y + 2 * unit, 1, unit, INK);
+        }
+    }
+
+    private static void rope(BufferedImage out, int x0, int y0, int x1, int y1, int unit) {
+        for (int x = x0; x <= x1; x++) {
+            float t = (x - x0) / (float) Math.max(1, x1 - x0);
+            fill(out, x, Math.round(y0 + (y1 - y0) * t + 12 * unit * t * (1 - t)), 1, unit, 0xffd8bc84);
+        }
+    }
+
+    private static void fill(BufferedImage out, int x, int y, int w, int h, int argb) {
+        for (int j = Math.max(0, y); j < Math.min(out.getHeight(), y + h); j++) {
+            for (int i = Math.max(0, x); i < Math.min(out.getWidth(), x + w); i++) out.setRGB(i, j, argb);
+        }
+    }
+
+    /** Döngüsel alev karesi; taban sabit kalır, uç salınır. */
+    static BufferedImage flame(int frame) {
+        BufferedImage out = new BufferedImage(FLAME_W, FLAME_H, BufferedImage.TYPE_INT_ARGB);
+        double turn = Math.PI * 2 * frame / FLAMES;
+        double height = FLAME_H - 1.6 + 1.5 * Math.sin(turn * 2 + .8);
+        for (int y = 0; y < FLAME_H; y++) {
+            double up = (FLAME_H - .5 - y) / height;
+            if (up > 1) continue;
+            double centre = (FLAME_W - 1) / 2.0 + Math.sin(turn + up * 4.2) * 1.7 * up;
+            double half = 4.3 * Math.sqrt(Math.max(0, 1 - up)) * (.72 + .55 * Math.min(1, up * 3.2)) * .92;
+            for (int x = 0; x < FLAME_W; x++) {
+                double d = Math.abs(x - centre) / Math.max(.3, half);
+                if (d > 1) continue;
+                double heat = 1 - Math.max(d, up * .9);
+                out.setRGB(x, y, heat > .52 ? 0xfffff0a8 : heat > .27 ? 0xffffb638 : heat > .1 ? 0xfff47a1e : 0xffc8431a);
+            }
+        }
+        return out;
+    }
+
+    /** Tezgâhtan yarısı görünen daire testere. Dört kare bir diş aralığını döndürür. */
+    static BufferedImage saw(int frame) {
+        BufferedImage out = new BufferedImage(SAW_W, SAW_H, BufferedImage.TYPE_INT_ARGB);
+        double turn = Math.PI / 4 * frame / SAWS;
+        for (int y = 0; y < SAW_H; y++) for (int x = 0; x < SAW_W; x++) {
+            double dx = x - 7, dy = y - 7, r = Math.hypot(dx, dy);
+            double tooth = ((Math.atan2(dy, dx) - turn) / (Math.PI / 4) % 1 + 1) % 1;
+            if (r > 5.6 + 1.7 * tooth) continue;
+            int argb = r < 1.6 ? 0xff5a3a22 : r > 5.2 ? 0xffe2e8f0 : tooth < .22 ? 0xff6d7886 : 0xffa4afbc;
+            out.setRGB(x, y, argb);
+        }
+        return out;
+    }
+}

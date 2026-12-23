@@ -40,6 +40,8 @@ Proje kökünden JDK 21 ile çalıştırılabilen ses üreticileri:
 
 Birim kareleri Gemini ile üretilen `yugg_sheet_raw.jpg` ve `yugg_jobs_raw.jpg` (yeşil zemin) ile `fauna_sheet_raw.jpg` (macenta zemin) sayfalarından `java tools/SpriteSheet.java` ile kesilir. Yön, adım ve yumuşatma [UnitAnimator.java](../src/main/java/com/yugglord/preview/UnitAnimator.java) içindedir.
 
+Alev, testere ve üç inşaat aşaması ayrı dosya değildir; [BuildingArt.java](../src/main/java/com/yugglord/preview/BuildingArt.java) bunları açılışta yapı görsellerinden üretir. Bir yapı görseli değişirse aynı dosyadaki alev ve baca konumları da güncellenmelidir; `BuildingArtTest` uyuşmazlığı yakalar.
+
 *(Not: Eski geçici geometrik doku üreticisi [PixelArt.java](../tools/PixelArt.java) arşiv amaçlı durmaktadır; çalıştırılırsa el çizimi tematik PNG dokuların üzerine yazacağı için çalıştırılmamalıdır.)*
 
 ## Oyunda kontrol
