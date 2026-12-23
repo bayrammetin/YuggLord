@@ -24,11 +24,26 @@ public final class MapPreviewApp extends Playfield {
         return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("mac");
     }
 
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows");
+    }
+
     static Path resolveSavePath() {
         String appPath = System.getProperty("jpackage.app-path");
         if (isMacOs() && appPath != null && !appPath.isBlank()) {
             return Path.of(System.getProperty("user.home"), "Library", "Application Support", "YuggLord", "saves", "colony.dat");
         }
+        // Kayıtlar oyun klasöründe dursaydı yeni sürümü başka klasöre çıkaran oyuncu onları bulamazdı
+        String appData = System.getenv("APPDATA");
+        if (isWindows() && appPath != null && !appPath.isBlank() && appData != null && !appData.isBlank()) {
+            return Path.of(appData, "YuggLord", "saves", "colony.dat");
+        }
+        return besideGame();
+    }
+
+    /** Kaynaktan çalışırken ve v0.5.4'e kadarki Windows paketlerinde kayıt yeri. */
+    private static Path besideGame() {
+        String appPath = System.getProperty("jpackage.app-path");
         return Path.of(appPath == null || appPath.isBlank() ? "YuggLord.exe" : appPath)
                 .toAbsolutePath().getParent().resolve("saves/colony.dat");
     }
@@ -108,6 +123,10 @@ public final class MapPreviewApp extends Playfield {
         try { art=new Art(); } catch(IOException ex){throw new IllegalStateException(ex);}
         skin=new UiSkin();
         batch=new SpriteBatch(8191);
+        if(interactive() && isWindows()){
+            try{SaveSlots.importFrom(besideGame().getParent(),SAVE.getParent());}
+            catch(IOException e){e.printStackTrace();} // Eski kayıtlar yerinde durur; oyun yine açılır
+        }
         Path file=SAVE.resolveSibling("settings.properties");
         settings=interactive()?Settings.load(file):new Settings(file);
         Lang.use(settings.language);
@@ -224,7 +243,7 @@ public final class MapPreviewApp extends Playfield {
         overlay.close();
         currentSlot=SaveSlots.NONE;
         offeringDone=false;
-        slots.resetAutosaveTimer();
+        slots.beginSession();
         g=next;
         Guide.advance(next);
         discardProgress();
@@ -254,6 +273,13 @@ public final class MapPreviewApp extends Playfield {
     static String formatTime(int seconds){
         return String.format("%d:%02d",seconds/60,seconds%60);
     }
+    /** Malzeme depolara sığmıyorsa oyuncuya söyler; işlem yapılmaz, hiçbir şey kaybolmaz. */
+    private boolean noRoom(int needed,int space){
+        if(needed<=space)return false;
+        flash(t("hud.yerAcmakGerek", needed, Math.max(0,space)));
+        return true;
+    }
+    private boolean noRoom(int needed){return noRoom(needed,g.store.getTotalRemainingSpaceAcrossAll());}
     private void flash(String text){notice=text;lifetime=3;}
     /** Şu anki durumu kayıtlı sayar: bundan sonrası için kayıt sorusu sorulmaz. */
     void discardProgress(){savedTick=g.time;touched=false;}
@@ -282,7 +308,7 @@ public final class MapPreviewApp extends Playfield {
 
     private void autosave(){
         try{
-            slots.save(g,SaveSlots.AUTO);
+            slots.autosave(g);
             flash(t("hud.otomatikKaydedildi"));
         }catch(IOException e){flash(t("hud.otomatikKayitYazilamadi"));e.printStackTrace();}
     }
@@ -290,7 +316,7 @@ public final class MapPreviewApp extends Playfield {
     void load(int slot){
         try{
             start(slots.load(slot));
-            if(slot!=SaveSlots.AUTO)currentSlot=slot;
+            if(slot<SaveSlots.MANUAL_COUNT)currentSlot=slot;
             flash(t("hud.kayitYuklendi"));
         }catch(IOException e){flash(t("hud.kayitOkunamadi"));e.printStackTrace();}
     }
@@ -636,7 +662,7 @@ public final class MapPreviewApp extends Playfield {
             center(DivineDemand.SHORT_TRAITS[i],x+149,y+367,SMALL,color[i]);
             if(hot)skin.drawPanelGlowFrame(batch,h,x,y,298,392,color[i]);
             int lord=i;
-            if(hit(x,y,298,392))overlay.guard(()->start(new Game(lord)));
+            if(hit(x,y,298,392))overlay.guard(()->start(Game.random(lord)));
         }
         center(t("hud.altiSunuyuTamamlaVe"),mid,top+566,BODY,TEXT);
         boolean esc=!overlay.isOpen() && escape();
@@ -729,7 +755,7 @@ public final class MapPreviewApp extends Playfield {
         center(t("hud.tamamlananSunuSureOlum", g.demand.level(), formatTime((int)(g.time/20)), (g.deaths+g.fled)),x,y+52,SMALL,TEXT);
         skin.drawDivider(batch,h,x-220,y+80,440);
         if(button(t("hud.yeniOyun", DivineDemand.NAMES[g.demand.lord]),x-150,y+98,300,40,GOLD))
-            start(new Game(g.demand.lord));
+            start(Game.random(g.demand.lord));
         if(button(t("hud.lordSec"),x-150,y+150,144,36,MINT)){
             resume=false;
             menu=true;
@@ -1200,7 +1226,7 @@ public final class MapPreviewApp extends Playfield {
         int a=y+(compact?92:114);
         boolean overdue=d.isOverdue();
         int pPct=d.patiencePercent();
-        String pLabel=overdue?t("hud.sureDoldu"):(showMiracle?(t("hud.sabirDurdu", formatTime(d.patienceSecondsLeft()))):(t("hud.sabir", formatTime(d.patienceSecondsLeft()))));
+        String pLabel=overdue?t("hud.sureDoldu"):(showMiracle?(t("hud.sabirYavas", formatTime(d.patienceSecondsLeft()))):(t("hud.sabir", formatTime(d.patienceSecondsLeft()))));
         int pCol=overdue?RED:(showMiracle?RITUAL:(pPct>30?BAR_GOLD:GOLD));
         label(pLabel,x+16,a,SMALL,pCol);
         bar(x+16,a+(compact?18:22),width-32,overdue?100:pPct,100,pCol);
@@ -1440,7 +1466,7 @@ public final class MapPreviewApp extends Playfield {
                 label(t("hud.toplamKadimBilgiMaden", g.ancientLoreCount, Math.min(25,g.ancientLoreCount*5)),x,y+112,SMALL,BLUE);
                 if(!done){
                     if(button(t("hud.harabeyiIncele"),x,y+146,350,40,MINT)){
-                        if(g.inspectRuin(focusX,focusY)){
+                        if(!noRoom(Game.ruinSpaceNeeded(ch,slot)) && g.inspectRuin(focusX,focusY)){
                             flash(t("hud.incelendi", Game.RUIN_NAMES[rk]));
                         }
                     }
@@ -1702,7 +1728,7 @@ public final class MapPreviewApp extends Playfield {
             label(t("hud.maksimumSeviyeS3"),x,rowY+5,SMALL,GOLD);
         }
         if((!isBuilt || s.getBuiltStorageCount()>1) && button(isBuilt?t("hud.yik50"):t("hud.iptalEt"),x+246,rowY,130,29,RED)){
-            if(s.demolishStorage(g,slot)){
+            if(!noRoom(s.demolishSpaceNeeded(slot),s.demolishSpaceAvailable(slot)) && s.demolishStorage(g,slot)){
                 audio.playUi(SoundSystem.SFX_STONE);
                 selected=Math.clamp(slot,0,s.getStorageCount()-1);
                 flash(isBuilt?t("hud.depoYikildiStoklarAktarildi"):t("hud.depoSantiyesiIptalEdildi"));
@@ -1760,7 +1786,7 @@ public final class MapPreviewApp extends Playfield {
             bar(x,y+110,352,pct,100,GOLD);
             label(t("hud.kalanMalzemeMermerBazalt", s.marbleNeed[selected], s.basaltNeed[selected]),x,y+132,SMALL,MUTED);
             if(button(t("hud.santiyeyiIptalEt"),x,y+208,352,34,RED)){
-                if(s.demolish(g,selected)){
+                if(!noRoom(s.demolishSpaceNeeded(g,selected)) && s.demolish(g,selected)){
                     audio.playUi(SoundSystem.SFX_STONE);
                     flash(t("hud.santiyesiIptalEdildi", Sites.NAMES[t]));
                     open(0);
@@ -1788,7 +1814,7 @@ public final class MapPreviewApp extends Playfield {
                     int bx=x+(r%2)*179,by=y+184+(r/2)*36;
                     if(button(text,bx,by,173,30,rec==prod?GOLD:(locked?RED:MUTED),rec==prod)){
                         if(locked)flash(t("hud.buReceteIcinDokumhane", req));
-                        else if(!s.setProduct(g,selected,rec))flash(t("hud.receteDegistirilemedi"));
+                        else if(rec!=prod && !noRoom(s.productSpaceNeeded(selected)) && !s.setProduct(g,selected,rec))flash(t("hud.receteDegistirilemedi"));
                     }
                 }
                 if(lvl<Sites.FOUNDRY_MAX_LEVEL){
@@ -1806,7 +1832,7 @@ public final class MapPreviewApp extends Playfield {
                 if(t==Sites.STILL){
                     int j=0;
                     for(byte k:Sites.POTIONS){
-                        if(button(getResourceDisplayName(k),x+119*j++,y+165,113,32,k==prod?GOLD:MUTED,k==prod))s.setProduct(g,selected,k);
+                        if(button(getResourceDisplayName(k),x+119*j++,y+165,113,32,k==prod?GOLD:MUTED,k==prod) && k!=prod && !noRoom(s.productSpaceNeeded(selected)))s.setProduct(g,selected,k);
                     }
                 }
                 demolishY=y+204;
@@ -1815,7 +1841,7 @@ public final class MapPreviewApp extends Playfield {
         else label(t==Sites.HOME?t("hud.yatak", g.beds()):t("hud.itaat2", g.obedience),x,y+85,BODY,MINT);
         int refund=s.demolishRefund(g,selected);
         if(button(t("hud.yapiyiYikMermerBazalt", refund),x,demolishY,352,34,RED)){
-            if(s.demolish(g,selected)){
+            if(!noRoom(s.demolishSpaceNeeded(g,selected)) && s.demolish(g,selected)){
                 audio.playUi(SoundSystem.SFX_STONE);
                 flash(t("hud.yikildiMermerVeBazalt", Sites.NAMES[t], refund));
                 open(0);
@@ -1834,7 +1860,7 @@ public final class MapPreviewApp extends Playfield {
         boolean mineBuilt=m.isMineBuilt(i);
         label(mineBuilt?(t("hud.seviyeIceride", level, m.getTotalInsideWorkersInMine(i))):(t("hud.santiye2", m.buildProgressPercent(i))),x,y+2,SMALL,mineBuilt?GOLD:MINT);
         if(button(t("hud.yik"),x+284,y-2,68,26,RED)){
-            if(m.demolishMine(g,i)){
+            if(!noRoom(m.demolishSpaceNeeded(i)) && m.demolishMine(g,i)){
                 audio.playUi(SoundSystem.SFX_STONE);
                 flash(t("hud.madenYikildi50Malzeme"));
                 inspectCave();

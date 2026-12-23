@@ -9,7 +9,11 @@ import static com.yugglord.world.TileConstants.*;
 /** Complete state of one colony. No rendering or wall-clock dependencies. */
 public final class Game implements Serializable {
     private static final long serialVersionUID = 1L;
-    public final Random rng = new Random(421337L);
+    /** Testlerin ve ekran görüntülerinin kullandığı sabit harita. */
+    public static final long DEFAULT_SEED = 421337L;
+    /** Haritayı ve olay sırasını belirler, koloniyi kayıtlarda ayırt eder. Eski kayıtlarda 0'dır. */
+    public final long seed;
+    public final Random rng;
     public final WorldGrid world = new WorldGrid();
     public final StorageManager store = new StorageManager();
     public final MineManager mines = new MineManager();
@@ -32,6 +36,13 @@ public final class Game implements Serializable {
     public final byte[] hazard = new byte[MineManager.MAX_MINES];
     public final int[] downtime = new int[MineManager.MAX_MINES];
 
+    private static final int RUIN_FORGE_COAL = 8;
+
+    /** Harabe ödülünün depolarda kaplayacağı yer. */
+    public static int ruinSpaceNeeded(Chunk c, int slot) {
+        return c.getRuinRewardAmount(slot) + (c.getRuinKind(slot) == RUIN_FORGE ? RUIN_FORGE_COAL : 0);
+    }
+
     public boolean inspectRuin(int wx, int wy) {
         if (gameOver) return false;
         Chunk c = world.getChunk(WorldGrid.toChunkCoord(wx), WorldGrid.toChunkCoord(wy));
@@ -40,6 +51,8 @@ public final class Game implements Serializable {
         int slot = c.getRuinSlot(lx, ly);
         if (slot < 0 || c.isRuinInspected(slot)) return false;
 
+        // Ödül tek seferliktir; sığmıyorsa harabe incelenmemiş kalır
+        if (store.getTotalRemainingSpaceAcrossAll() < ruinSpaceNeeded(c, slot)) return false;
         c.markRuinInspected(slot);
         byte kind = c.getRuinKind(slot);
         byte rewardOre = c.getRuinRewardOre(slot);
@@ -56,7 +69,7 @@ public final class Game implements Serializable {
                 bonusText = t("game.sabir45SnOfke");
             }
             case RUIN_FORGE -> {
-                int coalStored = store.depositNearest(wx, wy, RESOURCE_COAL, 8);
+                int coalStored = store.depositNearest(wx, wy, RESOURCE_COAL, RUIN_FORGE_COAL);
                 people.applyCalmWave(12, 6);
                 bonusText = t("game.komurKorku12", coalStored);
             }
@@ -482,7 +495,8 @@ public final class Game implements Serializable {
 
     private void updatePatienceAndWrath() {
         if (gameOver || demand.level() >= DivineDemand.ASCENSION) return;
-        if (isMiracleActive()) return;
+        // Mucize sabrı yarı hıza indirir; tamamen durdurursa art arda kurbanla sunu hiç yapılmayabilir
+        if (isMiracleActive() && time % 2 != 0) return;
         if (demand.patienceTicks > 0) {
             demand.patienceTicks--;
             if (demand.patienceTicks == 600) {
@@ -526,7 +540,24 @@ public final class Game implements Serializable {
         }
     }
 
+    /** Her çağrıda farklı ama başlangıç kaynakları yeterli bir haritayla yeni oyun kurar. */
+    public static Game random(int lord) {
+        Random seeds = new Random();
+        for (int i = 0; i < 200; i++) {
+            Game g = new Game(lord, seeds.nextLong());
+            if (g.world.hasFairStart()) return g;
+        }
+        return new Game(lord);
+    }
+
     public Game(int lord) {
+        this(lord, DEFAULT_SEED);
+    }
+
+    public Game(int lord, long seed) {
+        this.seed = seed;
+        rng = new Random(seed);
+        if (seed != DEFAULT_SEED) world.shiftTerrain(new Random(~seed));
         Chunk start = world.initializeStartingWorld(rng);
         demand = new DivineDemand(lord, world.getCentralAltar());
         store.addStorageBuilding(world, 35, 32);

@@ -258,8 +258,8 @@ final class GameMenu {
         app.center(saving ? t("menu.koloniyiKaydet") : t("menu.kayitYukle"), app.w / 2, y + 16, HEADER, GOLD);
         app.skin.drawDivider(app.batch, app.h, x + 24, y + 52, cw - 48);
         for (int row = 0; row < rows; row++) {
-            // Yükleme ekranında otomatik kayıt en üstte durur
-            int slot = saving ? row : (row == 0 ? SaveSlots.AUTO : row - 1);
+            // Yükleme ekranında otomatik kayıtlar en üstte durur
+            int slot = saving ? row : (row == 0 ? SaveSlots.AUTO : row == 1 ? SaveSlots.PREVIOUS : row - 2);
             if (slotRow(slot, saving, x + 22, y + 64 + row * 86, cw - 44)) return;
         }
         if (app.button(t("menu.geri"), app.w / 2 - 70, y + ch - 52, 140, 34, TEXT)) back();
@@ -328,7 +328,7 @@ final class GameMenu {
     }
 
     static String slotName(int slot) {
-        return slot == SaveSlots.AUTO ? t("menu.otomatikKayit") : t("menu.yuva", (slot + 1));
+        return slot == SaveSlots.AUTO ? t("menu.otomatikKayit") : slot == SaveSlots.PREVIOUS ? t("menu.oncekiOtomatikKayit") : t("menu.yuva", (slot + 1));
     }
 
     private static String date(long millis) {

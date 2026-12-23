@@ -100,8 +100,103 @@ public class RefundTest {
         equal(otherBefore, stock(g, other), "Yıkım " + getResourceDisplayName(other) + " üretmemeli");
     }
 
+    private static int total(Game g) { return g.store.getTotalStoredAcrossAll(); }
+
+    /** Depoda yalnızca verilen kadar boş yer bırakır. */
+    private static void leaveSpace(Game g, int space) {
+        g.store.depositNearest(32, 32, ITEM_SLAG, g.store.getTotalRemainingSpaceAcrossAll() - space);
+        equal(space, g.store.getTotalRemainingSpaceAcrossAll(), "Boş yer ayarlanmalı");
+    }
+
+    private static void is(boolean expected, boolean actual, String message) { equal(expected ? 1 : 0, actual ? 1 : 0, message); }
+
+    private static Game afterFirstOffering() {
+        Game g = new Game(0);
+        g.world.getCentralAltar().completeCurrentCycle();
+        g.demand.refresh();
+        return g;
+    }
+
+    /** Dönen malzeme sığmıyorsa işlem reddedilmeli; tam sığdığında hepsi depoya girmeli. */
+    private static void fullStorageLosesNothing() {
+        Game g = afterFirstOffering();
+        int f = site(g, Sites.FOUNDRY);
+        g.sites.completeBuild(f);
+        g.sites.inA[f] = 4;
+        g.sites.fuelBuf[f] = 3;
+        g.sites.outBuf[f] = 2;
+        int need = g.sites.demolishSpaceNeeded(g, f);
+        equal(2 * g.sites.demolishRefund(g, f) + 9, need, "Yapı yıkımının yer hesabı");
+        leaveSpace(g, need - 1);
+        int before = total(g);
+        is(false, g.sites.demolish(g, f), "Sığmayan yapı yıkımı reddedilmeli");
+        is(true, g.sites.built[f] && g.sites.size == 1 && total(g) == before, "Reddedilen yıkım hiçbir şeyi değiştirmemeli");
+        g.store.withdrawAcrossAll(ITEM_SLAG, 1);
+        is(true, g.sites.demolish(g, f), "Tam sığan yapı yıkılmalı");
+        equal(before - 1 + need, total(g), "Yapı yıkımında malzeme kaybolmamalı");
+
+        g = afterFirstOffering();
+        int s = site(g, Sites.STILL);
+        g.sites.completeBuild(s);
+        g.sites.inA[s] = 4;
+        g.sites.outBuf[s] = 6;
+        leaveSpace(g, 9);
+        before = total(g);
+        is(false, g.sites.setProduct(g, s, ITEM_SALVE), "Sığmayan tarif değişimi reddedilmeli");
+        is(true, g.sites.product[s] == ITEM_MUSHROOM_LIQUOR && g.sites.inA[s] == 4 && g.sites.outBuf[s] == 6, "Tampon korunmalı");
+        g.store.withdrawAcrossAll(ITEM_SLAG, 1);
+        is(true, g.sites.setProduct(g, s, ITEM_SALVE), "Tam sığan tarif değişmeli");
+        equal(before - 1 + 10, total(g), "Tarif değişiminde malzeme kaybolmamalı");
+
+        g = new Game(0);
+        int m = mine(g);
+        g.mines.completeBuild(m);
+        g.people.assignIdleWorkerToMineTunnel(g.mines, m, 0);
+        for (int i = 0; i < 3000 && g.mines.getTotalReserveInMine(m) < 7; i++) g.tick();
+        int reserve = g.mines.getTotalReserveInMine(m);
+        is(true, reserve >= 7, "Madende rezerv birikmeli");
+        need = g.mines.demolishSpaceNeeded(m);
+        leaveSpace(g, need - 1);
+        before = total(g);
+        is(false, g.mines.demolishMine(g, m), "Sığmayan maden yıkımı reddedilmeli");
+        is(true, g.mines.getMineCount() == 1 && g.mines.getTotalReserveInMine(m) == reserve, "Maden rezervi korunmalı");
+        g.store.withdrawAcrossAll(ITEM_SLAG, 1);
+        is(true, g.mines.demolishMine(g, m), "Tam sığan maden yıkılmalı");
+        equal(before - 1 + need, total(g), "Maden yıkımında malzeme kaybolmamalı");
+
+        g = new Game(0);
+        int[] t = freeTile(g);
+        int d = g.store.buildStorage(g, t[0], t[1]);
+        g.store.completeBuild(d);
+        g.store.deposit(d, ITEM_SLAG, 100);
+        need = g.store.demolishSpaceNeeded(d);
+        g.store.deposit(0, ITEM_SLAG, g.store.demolishSpaceAvailable(d) - need + 1);
+        before = total(g);
+        is(false, g.store.demolishStorage(g, d), "Stoku sığmayan depo yıkımı reddedilmeli");
+        is(true, g.store.getStorageCount() == 2 && total(g) == before, "Depo stoku korunmalı");
+        g.store.withdraw(0, ITEM_SLAG, 1);
+        is(true, g.store.demolishStorage(g, d), "Stoku tam sığan depo yıkılmalı");
+        equal(before - 1 + need - 100, total(g), "Depo yıkımında malzeme kaybolmamalı");
+    }
+
+    private static void ruinWaitsForSpace() {
+        Game g = new Game(0);
+        Chunk c = g.world.unlockRandomAdjacentChunk(g.rng);
+        int cell = c.getRuinTileIndex(0), wx = c.chunkX * 64 + (cell & 63), wy = c.chunkY * 64 + (cell >> 6);
+        int need = Game.ruinSpaceNeeded(c, 0);
+        leaveSpace(g, need - 1);
+        is(false, g.inspectRuin(wx, wy), "Ödülü sığmayan harabe incelenmemeli");
+        is(false, c.isRuinInspected(0), "Harabe sonra yeniden incelenebilmeli");
+        g.store.withdrawAcrossAll(ITEM_SLAG, 1);
+        int before = total(g);
+        is(true, g.inspectRuin(wx, wy), "Yer açılınca harabe incelenmeli");
+        equal(before + need, total(g), "Harabe ödülü tam gelmeli");
+    }
+
     public static void main(String[] args) {
         blessingDuringConstruction();
+        fullStorageLosesNothing();
+        ruinWaitsForSpace();
         fuelKeepsItsKind(ITEM_FUEL, RESOURCE_COAL);
         fuelKeepsItsKind(RESOURCE_COAL, ITEM_FUEL);
         if (!failures.isEmpty()) throw new AssertionError(String.join("\n  ", failures));

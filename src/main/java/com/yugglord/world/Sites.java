@@ -239,6 +239,18 @@ public final class Sites implements java.io.Serializable {
         return true;
     }
 
+    /** Tarif değişince depoya dönecek tampon miktarı. */
+    public int productSpaceNeeded(int siteIdx) {
+        return inA[siteIdx] + inB[siteIdx] + outBuf[siteIdx];
+    }
+
+    /** Yıkımda depoya dönecek toplam miktar: iade ve bütün tamponlar. */
+    public int demolishSpaceNeeded(Game g, int siteIdx) {
+        int refund = built[siteIdx] ? 2 * demolishRefund(g, siteIdx)
+                : Math.max(0, paidCost(g, siteIdx) - marbleNeed[siteIdx]) + Math.max(0, paidCost(g, siteIdx) - basaltNeed[siteIdx]);
+        return refund + productSpaceNeeded(siteIdx) + fuelBuf[siteIdx];
+    }
+
     public boolean setProduct(Game g, int siteIdx, byte newProd) {
         if (siteIdx < 0 || siteIdx >= size) return false;
         int t = type[siteIdx];
@@ -255,6 +267,7 @@ public final class Sites implements java.io.Serializable {
         }
         byte oldProd = product[siteIdx];
         if (oldProd == newProd) return true;
+        if (g.store.getTotalRemainingSpaceAcrossAll() < productSpaceNeeded(siteIdx)) return false;
         int wx = x[siteIdx], wy = y[siteIdx];
         byte oldA = inputA(t, oldProd);
         byte oldB = inputB(t, oldProd);
@@ -347,9 +360,11 @@ public final class Sites implements java.io.Serializable {
     /**
      * Belirtilen indeksteki yapıyı veya şantiyeyi yıkar.
      * Tamamlanmış yapılarda maliyetin %50'sini, henüz şantiye aşamasındaysa şantiyeye teslim edilmiş malzemelerin %100'ünü iade eder.
+     * Dönen malzeme depolara sığmıyorsa hiçbir şey yapmadan false döner.
      */
     public boolean demolish(Game g, int siteIdx) {
         if (siteIdx < 0 || siteIdx >= size) return false;
+        if (g.store.getTotalRemainingSpaceAcrossAll() < demolishSpaceNeeded(g, siteIdx)) return false;
         int wx = x[siteIdx], wy = y[siteIdx], t = type[siteIdx];
         boolean wasBuilt = built[siteIdx];
         int cost = paidCost(g, siteIdx);

@@ -105,6 +105,12 @@ Yapı kotasında tamamlanmış her yapı bir, her tapınak iki sayılır. Lord �
 
 [GameSave](src/main/java/com/yugglord/world/GameSave.java) önce geçici bir dosya yazar. Dosya sistemi destekliyorsa kaydı atomik olarak değiştirir. Okuma sırasında sınıf, nesne sayısı, dizi uzunluğu, derinlik ve boyut sınırları uygulanır. Dünya, rastgele sayı üreteci, hareket hâlindeki yükler ve işçiler kayda dahildir. Kamera, menü ve hız ayarı uygulama katmanında kalır.
 
+[SaveSlots](src/main/java/com/yugglord/world/SaveSlots.java) üç elle kayıt yuvasını, otomatik kaydı ve bir önceki koloninin otomatik kaydını tutar. Koloniler `Game.seed` ile ayırt edilir. Windows paketinde kayıtlar `%APPDATA%\YuggLord\saves` klasöründedir; oyun açılırken `YuggLord.exe` yanındaki eski `saves` klasöründen eksik dosyalar kopyalanır, var olanların üzerine yazılmaz.
+
+`Game.random(lord)` her yeni oyunda farklı bir tohum seçer. `WorldGrid.hasFairStart()` sunağın çevresinde dört temel kaynaktan yeterince bulunmayan veya merkezi çoğunlukla kayalık olan haritaları eler. `new Game(lord)` testler ve ekran görüntüleri için sabit haritayı kullanır.
+
+Yıkım, tarif değişimi ve harabe ödülü depolara tamamen sığmıyorsa işlem yapılmaz ve oyuncuya gereken yer söylenir. Kan Mucizesi sırasında sabır yarı hızda azalır.
+
 ## Görüntü ve ses
 
 [Art](src/main/java/com/yugglord/preview/Art.java) Türkçe karakterleri ve tüm karanlık fantezi piksel sanat dokularını açılışta 2.048 × 2.048 piksellik tek bir atlasa yerleştirir:

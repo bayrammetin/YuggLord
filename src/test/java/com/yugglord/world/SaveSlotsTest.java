@@ -94,9 +94,61 @@ public class SaveSlotsTest {
         int saves = 0;
         for (int i = 0; i < 60 * 540; i++) if (slots.autosaveDue(1 / 60f, false)) saves++;
         check(saves == 2 || saves == 3, "9 dakikada yaklaşık 3 otomatik kayıt olmalı: " + saves);
-        slots.resetAutosaveTimer();
+        slots.beginSession();
         check(slots.autosaveDue(1f, true), "Sunu bitince beklemeden kaydetmeli");
         check(!slots.autosaveDue(179f, false) && slots.autosaveDue(1f, false), "Sunu kaydı süreyi baştan başlatmalı");
+    }
+
+    private static void autosaveKeepsPreviousColony(Path dir) throws IOException {
+        SaveSlots slots = new SaveSlots(dir.resolve("oto/colony.dat"));
+        Game a = new Game(0, 11L), b = new Game(0, 22L);
+        slots.beginSession();
+        slots.autosave(a);
+        a.tick();
+        slots.autosave(a);
+        check(slots.inspect(SaveSlots.PREVIOUS).state() == SaveSlots.State.EMPTY, "Aynı koloni önceki kaydı oluşturmamalı");
+        slots.beginSession();
+        slots.autosave(slots.load(SaveSlots.AUTO));
+        check(slots.inspect(SaveSlots.PREVIOUS).state() == SaveSlots.State.EMPTY, "Yüklenen aynı koloni taşınmamalı");
+        slots.beginSession();
+        slots.autosave(b);
+        check(slots.load(SaveSlots.AUTO).seed == 22L && slots.load(SaveSlots.PREVIOUS).seed == 11L
+                && slots.load(SaveSlots.PREVIOUS).time == 1L, "Yeni koloni eskisinin otomatik kaydını silmemeli");
+        b.tick();
+        slots.autosave(b);
+        check(slots.load(SaveSlots.PREVIOUS).seed == 11L, "Sonraki otomatik kayıtlar öncekini korumalı");
+        Files.write(slots.file(SaveSlots.AUTO), new byte[]{1, 2, 3});
+        slots.beginSession();
+        slots.autosave(new Game(1, 33L));
+        check(slots.load(SaveSlots.PREVIOUS).seed == 11L, "Bozuk otomatik kayıt sağlam önceki kaydı silmemeli");
+    }
+
+    private static void oldFolderIsImported(Path dir) throws IOException {
+        Path old = dir.resolve("eski/saves"), now = dir.resolve("yeni2/saves");
+        SaveSlots.importFrom(old, now);
+        check(!Files.exists(now), "Eski klasör yoksa bir şey oluşturulmamalı");
+        SaveSlots before = new SaveSlots(old.resolve("colony.dat")), after = new SaveSlots(now.resolve("colony.dat"));
+        before.save(new Game(0, 1L), 0);
+        before.save(new Game(0, 2L), 1);
+        after.save(new Game(0, 3L), 0);
+        Files.writeString(old.resolve("settings.properties"), "sfx=25");
+        SaveSlots.importFrom(old, now);
+        SaveSlots.importFrom(now, now);
+        check(after.load(0).seed == 3L, "Yeni klasördeki kaydın üzerine yazılmamalı");
+        check(after.load(1).seed == 2L && Files.readString(now.resolve("settings.properties")).equals("sfx=25"), "Eksik kayıt ve ayarlar gelmeli");
+        check(before.load(0).seed == 1L && before.load(1).seed == 2L, "Eski dosyalar yerinde kalmalı");
+    }
+
+    private static void newGamesDiffer() {
+        java.util.Set<Integer> maps = new java.util.HashSet<>();
+        for (int i = 0; i < 20; i++) {
+            Game g = Game.random(i % 3);
+            check(g.world.hasFairStart(), "Rastgele başlangıç oynanabilir olmalı");
+            maps.add(java.util.Arrays.hashCode(g.world.getChunk(0, 0).terrainTypes));
+        }
+        check(maps.size() == 20, "Her yeni oyunun haritası farklı olmalı: " + maps.size());
+        check(java.util.Arrays.equals(new Game(0, 5L).world.getChunk(0, 0).terrainTypes, new Game(2, 5L).world.getChunk(0, 0).terrainTypes),
+                "Aynı tohum aynı haritayı vermeli");
     }
 
     public static void main(String[] args) throws IOException {
@@ -106,6 +158,9 @@ public class SaveSlotsTest {
             oldFormatsOpenAsFirstSlot(dir);
             corruptFilesNeverCrash(dir);
             autosaveTiming();
+            autosaveKeepsPreviousColony(dir);
+            oldFolderIsImported(dir);
+            newGamesDiffer();
         } finally {
             try (var files = Files.walk(dir)) {
                 files.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());

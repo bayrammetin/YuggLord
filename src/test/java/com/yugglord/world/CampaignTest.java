@@ -843,7 +843,7 @@ public class CampaignTest {
         check(oTasata.obedience > oKorhan.obedience && oKorhan.obedience > oMorya.obedience,
                 "Taşata has highest obedience and Morya suffers sharpest fear penalty");
 
-        // 3) Morya (Ritüel Lordu): mantar/imbik bonusu, gönüllü Kan Mucizesi, korku, sabır durması
+        // 3) Morya (Ritüel Lordu): mantar/imbik bonusu, gönüllü Kan Mucizesi, korku, sabrın yavaşlaması
         Game morya = new Game(DivineDemand.LORD_MORYA);
         check(Sites.outputCount(Sites.FARM, RESOURCE_WILD_MUSHROOM, 1, DivineDemand.LORD_MORYA) == 9
                 && Sites.outputCount(Sites.STILL, ITEM_MUSHROOM_LIQUOR, 1, DivineDemand.LORD_MORYA) == 3,
@@ -858,8 +858,8 @@ public class CampaignTest {
         check(morya.hasActiveLordEvent() && morya.eventTitle.equals("Kan Mucizesi"),
                 "Blood Miracle triggers ritual event card");
         run(morya, 40);
-        check(morya.demand.patienceTicks == patienceBeforeMiracle,
-                "Blood Miracle pauses patience countdown");
+        check(morya.demand.patienceTicks == patienceBeforeMiracle - 20,
+                "Blood Miracle halves patience countdown");
 
         // 4) Sabır uyarısı ve öfke olay kartları
         morya.miracleTicks = 0;

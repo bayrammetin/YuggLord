@@ -33,7 +33,7 @@ Oyunu oynamak veya test etmek için **Java, JDK, Maven veya terminal gerekmez.**
 
 Oyun hilal aylı gece gökyüzünden karanlık dağ sırtları, altın sunak ve dökümhaneler üzerinden inen 16-bit açılış sinematiğiyle başlar ve canlı ana menüye (**Yeni Oyun**, **Devam Et**, **Ayarlar**) yerleşir. İniş sırasında **Space**, **Enter**, **Esc** veya sol tık ile doğrudan ana menüye geçebilirsin.
 
-> **Not:** Oyun kayıtları (`saves` klasörü) Windows paketinde `YuggLord.exe` dosyasının bulunduğu yerde, macOS paketinde ise `~/Library/Application Support/YuggLord/saves` konumunda otomatik olarak oluşturulur.
+> **Not:** Oyun kayıtları (`saves` klasörü) Windows paketinde `%APPDATA%\YuggLord\saves`, macOS paketinde ise `~/Library/Application Support/YuggLord/saves` konumunda otomatik olarak oluşturulur. Yeni sürüm kayıtları kendiliğinden bulur. v0.5.4 ve öncesinde kayıtlar Windows'ta `YuggLord.exe` yanındaydı: eski `saves` klasörünü yeni `YuggLord.exe` yanına koyup oyunu aç; oyun onları yeni yere kopyalar.
 
 ## Kaynak Koddan Çalıştırma (Geliştiriciler)
 
@@ -53,7 +53,7 @@ Geliştirme yapmak veya kaynak koddan derlemek için **JDK 21** ve **Maven** kur
 
 ## İlk sunudan yükselişe
 
-Bir Lord seç. **Tab** ile İşçiler panelini açıp **Sunak taşıyıcısı** satırında `+` düğmesine bas. Taşıyıcı eksik malzemeyi depodan alır. Sağdaki panelde kotayı, sabır sayacını ve bir sonraki ödülü izleyebilirsin.
+Bir Lord seç. Her yeni oyunun haritası farklıdır. **Tab** ile İşçiler panelini açıp **Sunak taşıyıcısı** satırında `+` düğmesine bas. Taşıyıcı eksik malzemeyi depodan alır. Sağdaki panelde kotayı, sabır sayacını ve bir sonraki ödülü izleyebilirsin.
 
 ![Üç kadim Lord: Korhan, Taşata ve Morya](docs/lordlar.png)
 
@@ -85,7 +85,7 @@ Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır
 | Sağ tık, Esc | Yerleştirmeyi iptal et veya paneli kapat. Panel kapalıyken Esc menüyü açar. |
 | F5 | Oynanan yuvaya kaydet (yeni oyunda yuva sorar) |
 
-Üç kayıt yuvası ve ayrı bir otomatik kayıt vardır. Oyun 3 dakikada bir ve her sunudan sonra kendiliğinden kaydeder; kaydedilmemiş ilerleme varken pencere kapatılırsa, ana menüye dönülürse ya da yeni oyun başlatılırsa önce sorar. Esc duraklatma menüsünü açar; kaydetme ve yükleme ekranları oradadır, ana menüde ise **Devam Et** düğmesi kayıtları listeler. Dosyalar `saves` klasöründedir: `colony.dat` (1. yuva), `colony-2.dat`, `colony-3.dat` ve `autosave.dat`. Klasör kaynak sürümde proje kökünde, Windows paketinde `YuggLord.exe` yanında, macOS paketinde `~/Library/Application Support/YuggLord/` altındadır.
+Üç kayıt yuvası ve ayrı bir otomatik kayıt vardır. Yeni bir koloni otomatik kaydedilince önceki koloninin otomatik kaydı silinmez, yükleme ekranında ayrı bir satırda durur. Oyun 3 dakikada bir ve her sunudan sonra kendiliğinden kaydeder; kaydedilmemiş ilerleme varken pencere kapatılırsa, ana menüye dönülürse ya da yeni oyun başlatılırsa önce sorar. Esc duraklatma menüsünü açar; kaydetme ve yükleme ekranları oradadır, ana menüde ise **Devam Et** düğmesi kayıtları listeler. Dosyalar `saves` klasöründedir: `colony.dat` (1. yuva), `colony-2.dat`, `colony-3.dat`, `autosave.dat` ve `autosave-prev.dat`. Klasör kaynak sürümde proje kökünde, Windows paketinde `%APPDATA%\YuggLord\` altında, macOS paketinde `~/Library/Application Support/YuggLord/` altındadır.
 
 **Ayarlar** hem ana menüde hem duraklatma menüsündedir: ses, tam ekran, ızgara, arayüz ve yazı boyutu, renk körlüğü paleti, dil (Türkçe, İngilizce) ve tuş atama. İlk açılışta dil bilgisayarın diline göre seçilir. Seçimler `saves/settings.properties` dosyasında kalır. Yukarıdaki tablo varsayılan tuşları gösterir; Esc, F11, yön tuşları ve sol Shift sabittir.
 

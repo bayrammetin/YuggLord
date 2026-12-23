@@ -346,6 +346,8 @@ jobs:
           - **`YuggLord-Windows-x64.zip`** dosyasını indirip tüm içeriğiyle birlikte yazma izni olan bir klasöre çıkarın ve `YuggLord.exe` dosyasına çift tıklayın.
           - Uygulama imzasız olduğu için SmartScreen uyarısı çıkarsa **Ek bilgi → Yine de çalıştır** seçeneğini kullanın.
 
+          - Kayıtlar `%APPDATA%\YuggLord\saves` klasöründedir. v0.5.4 veya öncesinden geçiyorsanız eski `saves` klasörünü yeni `YuggLord.exe` yanına koyup oyunu açın; oyun kayıtları kopyalar.
+
           ### macOS (Apple Silicon & Intel)
           - **Apple Silicon (M1 / M2 / M3 / M4):** **`YuggLord-macOS-arm64.dmg`**
           - **Intel Mac:** **`YuggLord-macOS-x64.dmg`**

@@ -317,6 +317,7 @@ public final class StorageManager implements java.io.Serializable {
     /**
      * Belirtilen slottaki Depo binasını veya depo şantiyesini yıkar (Kolonideki son tamamlanmış depo yıkılamaz).
      * İçindeki ürünleri kalan en yakın depolara aktarır; tamamlanmışsa bedelin %50'sini, şantiyeyse teslim edilenin %100'ünü iade eder.
+     * Stok ve iade kalan depolara sığmıyorsa hiçbir şey yapmadan false döner.
      */
     public boolean demolishStorage(Game g, int slot) {
         if (slot < 0 || slot >= storageCount) {
@@ -326,23 +327,13 @@ public final class StorageManager implements java.io.Serializable {
         if (wasBuilt && getBuiltStorageCount() <= 1) {
             return false;
         }
+        if (demolishSpaceAvailable(slot) < demolishSpaceNeeded(slot)) {
+            return false;
+        }
         int wx = worldX[slot];
         int wy = worldY[slot];
-        byte lvl = levels[slot];
-        int refundMarble;
-        int refundBasalt;
-        if (wasBuilt) {
-            int invested = paidCost(slot);
-            for (byte l = 1; l < lvl; l++) {
-                invested += getEffectiveUpgradeCost(l);
-            }
-            refundMarble = invested / 2;
-            refundBasalt = invested / 2;
-        } else {
-            int buildCost = paidCost(slot);
-            refundMarble = Math.max(0, buildCost - marbleNeed[slot]);
-            refundBasalt = Math.max(0, buildCost - basaltNeed[slot]);
-        }
+        int refundMarble = demolishRefund(slot, marbleNeed[slot]);
+        int refundBasalt = demolishRefund(slot, basaltNeed[slot]);
 
         int baseIdx = slot * MAX_ITEM_TYPES;
         for (int k = 0; k < MAX_ITEM_TYPES; k++) {
@@ -411,6 +402,24 @@ public final class StorageManager implements java.io.Serializable {
 
         g.people.onStorageDemolished(slot, last);
         return true;
+    }
+
+    private int demolishRefund(int slot, int stillNeeded) {
+        int invested = paidCost(slot);
+        if (!built[slot]) return Math.max(0, invested - stillNeeded);
+        for (byte l = 1; l < levels[slot]; l++) invested += getEffectiveUpgradeCost(l);
+        return invested / 2;
+    }
+
+    /** Depo yıkılınca diğer depolara gidecek toplam miktar: içindeki stok ve iade. */
+    public int demolishSpaceNeeded(int slot) {
+        checkSlot(slot);
+        return totalStored[slot] + demolishRefund(slot, marbleNeed[slot]) + demolishRefund(slot, basaltNeed[slot]);
+    }
+
+    /** Bu depo dışındaki depolarda kalan yer. */
+    public int demolishSpaceAvailable(int slot) {
+        return getTotalRemainingSpaceAcrossAll() - getRemainingSpace(slot);
     }
 
     public static int getCapacityForLevel(byte level) {

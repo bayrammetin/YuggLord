@@ -110,13 +110,17 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **6.5 — Belgelerin Güncellenmesi:**
   - Aşama 2.2'de eklenen kanal, ray ve vagon sistemi sonradan oyundan kaldırıldı. `ARCHITECTURE.md`, `README.md` (4. adım) ve `assets/ART.md` içindeki eski anlatımın temizlenmesi.
   - README'deki sunu ödülleri ile test sayısının güncel oyuna göre düzeltilmesi.
+- [x] **6.5b — Hata Düzeltmeleri:**
+  - Depolar doluyken yıkım, tarif değişimi ve harabe ödülünde malzeme kaybının önlenmesi.
+  - Kan Mucizesi'nin sabrı durdurmak yerine yarı hıza indirmesi.
+  - Her yeni oyunda farklı ve adil başlangıçlı harita.
+  - Windows kayıtlarının oyun klasöründen bağımsız olması ve önceki koloninin otomatik kaydının korunması.
 - [ ] **6.6 — Gömülü Yazı Tipi:**
   - Türkçe destekli, açık lisanslı bir yazı tipinin lisans dosyasıyla birlikte eklenmesi; `Art.pickFont` işlevinin sistem yazı tiplerine bağlı kalmaması.
   - Yazı tipi dosyası proje sahibinin onayıyla indirilir.
 - [ ] **6.7 — Tanıtım:** 30 saniyelik oynanış videosu, ekran görüntüleri ve itch.io sayfa metni. Sayfanın yayımlanması ayrı onay ister.
 - [ ] **6.8 — Yayın Öncesi Denemeler:**
   - Gerçek tam ekran geçişi, Windows'ta çalıştırma, GitHub'daki otomatik derleme ve paketlenmiş uygulamalar henüz denenmedi.
-  - Bütün depolar doluyken yıkım iadesinin sığmayan kısmı kayboluyor, bildirim ise iade edildiğini söylüyor; düzeltilmesi.
 
 ---
 
