@@ -52,17 +52,7 @@ jobs:
           path: build/YuggLord-Windows-x64.zip
 
   build-macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15-intel
-            arch: arm64
-            mach: arm64
-          - os: macos-15-intel
-            arch: x64
-            mach: x86_64
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15-intel
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -111,75 +101,56 @@ jobs:
           echo "app_version=$CLEAN" >> "$GITHUB_OUTPUT"
           echo "Using app_version=$CLEAN"
 
-      - name: Package macOS app and DMG
+      - name: Package and verify macOS x64 and arm64
         run: |
           set -euo pipefail
           chmod +x package_macos.sh run_preview_macos.sh
           mkdir -p build
-          if ! ./package_macos.sh \
-            --dest build/release-mac \
-            --arch "${{ matrix.arch }}" \
-            --version "${{ steps.ver.outputs.app_version }}" \
-            --dmg "build/YuggLord-macOS-${{ matrix.arch }}.dmg" 2>&1 | tee build/package-macos.log; then
-            LAST_LINES="$(tail -n 15 build/package-macos.log | tr '\r' ' ' | tr '\n' ' ')"
-            echo "::error title=package_macos.sh failed::${LAST_LINES}"
-            exit 1
-          fi
 
-      - name: Verify macOS bundle architecture and native jars
-        run: |
-          set -euo pipefail
-          APP="build/release-mac/YuggLord.app"
-          LAUNCHER="$APP/Contents/MacOS/YuggLord"
-          APP_DIR="$APP/Contents/app"
+          verify_bundle() {
+            local ARCH="$1"
+            local MACH="$2"
+            local APP="$3"
+            local LAUNCHER="$APP/Contents/MacOS/YuggLord"
+            local RUNTIME_HOME="$APP/Contents/runtime/Contents/Home"
+            local LIBJVM="$RUNTIME_HOME/lib/server/libjvm.dylib"
+            local APP_DIR="$APP/Contents/app"
+            local CFG_FILE="$APP_DIR/YuggLord.cfg"
 
-          file "$LAUNCHER"
-          file "$LAUNCHER" | grep -q "${{ matrix.mach }}"
+            file "$LAUNCHER"
+            file "$LAUNCHER" | grep -q "$MACH"
+            file "$LIBJVM"
+            file "$LIBJVM" | grep -q "$MACH"
 
-          LIBJVM="$APP/Contents/runtime/Contents/Home/lib/server/libjvm.dylib"
-          file "$LIBJVM"
-          file "$LIBJVM" | grep -q "${{ matrix.mach }}"
-
-          if find "$APP_DIR" -name '*natives-windows*' -o -name '*natives-linux*' | grep -q .; then
-            echo "ERROR: Found non-macOS native jars in $APP_DIR" >&2
-            exit 1
-          fi
-
-          if [[ "${{ matrix.arch }}" == "arm64" ]]; then
-            test -f "$APP_DIR/lwjgl-3.3.3-natives-macos-arm64.jar"
-            if find "$APP_DIR" -name '*-natives-macos.jar' | grep -q .; then
-              echo "ERROR: Found x64 macOS native jar in arm64 bundle" >&2
+            if find "$APP_DIR" -name '*natives-windows*' -o -name '*natives-linux*' | grep -q .; then
+              echo "ERROR: Found non-macOS native jars in $APP_DIR" >&2
               exit 1
             fi
-          else
-            test -f "$APP_DIR/lwjgl-3.3.3-natives-macos.jar"
-            if find "$APP_DIR" -name '*-natives-macos-arm64.jar' | grep -q .; then
-              echo "ERROR: Found arm64 macOS native jar in x64 bundle" >&2
-              exit 1
+            if [[ "$ARCH" == "arm64" ]]; then
+              test -f "$APP_DIR/lwjgl-3.3.3-natives-macos-arm64.jar"
+              if find "$APP_DIR" -name '*-natives-macos.jar' | grep -q .; then
+                echo "ERROR: Found x64 macOS native jar in arm64 bundle" >&2
+                exit 1
+              fi
+            else
+              test -f "$APP_DIR/lwjgl-3.3.3-natives-macos.jar"
+              if find "$APP_DIR" -name '*-natives-macos-arm64.jar' | grep -q .; then
+                echo "ERROR: Found arm64 macOS native jar in x64 bundle" >&2
+                exit 1
+              fi
             fi
-          fi
-          echo "Bundle architecture and native jars verified."
 
-      - name: Verify bundled runtime, launcher config, save path, headless AWT fonts, GameSave
-        run: |
-          set -euo pipefail
-          APP="build/release-mac/YuggLord.app"
-          RUNTIME_HOME="$APP/Contents/runtime/Contents/Home"
-          APP_DIR="$APP/Contents/app"
-          CFG_FILE="$APP_DIR/YuggLord.cfg"
-          TMP_VERIFY="$(mktemp -d)"
-          trap 'rm -rf "$TMP_VERIFY"' EXIT
-          mkdir -p "$TMP_VERIFY/com/yugglord/preview" build
+            test -f "$LIBJVM"
+            grep -q "java.desktop" "$RUNTIME_HOME/release"
+            grep -q "jdk.unsupported" "$RUNTIME_HOME/release"
+            grep -q "jdk.charsets" "$RUNTIME_HOME/release"
+            grep -q -- "-XstartOnFirstThread" "$CFG_FILE"
+            grep -q -- "-Djava.awt.headless=true" "$CFG_FILE"
 
-          test -f "$RUNTIME_HOME/lib/server/libjvm.dylib"
-          grep -q "java.desktop" "$RUNTIME_HOME/release"
-          grep -q "jdk.unsupported" "$RUNTIME_HOME/release"
-          grep -q "jdk.charsets" "$RUNTIME_HOME/release"
-          grep -q -- "-XstartOnFirstThread" "$CFG_FILE"
-          grep -q -- "-Djava.awt.headless=true" "$CFG_FILE"
-          echo "Embedded runtime modules and launcher config OK."
-
-          cat > "$TMP_VERIFY/com/yugglord/preview/MacBundleVerify.java" <<'EOF'
+            local TMP_VERIFY
+            TMP_VERIFY="$(mktemp -d)"
+            mkdir -p "$TMP_VERIFY/com/yugglord/preview"
+            cat > "$TMP_VERIFY/com/yugglord/preview/MacBundleVerify.java" <<'EOF'
           package com.yugglord.preview;
 
           import com.yugglord.world.Game;
@@ -240,27 +211,45 @@ jobs:
           }
           EOF
 
-          if ! javac -encoding UTF-8 --release 21 -cp "$APP_DIR/*" -d "$TMP_VERIFY" "$TMP_VERIFY/com/yugglord/preview/MacBundleVerify.java" 2>&1 | tee build/verify-macos.log; then
-            LAST_LINES="$(tail -n 15 build/verify-macos.log | tr '\r' ' ' | tr '\n' ' ')"
-            echo "::error title=MacBundleVerify compile failed::${LAST_LINES}"
-            exit 1
-          fi
-          if ! java --limit-modules java.base,java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets \
-            -XstartOnFirstThread -Djava.awt.headless=true \
-            -Djpackage.app-path=/Applications/YuggLord.app/Contents/MacOS/YuggLord \
-            -cp "$TMP_VERIFY:$APP_DIR/*" com.yugglord.preview.MacBundleVerify 2>&1 | tee build/verify-macos.log; then
-            LAST_LINES="$(tail -n 15 build/verify-macos.log | tr '\r' ' ' | tr '\n' ' ')"
-            echo "::error title=MacBundleVerify failed::${LAST_LINES}"
-            exit 1
-          fi
+            if ! javac -encoding UTF-8 --release 21 -cp "$APP_DIR/*" -d "$TMP_VERIFY" "$TMP_VERIFY/com/yugglord/preview/MacBundleVerify.java" 2>&1 | tee "build/verify-$ARCH.log"; then
+              LAST_LINES="$(tail -n 15 "build/verify-$ARCH.log" | tr '\r' ' ' | tr '\n' ' ')"
+              echo "::error title=MacBundleVerify compile failed ($ARCH)::${LAST_LINES}"
+              rm -rf "$TMP_VERIFY"
+              exit 1
+            fi
+            if ! java --limit-modules java.base,java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets \
+              -XstartOnFirstThread -Djava.awt.headless=true \
+              -Djpackage.app-path=/Applications/YuggLord.app/Contents/MacOS/YuggLord \
+              -cp "$TMP_VERIFY:$APP_DIR/*" com.yugglord.preview.MacBundleVerify 2>&1 | tee "build/verify-$ARCH.log"; then
+              LAST_LINES="$(tail -n 15 "build/verify-$ARCH.log" | tr '\r' ' ' | tr '\n' ' ')"
+              echo "::error title=MacBundleVerify failed ($ARCH)::${LAST_LINES}"
+              rm -rf "$TMP_VERIFY"
+              exit 1
+            fi
+            rm -rf "$TMP_VERIFY"
+            echo "Verified macOS $ARCH bundle."
+          }
 
-      - name: Smoke test launcher (--intro-check)
-        if: matrix.arch == 'x64'
+          if ! ./package_macos.sh --dest build/release-mac-x64 --arch x64 --version "${{ steps.ver.outputs.app_version }}" --dmg build/YuggLord-macOS-x64.dmg 2>&1 | tee build/package-macos-x64.log; then
+            LAST_LINES="$(tail -n 15 build/package-macos-x64.log | tr '\r' ' ' | tr '\n' ' ')"
+            echo "::error title=package_macos.sh failed (x64)::${LAST_LINES}"
+            exit 1
+          fi
+          verify_bundle x64 x86_64 build/release-mac-x64/YuggLord.app
+
+          if ! ./package_macos.sh --dest build/release-mac-arm64 --arch arm64 --version "${{ steps.ver.outputs.app_version }}" --dmg build/YuggLord-macOS-arm64.dmg 2>&1 | tee build/package-macos-arm64.log; then
+            LAST_LINES="$(tail -n 15 build/package-macos-arm64.log | tr '\r' ' ' | tr '\n' ' ')"
+            echo "::error title=package_macos.sh failed (arm64)::${LAST_LINES}"
+            exit 1
+          fi
+          verify_bundle arm64 arm64 build/release-mac-arm64/YuggLord.app
+
+      - name: Smoke test x64 launcher (--intro-check)
         run: |
           python3 - <<'PY'
           import os, subprocess, sys
 
-          launcher = os.path.abspath("build/release-mac/YuggLord.app/Contents/MacOS/YuggLord")
+          launcher = os.path.abspath("build/release-mac-x64/YuggLord.app/Contents/MacOS/YuggLord")
           fatal_markers = [
               "UnsatisfiedLinkError",
               "HeadlessException",
@@ -289,8 +278,6 @@ jobs:
                   print(f"Smoke test rendered {intro_png} ({os.path.getsize(intro_png)} bytes)")
               else:
                   print("WARNING: build/intro0.png not produced (likely headless CI display limit).")
-                  if proc.returncode != 0:
-                      print("Non-zero exit tolerated only if display creation is unavailable on headless VM.")
           except subprocess.TimeoutExpired as exc:
               out = ((exc.stdout or b"") if isinstance(exc.stdout, bytes) else (exc.stdout or ""))
               err = ((exc.stderr or b"") if isinstance(exc.stderr, bytes) else (exc.stderr or ""))
@@ -308,11 +295,17 @@ jobs:
                       sys.exit(1)
           PY
 
-      - name: Upload macOS artifact
+      - name: Upload macOS x64 artifact
         uses: actions/upload-artifact@v4
         with:
-          name: YuggLord-macOS-${{ matrix.arch }}
-          path: build/YuggLord-macOS-${{ matrix.arch }}.dmg
+          name: YuggLord-macOS-x64
+          path: build/YuggLord-macOS-x64.dmg
+
+      - name: Upload macOS arm64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YuggLord-macOS-arm64
+          path: build/YuggLord-macOS-arm64.dmg
 
   publish-release:
     runs-on: ubuntu-latest
@@ -331,6 +324,7 @@ jobs:
       - name: Create or update GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
           INPUT_TAG: ${{ inputs.release_tag }}
@@ -364,12 +358,20 @@ jobs:
           - Kayıt dosyaları macOS'ta `~/Library/Application Support/YuggLord/saves/colony.dat` konumuna kaydedilir.
           EOF
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-assets/* --clobber
-            gh release edit "$TAG" --notes-file notes.md
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if ! (gh release upload "$TAG" release-assets/* --clobber --repo "$GITHUB_REPOSITORY" && gh release edit "$TAG" --notes-file notes.md --repo "$GITHUB_REPOSITORY") 2>&1 | tee publish.log; then
+              LAST_LINES="$(tail -n 15 publish.log | tr '\r' ' ' | tr '\n' ' ')"
+              echo "::error title=gh release update failed::${LAST_LINES}"
+              exit 1
+            fi
           else
-            gh release create "$TAG" release-assets/* \
+            if ! gh release create "$TAG" release-assets/* \
+              --repo "$GITHUB_REPOSITORY" \
               --title "Yugg Lord $TAG (Windows & macOS)" \
               --notes-file notes.md \
-              --latest
+              --latest 2>&1 | tee publish.log; then
+              LAST_LINES="$(tail -n 15 publish.log | tr '\r' ' ' | tr '\n' ' ')"
+              echo "::error title=gh release create failed::${LAST_LINES}"
+              exit 1
+            fi
           fi
