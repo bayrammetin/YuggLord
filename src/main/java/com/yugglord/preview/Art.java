@@ -20,7 +20,7 @@ final class Art {
             dirts = new TextureRegion[3], stones = new TextureRegion[3],
             foliage = new TextureRegion[7], stoneInner = new TextureRegion[4];
     final TextureRegion[][] stoneEdges = new TextureRegion[2][16];
-    final TextureRegion white, dirt, stone, cave, altar, glow, smokePuff, spark;
+    final TextureRegion white, dirt, stone, cave, altar, glow, smokePuff, spark, buildingPad, contactShadow;
     final TextureRegion[][] glyphs = new TextureRegion[4][9000];
     final int[][] advances = new int[4][9000];
     final Texture texture;
@@ -139,6 +139,39 @@ final class Art {
             sparkImg.setRGB(i,j,((int)(255*a)<<24)|0xffffff);
         }
         spark = add(sparkImg,16,16);
+        BufferedImage padImg = new BufferedImage(48,48,BufferedImage.TYPE_INT_ARGB);
+        for(int j=0;j<48;j++) for(int i=0;i<48;i++){
+            int h=(i*73856093)^(j*19349663);
+            h=(h^(h>>>13))*1274126177;
+            int n=(h>>>24)&255;
+            double ex=Math.min(i,47-i), ey=Math.min(j,47-j);
+            double corner=0;
+            if(ex<5 && ey<5) corner=Math.max(0,5-Math.hypot(5-ex,5-ey));
+            double edge=Math.min(Math.min(ex,ey),Math.min(ex,ey)-corner+ (corner>0?0:5));
+            double fade=Math.max(0,Math.min(1,(Math.min(ex,ey)+0.5)/4.5));
+            if(ex<5 && ey<5){
+                double rCorner=Math.hypot(4.5-ex,4.5-ey);
+                fade=Math.max(0,Math.min(1,(5.0-rCorner)/3.2));
+            }
+            boolean bevel=edge>=3 && edge<=4.5;
+            int cr=56+(n%15)-(bevel?7:0);
+            int cg=50+(n%13)-(bevel?6:0);
+            int cb=44+(n%12)-(bevel?5:0);
+            int alpha=(int)Math.round((bevel?162:145)*fade);
+            if(alpha>0) padImg.setRGB(i,j,(alpha<<24)|(cr<<16)|(cg<<8)|cb);
+        }
+        buildingPad = add(padImg,48,48);
+        BufferedImage shadowImg = new BufferedImage(64,48,BufferedImage.TYPE_INT_ARGB);
+        for(int j=0;j<48;j++) for(int i=0;i<64;i++){
+            double nx=(i-31.5)/29.0, ny=(j-23.5)/20.0;
+            double ell=Math.hypot(nx,ny);
+            double dia=Math.abs(nx)*0.85+Math.abs(ny)*0.85;
+            double d=ell*0.55+dia*0.45;
+            double a=Math.max(0.0,1.0-d);
+            int alpha=(int)Math.round(255.0*a*a*0.72);
+            if(alpha>0) shadowImg.setRGB(i,j,(alpha<<24)|0x080a10);
+        }
+        contactShadow = add(shadowImg,64,48);
         pen.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         makeFont(SMALL,new Font("Segoe UI",Font.BOLD,13));
         makeFont(BODY,new Font("Segoe UI",Font.BOLD,16));

@@ -160,7 +160,8 @@ public final class MapPreviewApp extends Playfield {
     }
 
     @Override public void resize(int width,int height){
-        if(intro!=null)intro.resize(width,height);
+        if(introActive && intro!=null)intro.resize(width,height);
+        else if(width>0 && height>0)Gdx.gl.glViewport(0,0,Gdx.graphics.getBackBufferWidth(),Gdx.graphics.getBackBufferHeight());
     }
 
     @Override public void pause(){
@@ -307,6 +308,7 @@ public final class MapPreviewApp extends Playfield {
         }
         shakePxX=(menu || capture>=0)?0f:vfx.shakeX();
         shakePxY=(menu || capture>=0)?0f:vfx.shakeY();
+        Gdx.gl.glViewport(0,0,Gdx.graphics.getBackBufferWidth(),Gdx.graphics.getBackBufferHeight());
         ScreenUtils.clear(.033f,.047f,.078f,1f);
         batch.begin();
         renderWorld(menu?-1:placing);
