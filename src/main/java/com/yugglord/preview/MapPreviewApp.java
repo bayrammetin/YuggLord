@@ -170,6 +170,7 @@ public final class MapPreviewApp extends Playfield {
         offeringDone=false;
         slots.resetAutosaveTimer();
         g=next;
+        Guide.advance(next);
         discardProgress();
         win=false;
         selected=0;
@@ -351,7 +352,7 @@ public final class MapPreviewApp extends Playfield {
         panel=tab;
         placing=dropdown=-1;
         int panelW=tab==STOCK?416:392;
-        px=HudLayout.defaultPanelX(Math.max(HudLayout.MIN_VIRTUAL_W,w),panelW,logExpanded);
+        px=HudLayout.defaultPanelX(Math.max(HudLayout.MIN_VIRTUAL_W,w),panelW,logExpanded || Guide.active(g));
         py=68;
         dragging=false;
     }
@@ -439,6 +440,10 @@ public final class MapPreviewApp extends Playfield {
             escUsed=true;
         }
         if(clicked && !halted())touched=true;
+        if(Guide.active(g) && !halted() && Guide.advance(g)){
+            cue(2);
+            if(!Guide.active(g))flash("Rehber tamamlandı • Şimdi yapıya üretim işçisi ata");
+        }
         layout();
         float halfW=(w*.5f)/tile, halfH=(h*.5f)/tile;
         audio.consumeEvents(g,capture<0 && !halted() && !g.gameOver,cx,cy,halfW,halfH);
@@ -630,6 +635,7 @@ public final class MapPreviewApp extends Playfield {
             int nextY=centerWrapped(Blessings.DESC1[id],x+cw/2,cardY+188,textMaxW,18,SMALL,TEXT);
             centerWrapped(Blessings.DESC2[id],x+cw/2,nextY+8,textMaxW,18,SMALL,MUTED);
             if(hot)skin.drawPanelGlowFrame(batch,h,x,cardY,cw,ch,accent);
+            if(guideAt(Guide.PICK_BLESSING))guideGlow(x+28,cardY+ch-52,cw-56,36);
             boolean pressed=button("SEÇ  ["+(i+1)+"]",x+28,cardY+ch-52,cw-56,36,accent,hot);
             if(pressed || hit(x,cardY,cw,ch) || (!overlay.isOpen() && i<keyCodes.length && key(keyCodes[i]))){
                 if(g.chooseBlessing(id)){
@@ -732,11 +738,15 @@ public final class MapPreviewApp extends Playfield {
                 }
             }
         }
+        boolean needStone=Guide.shortOfStone(g);
+        if((guideAt(Guide.ASSIGN_WORKER) || guideAt(Guide.ASSIGN_HAULER) || needStone) && panel!=WORK)guideGlow(dockX+14,dockY+11,dockBtnW,36);
+        if(guideAt(Guide.FIRST_BUILDING) && !needStone && panel!=BUILD && placing<0)guideGlow(dockX+14+dockBtnStep,dockY+11,dockBtnW,36);
         if(hover(dockX-28,dockY,dockW+56,dockH))clicked=false;
         if(mode>0)tag(MODES[mode]+"   •   "+new String[]{"","Yugg ve ocaklar","Hareketli yükler","Kriz ve fauna","İtaat ve üretim"}[mode],w/2,102,TINT[mode]);
         overPanel=false;
         eventLogWidget();
         minimapWidget();
+        if(Guide.active(g))guideCard();
         if(layer==LAYER_PANEL)clicked=true;
         if(panel!=0)management();
         if(layer==LAYER_AUDIO)clicked=true;
@@ -848,6 +858,37 @@ public final class MapPreviewApp extends Playfield {
             overPanel=true;
             clicked=false;
         }
+    }
+
+    private boolean guideAt(byte step){return g.guideStep==step;}
+
+    /** Rehberin gösterdiği düğmenin çevresinde yavaşça yanıp sönen çerçeve. */
+    private void guideGlow(int x,int y,int a,int b){
+        float pulse=.45f+.55f*(.5f+.5f*(float)Math.sin(animTime*5f));
+        fill(x,y,a,b,0xffe9a8,pulse*.10f);
+        for(int i=1;i<=3;i++){
+            float alpha=pulse*(1.1f-i*.25f);
+            fill(x-i,y-i,a+2*i,1,0xffe9a8,alpha);
+            fill(x-i,y+b+i-1,a+2*i,1,0xffe9a8,alpha);
+            fill(x-i,y-i+1,1,b+2*i-2,0xffe9a8,alpha);
+            fill(x+a+i-1,y-i+1,1,b+2*i-2,0xffe9a8,alpha);
+        }
+    }
+
+    private void guideCard(){
+        int x=HudLayout.LOG_X,y=HudLayout.LOG_Y+HudLayout.logHeight(logExpanded)+10,cw=HudLayout.LOG_W_EXPANDED;
+        String[] lines=wrapLines(Guide.text(g),cw-28);
+        int ch=70+lines.length*19;
+        card(x,y,cw,ch);
+        label("REHBER   "+(g.guideStep+1)+" / "+Guide.DONE,x+14,y+10,SMALL,MUTED);
+        if(button("Atla",x+cw-66,y+8,54,24,MUTED)){
+            Guide.skip(g);
+            flash("Rehber kapatıldı • F1 ile kontrollere bakabilirsin");
+        }else{
+            label(Guide.TITLES[g.guideStep],x+14,y+33,BODY,GOLD);
+            for(int i=0;i<lines.length;i++)label(lines[i],x+14,y+58+i*19,SMALL,TEXT);
+        }
+        if(hover(x,y,cw,ch)){overPanel=true;clicked=false;}
     }
 
     private void minimapWidget(){
@@ -1079,6 +1120,7 @@ public final class MapPreviewApp extends Playfield {
                 ?HudLayout.demandCompactHeight(rows,showMiracle,d.wrath>0,showStruct,showSacBtn)
                 :HudLayout.demandNormalHeight(rows,showMiracle,d.wrath>0,showStruct,showSacBtn);
         card(x,y,width,height);
+        if(guideAt(Guide.FIRST_OFFERING))guideGlow(x,y,width,height);
         int portSize=compact?46:60;
         skin.drawPortraitFrame(batch,h,x+16,y+(compact?12:16),portSize,art.lords[d.lord]);
         label(DivineDemand.NAMES[d.lord],x+(compact?72:88),y+(compact?10:14),compact?BODY:HEADER,GOLD);
@@ -1414,6 +1456,8 @@ public final class MapPreviewApp extends Playfield {
             skin.drawCounterWell(batch,h,x+260,a,58,28);
             center(""+p.getJobCount(role),x+289,a+4,BODY,TEXT);
             if(button("+",x+320,a,32,28,TEXT) && !p.assignIdleWorkerToJob(role))flash("Boşta Yugg yok");
+            boolean stone=item==RESOURCE_MARBLE || item==RESOURCE_BASALT;
+            if(guideAt(Guide.ASSIGN_WORKER) && item>0 || stone && Guide.shortOfStone(g) || guideAt(Guide.ASSIGN_HAULER) && role==JOB_HAUL_TO_ALTAR)guideGlow(x+320,a,32,28);
         }
         label("Sunak taşıyıcıları kotayı otomatik izler.",x,y+337,SMALL,MUTED);
     }
@@ -1471,6 +1515,7 @@ public final class MapPreviewApp extends Playfield {
             label(Sites.NAMES[t],x+54,a+1,BODY,TEXT);
             String info=t==Sites.FOUNDRY?"Cevher + yakıt → alaşım + cüruf":Sites.INFO[t];
             label(info,x+54,a+23,SMALL,MUTED);
+            if(guideAt(Guide.FIRST_BUILDING) && t==Guide.recommendedSite(g.demand.lord))guideGlow(x+274,a+5,76,32);
             if(button(locked?"1. sunu":cost+" + "+cost,x+274,a+5,76,32,locked?MUTED:MINT)){
                 if(locked)flash("Önce ilk sunuyu tamamla");
                 else if(!g.canAffordBlueprint(cost,cost))

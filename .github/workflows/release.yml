@@ -78,7 +78,7 @@ jobs:
           javac -encoding UTF-8 --release 21 -cp "build/classes:build/lib/*" -d build/classes \
             src/main/java/com/yugglord/preview/*.java \
             src/test/java/com/yugglord/preview/*.java
-          for T in world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest preview.UnitAnimatorTest; do
+          for T in world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest preview.UnitAnimatorTest; do
             java -cp build/classes "com.yugglord.$T"
           done
 

@@ -17,6 +17,8 @@ public final class Game implements Serializable {
     public final DivineDemand demand;
     public long time;
     public int ancientLoreCount;
+    /** Başlangıç rehberinin adımı (Guide). */
+    public byte guideStep;
     public static final String[] HAZARDS = {"", "Gaz sızıntısı", "Magma cebi", "Su baskını"};
     public static final String[] RUIN_NAMES = {"Kadim Mahzen", "Rünlü Dikilitaş", "Sönmüş Kadim Ocak"};
     public static final String[] RUIN_LORE = {
