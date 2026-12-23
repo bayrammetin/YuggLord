@@ -38,16 +38,28 @@ Oyun Java 21 ile yazılmıştır. [MapPreviewApp](src/main/java/com/yugglord/pre
 
 [StorageManager](src/main/java/com/yugglord/world/StorageManager.java) en fazla 64 depo binasının ürün miktarını düz bir dizide saklar. Oyuncu başlangıçtaki `(35, 32)` deposuna ek olarak haritada yeni depolar inşa edebilir (`15` mermer ve `15` bazalt). Seviyelere göre depo başına kapasite 500, 1.500 ve 5.000 birimdir; yükseltmeler sırasıyla `20` ve `40` mermer/bazalt harcar. İşçiler, üretim binaları ve maden taşıyıcıları en yakın uygun depoyu kullanır. `Game.stockLimit` toplam koloni kapasitesine göre ürün başına hedef stok belirler. Yapılar, madenler ve (son kalan depo hariç) depolar yıkıldığında harcanan kaynağın %50'si iade edilir; yıkılan deponun stoku kalan depolara aktarılır.
 
-[Sites](src/main/java/com/yugglord/world/Sites.java) konum, tarif, şantiye ilerlemesi, duraklatma durumu ve cüruf miktarını tutar. Yeni kurulan yapılar, madenler ve ek depolar önce şantiye olarak yerleşir; Yugg'lar depolardan mermer ve bazalt taşıyıp inşa çalışmasını bitirene kadar yapı etkinleşmez. Üretim işçileri tamamlanmış uygun yapılar arasında sırayla dolaşır; depodan girdiyi alır, yapıda 40 adım çalışır ve çıktıyı depoya taşırlar.
+[Sites](src/main/java/com/yugglord/world/Sites.java) konum, tarif, şantiye ilerlemesi, duraklatma durumu ve cüruf miktarını tutar. Yeni kurulan yapılar, madenler ve ek depolar önce şantiye olarak yerleşir; Yugg'lar depolardan mermer ve bazalt taşıyıp inşa çalışmasını bitirene kadar yapı etkinleşmez. Üretim işçileri tamamlanmış uygun yapılar arasında sırayla dolaşır; depodan girdiyi alır, yapıda tarifin süresi kadar çalışır ve çıktıyı depoya taşırlar.
 
-| Yapı | Girdi | Çıktı |
-|---|---|---|
-| Dökümhane | 4 bakır | 2 saf bakır ve 1 cüruf |
-| Taş atölyesi | 4 bazalt | 2 bazalt blok |
-| İmbik | 4 mantar | Seçime göre 2 likör, merhem veya biyoyakıt |
-| Mantar bağı | Kayalık veya mağara yakınında boş kare | 6 mantar, çift hasatla 12 |
+| Yapı | Girdi | Yakıt | Çıktı | Süre (adım) |
+|---|---|---:|---|---:|
+| Dökümhane S1 | 4 bakır | 1 | 2 saf bakır | 65 |
+| Dökümhane S1 | 2 bakır, 2 kalay | 1 | 2 bronz | 105 |
+| Dökümhane S2 | 2 demir, 2 kömür | 1 | 2 çelik | 140 |
+| Dökümhane S3 | 2 bramit, 2 ramtin | 2 | 2 kadim alaşım | 185 |
+| Taş atölyesi | 4 bazalt | – | 2 bazalt blok | 65 |
+| İmbik | 4 mantar | – | Seçime göre 2 likör, merhem veya biyoyakıt | 65 (merhem 100) |
+| Mantar bağı | Kayalık veya mağara yakınında boş kare | – | 6 mantar | 65 |
 
-Dört birim cüruf birikince dökümhane tıkanır ve durur. Biriken cüruf uzaktan silinmez; Yugg'lar tarafından dökümhaneden sırtlanıp tamamlanmış bir Atık Sahasına fiziksel olarak taşınır.
+Yakıt olarak kömür veya biyoyakıt kullanılır; ikisi de yoksa dökümhane durur. Dökümhanenin S2 yükseltmesi 25, S3 yükseltmesi 50 mermer ve aynı miktarda bazalt harcar. Her eritme 1 cüruf bırakır.
+
+Tablo temel değerleri gösterir. Lord seçimi ve lütuflar bunları değiştirir:
+
+- **Korhan:** Dökümhane daha hızlı çalışır (44, 72, 96 ve 125 adım), her eritme 2 cüruf bırakır.
+- **Taşata:** Taş atölyesi 3 blok verir.
+- **Morya:** İmbik 3 ürün verir ve daha hızlı çalışır (48 adım, merhem 80). Mantar bağının verimi %50 artar.
+- **Lütuflar:** Çift Hasat lütfu mantar bağının temel verimini 12’ye çıkarır. Diğer lütuflar [Blessings](src/main/java/com/yugglord/world/Blessings.java) içindedir.
+
+Dört birim cüruf birikince dökümhane tıkanır ve durur; Yüksek Fırınlar lütfu bu sınırı altıya çıkarır. Biriken cüruf uzaktan silinmez; Yugg'lar tarafından dökümhaneden sırtlanıp tamamlanmış bir Atık Sahasına fiziksel olarak taşınır.
 
 ## Maden ve taşıma
 
@@ -78,7 +90,18 @@ Hızlı Binekler lütfu binek yükünü 10 birim, binek hızını %35 artırır.
 
 ## Sunu ve kayıt
 
-[DivineDemand](src/main/java/com/yugglord/world/DivineDemand.java) Lord seçimine ve [CentralAltar](src/main/java/com/yugglord/world/CentralAltar.java) üzerindeki tamamlanan dönem sayısına göre kotaları belirler. Sunak taşıyıcıları yeni yük alırken yoldaki miktarı düşer. Teslim anında kota yeniden kontrol edilir. Artan yük depoya döner. [Sunu tablosu](ROADMAP.md#sunu-sırası) altı aşamayı gösterir.
+[DivineDemand](src/main/java/com/yugglord/world/DivineDemand.java) Lord seçimine ve [CentralAltar](src/main/java/com/yugglord/world/CentralAltar.java) üzerindeki tamamlanan dönem sayısına göre kotaları belirler. Sunak taşıyıcıları yeni yük alırken yoldaki miktarı düşer. Teslim anında kota yeniden kontrol edilir. Artan yük depoya döner.
+
+| Sunu | Korhan | Taşata | Morya |
+|---:|---|---|---|
+| 1 | 40 bakır | 40 mermer | 40 mantar |
+| 2 | 40 saf bakır, 55 bazalt | 54 bazalt blok, 70 mermer, 3 yapı | 110 likör, 120 mantar, 1 kurban |
+| 3 | 80 kömür, 75 saf bakır | 80 kömür, 105 bazalt blok, 125 mermer, 5 yapı | 175 kömür, 220 likör, 70 merhem, 2 kurban |
+| 4 | 72 bronz, 85 kalay, 120 bazalt | 105 kalay, 165 bazalt blok, 185 mermer, 7 yapı | 240 kalay, 340 likör, 270 bazalt, 2 kurban |
+| 5 | 84 çelik, 120 demir, 160 bazalt | 135 bramit, 225 bazalt blok, 250 mermer, 10 yapı | 310 bramit, 460 likör, 125 merhem, 3 kurban |
+| 6 | 76 kadim alaşım, 140 ramtin, 210 bazalt | 165 ramtin, 300 bazalt blok, 320 mermer, 14 yapı | 380 ramtin, 620 likör, 420 bazalt, 4 kurban |
+
+Yapı kotasında tamamlanmış her yapı bir, her tapınak iki sayılır. Lord öfkelenirse ek kurban isteyebilir.
 
 [GameSave](src/main/java/com/yugglord/world/GameSave.java) önce geçici bir dosya yazar. Dosya sistemi destekliyorsa kaydı atomik olarak değiştirir. Okuma sırasında sınıf, nesne sayısı, dizi uzunluğu, derinlik ve boyut sınırları uygulanır. Dünya, rastgele sayı üreteci, hareket hâlindeki yükler ve işçiler kayda dahildir. Kamera, menü ve hız ayarı uygulama katmanında kalır.
 
