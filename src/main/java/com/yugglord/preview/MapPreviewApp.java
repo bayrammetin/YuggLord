@@ -1600,7 +1600,7 @@ public final class MapPreviewApp extends Playfield {
             byte sp=f.mountSpecies[m];
             int r=f.mountRider[m];
             icon((sp==Fauna.SPECIES_BEETLE?art.beetle:art.lizard)[0][0],x+2,rowY+2,36);
-            label(Fauna.speciesName(sp)+" #"+(m+1),x+46,rowY,SMALL,TEXT);
+            label(Fauna.speciesName(sp)+" #"+(m+1)+(f.isHarnessed(m)?" +":""),x+46,rowY,SMALL,f.isHarnessed(m)?GOLD:TEXT);
             boolean pack=f.isPackAnimal(m),busy=pack?f.getCargoAmount(m)>0:f.mountBoarded[m];
             String state=pack?(busy?t("hud.tasiyor",f.getCargoAmount(m),getResourceDisplayName(f.getCargoType(m))):t("hud.yuksuz")):r<0?t("hud.otlaktaBosta"):(f.mountBoarded[m]?(t("hud.binici", JOBS[g.people.getJobRole(r)])):t("hud.biniciyeYuruyor"));
             label(truncateToWidth(state,SMALL,152),x+46,rowY+20,SMALL,busy?MINT:MUTED);
@@ -1749,8 +1749,8 @@ public final class MapPreviewApp extends Playfield {
             label(t("hud.yuggLarMalzemeTasiyor"),x,rowY+5,SMALL,GOLD);
         }else if(lvl<3){
             int upCost=s.getEffectiveUpgradeCost(lvl);
-            if(button(t("hud.sYukselt", (lvl+1), upCost, upCost),x,rowY,236,29,MINT)){
-                if(!s.upgradeStorage(slot))flash(t("hud.yukseltmeIcinMermerVe", upCost, upCost));
+            if(button(t("hud.sYukselt", (lvl+1), upCost, upCost)+beams(StorageManager.getUpgradeBeamCost(lvl)),x,rowY,236,29,MINT)){
+                if(!s.upgradeStorage(slot))flash(t("hud.yukseltmeIcinMermerVe", upCost, upCost)+beams(StorageManager.getUpgradeBeamCost(lvl)));
                 else {
                     audio.playUi(SoundSystem.SFX_BUILD);
                     float sxPos=s.getStorageWorldX(slot)+.5f,syPos=s.getStorageWorldY(slot)+.5f;
@@ -1890,6 +1890,8 @@ public final class MapPreviewApp extends Playfield {
         label(t("hud.filtreAciklama"),x,y+38+((j+1)/2)*26+4,SMALL,MUTED);
     }
 
+    private static String beams(int n){return n==0?"":t("hud.kiris",n);}
+
     /** Üretim hedefi ve yapının önceliği. */
     private void siteRules(int x,int y,int i){
         Sites s=g.sites;
@@ -1908,7 +1910,7 @@ public final class MapPreviewApp extends Playfield {
         int t=s.type[selected];
         skin.drawPortraitFrame(batch,h,x+4,y+4,56,art.sites[t]);
         byte prod=s.product[selected];
-        label(t==Sites.FOUNDRY?(t("hud.s3", Sites.NAMES[t], s.level[selected])):Sites.NAMES[t],x+74,y+4,BODY,GOLD);
+        label(t==Sites.FOUNDRY || t==Sites.SHRINE?(t("hud.s3", Sites.NAMES[t], s.level[selected])):Sites.NAMES[t],x+74,y+4,BODY,GOLD);
         label(t==Sites.FOUNDRY || t==Sites.WORKSHOP?Sites.recipeSummary(t,prod):Sites.INFO[t],x+74,y+30,SMALL,MUTED);
         skin.drawDivider(batch,h,x,y+68,352);
         if(!s.built[selected]){
@@ -1978,6 +1980,16 @@ public final class MapPreviewApp extends Playfield {
             demolishY+=42;
         }else if(t==Sites.DUMP)label(t("hud.toplamCuruf", s.waste),x,y+85,BODY,GOLD);
         else label(t==Sites.HOME?t("hud.yatak", g.beds()):t("hud.itaat2", g.obedience),x,y+85,BODY,MINT);
+        if(t==Sites.SHRINE){
+            byte lvl=s.level[selected];
+            if(lvl<Sites.FOUNDRY_MAX_LEVEL){
+                int stones=Sites.upgradeStoneCost(lvl);
+                if(button(t("hud.tapinakYukselt",lvl+1,stones),x,y+124,352,32,GOLD)){
+                    if(s.upgrade(g,selected))audio.playUi(SoundSystem.SFX_BUILD);
+                    else flash(t("hud.anitTasiGerekli",stones));
+                }
+            }else label(t("hud.maksimumSeviyeS", Sites.FOUNDRY_MAX_LEVEL),x,y+130,SMALL,MINT);
+        }
         int refund=s.demolishRefund(g,selected);
         if(button(t("hud.yapiyiYikMermerBazalt", refund),x,demolishY,352,34,RED)){
             if(!noRoom(s.demolishSpaceNeeded(g,selected)) && s.demolish(g,selected)){
@@ -2014,9 +2026,9 @@ public final class MapPreviewApp extends Playfield {
                 m.setTunnelResource(i,dropdown,getAvailableResourceAt(level,k));
             dropdown=-1;clicked=false;
         }
-        if(level<6 && button(t("hud.sBazaltBakir", (level+1), m.getEffectiveUpgradeBasaltCost(level), m.getEffectiveUpgradeCopperCost(level)),x,y+38,174,30,GOLD)){
+        if(level<6 && button(t("hud.sBazaltBakir", (level+1), m.getEffectiveUpgradeBasaltCost(level), m.getEffectiveUpgradeCopperCost(level))+beams(MineManager.getUpgradeBeamCost(level)),x,y+38,174,30,GOLD)){
             int bc=m.getEffectiveUpgradeBasaltCost(level),cc=m.getEffectiveUpgradeCopperCost(level);
-            if(!m.upgradeMineLevel(i,g.store))flash(t("hud.yeterliBazaltVeBakir"));
+            if(!m.upgradeMineLevel(i,g.store))flash(MineManager.getUpgradeBeamCost(level)>0?t("hud.kirisGerekli",MineManager.getUpgradeBeamCost(level)):t("hud.yeterliBazaltVeBakir"));
             else {
                 audio.playUi(SoundSystem.SFX_BUILD);
                 float mxp=m.getMineWorldX(i)+.5f,myp=m.getMineWorldY(i)+.5f;

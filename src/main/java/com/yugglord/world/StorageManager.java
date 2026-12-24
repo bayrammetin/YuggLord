@@ -454,13 +454,21 @@ public final class StorageManager implements java.io.Serializable {
         if (currentLvl >= STORAGE_MAX_LEVEL) {
             return false;
         }
+        int beams = getUpgradeBeamCost(currentLvl);
+        if (beams > 0 && !hasEnoughAcrossAll(ITEM_STEEL_BEAM, beams)) return false;
         int marbleCost = getEffectiveUpgradeCost(currentLvl);
         int basaltCost = getEffectiveUpgradeCost(currentLvl);
         if (!consumeResourcesAcrossAll(RESOURCE_MARBLE, marbleCost, RESOURCE_BASALT, basaltCost)) {
             return false;
         }
+        if (beams > 0) withdrawAcrossAll(ITEM_STEEL_BEAM, beams);
         levels[slot] = (byte) (currentLvl + 1);
         return true;
+    }
+
+    /** Son kat depo çelik kiriş ister. */
+    public static int getUpgradeBeamCost(byte currentLevel) {
+        return currentLevel == 2 ? 3 : 0;
     }
 
     /**

@@ -29,6 +29,7 @@ final class BuildingArt {
         VENTS[Sites.FOUNDRY] = new float[]{41.5f, 10f};
         VENTS[Sites.HOME] = new float[]{24f, 11f};
         VENTS[Sites.STILL] = new float[]{23f, 19f};
+        VENTS[Sites.WORKSHOP] = new float[]{34.5f, 6f};
     }
 
     private static final int WOOD = 0xff9a6a38, WOOD_LIGHT = 0xffc08c50, WOOD_DARK = 0xff5a3a22, INK = 0xff1c1620;

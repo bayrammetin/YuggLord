@@ -24,7 +24,8 @@ public final class Sites implements java.io.Serializable {
             TARGET_MET = 6, NO_SPACE = 7, NO_WORKER = 8;
     public static final String[] STATE_NAMES = Lang.list("site.uretiliyor", "site.yapisiYok", "site.durduruldu", "site.curufDolu",
             "site.yakitYok", "site.malzemeEksik", "site.hedefTamam", "site.depodaYerYok", "site.isciYok");
-    public static final int TARGET_MAX = 990;
+    /** Atölye pahalı ürün yapar; oyuncu hedef vermediyse stoku bu sayıda durur, ham madde boşa gitmez. */
+    public static final int TARGET_MAX = 990, WORKSHOP_TARGET = 20;
     public static final byte FOUNDRY_MAX_LEVEL = 3;
     public static final int INPUT_BUFFER_CAP = 16, FUEL_BUFFER_CAP = 12, OUTPUT_BUFFER_CAP = 12;
     public static final int SLAG_LIMIT = 4;
@@ -228,8 +229,20 @@ public final class Sites implements java.io.Serializable {
         return works(t) ? 2 : 0;
     }
 
+    /** Tapınak yükseltmesinin istediği oyma anıt taşı. */
+    public static int upgradeStoneCost(byte currentLevel) {
+        return currentLevel * 4;
+    }
+
+    /** Tamamlanmış tapınakların ilk kattan sonraki katları. */
+    public int shrineUpgrades() {
+        int total = 0;
+        for (int i = 0; i < size; i++) if (built[i] && type[i] == SHRINE) total += level[i] - 1;
+        return total;
+    }
+
     public int monumentScore() {
-        int total = count[SHRINE]; // Tapınaklar 2 anıt puanı sayılır
+        int total = count[SHRINE] + 2 * shrineUpgrades(); // Tapınaklar 2 anıt puanı sayılır
         for (int c : count) total += c;
         return total;
     }
@@ -324,9 +337,17 @@ public final class Sites implements java.io.Serializable {
     }
 
     public boolean upgrade(Game g, int siteIdx) {
-        if (siteIdx < 0 || siteIdx >= size || !built[siteIdx] || type[siteIdx] != FOUNDRY) return false;
+        if (siteIdx < 0 || siteIdx >= size || !built[siteIdx] || type[siteIdx] != FOUNDRY && type[siteIdx] != SHRINE) return false;
         byte cur = level[siteIdx];
         if (cur >= FOUNDRY_MAX_LEVEL) return false;
+        if (type[siteIdx] == SHRINE) {
+            int stones = upgradeStoneCost(cur);
+            if (!g.store.hasEnoughAcrossAll(ITEM_MONUMENT_STONE, stones)) return false;
+            g.store.withdrawAcrossAll(ITEM_MONUMENT_STONE, stones);
+            level[siteIdx] = (byte) (cur + 1);
+            g.emit(WorldEvents.EVT_SPEND, x[siteIdx] + 0.5f, y[siteIdx] + 0.5f, ITEM_MONUMENT_STONE, stones, 0);
+            return true;
+        }
         int marbleCost = upgradeMarbleCost(cur);
         int basaltCost = upgradeBasaltCost(cur);
         if (!g.store.consumeResourcesAcrossAll(RESOURCE_MARBLE, marbleCost, RESOURCE_BASALT, basaltCost)) {
@@ -379,7 +400,7 @@ public final class Sites implements java.io.Serializable {
         inB[siteIdx] = 0;
         outBuf[siteIdx] = 0;
         product[siteIdx] = newProd;
-        target[siteIdx] = 0;
+        target[siteIdx] = (short) (t == WORKSHOP ? WORKSHOP_TARGET : 0);
         noFuel[siteIdx] = false;
         return true;
     }
@@ -432,7 +453,7 @@ public final class Sites implements java.io.Serializable {
         basaltNeed[size] = (short) cost;
         paidCost[size] = (short) cost;
         bioFuel[size] = 0;
-        target[size] = 0;
+        target[size] = (short) (t == WORKSHOP ? WORKSHOP_TARGET : 0);
         priority[size] = 0;
         workNeed[size] = BUILD_WORK_TICKS;
         product[size] = switch (t) {

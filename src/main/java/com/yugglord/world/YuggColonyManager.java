@@ -73,6 +73,58 @@ public final class YuggColonyManager implements java.io.Serializable {
     private final int[] pathGoalY = new int[MAX_YUGGS];
     private final byte[] pathCooldown = new byte[MAX_YUGGS];
     private int nextStation;
+    /** Eldeki alet takımının kalan ömrü (tick). Eski kayıtlarda yoktur. */
+    private short[] toolLife = new short[MAX_YUGGS];
+    public static final int TOOL_LIFE = 2400, TOOL_HARVEST_WEAR = 60, TOOL_EXTRA_LOAD = 5;
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        if (toolLife == null || toolLife.length != MAX_YUGGS) toolLife = new short[MAX_YUGGS];
+    }
+
+    /** Yalnızca testler. */
+    void placeForTest(int i, float x, float y) {
+        tilePosX[i] = x;
+        tilePosY[i] = y;
+        wpLen[i] = 0;
+    }
+
+    public boolean hasTool(int i) { return toolLife[i] > 0; }
+
+    private static boolean usesTool(byte role) {
+        return role == JOB_MINE_WORKER || role >= JOB_GATHER_COPPER && role <= JOB_GATHER_MUSHROOM;
+    }
+
+    /** Aleti olmayan toplayıcı ve madenci, depoda varsa bir takım almaya yürür. Yolda ise true döner. */
+    private boolean fetchTool(int i, StorageManager store) {
+        if (toolLife[i] > 0 || !usesTool(jobRoles[i]) || states[i] == STATE_INSIDE_MINE_WORKING || states[i] == STATE_HARVESTING) return false;
+        int slot = store.findNearestStorageWithItem((int) tilePosX[i], (int) tilePosY[i], ITEM_TOOLS);
+        if (slot < 0) return false;
+        targetStorageSlot[i] = slot;
+        targetTileX[i] = store.getStorageWorldX(slot);
+        targetTileY[i] = store.getStorageWorldY(slot);
+        states[i] = STATE_WALK_TO_STORAGE_PICKUP;
+        if (moveTowardsTarget(i)) {
+            if (store.withdraw(slot, ITEM_TOOLS, 1) > 0) toolLife[i] = TOOL_LIFE;
+            states[i] = STATE_IDLE_WANDER;
+        }
+        return true;
+    }
+
+    private short harvestLoad(int i, Game g) {
+        return (short) (capacity(i, g) + (toolLife[i] > 0 ? TOOL_EXTRA_LOAD : 0));
+    }
+
+    private void wearTool(int i, int amount) {
+        toolLife[i] = (short) Math.max(0, toolLife[i] - amount);
+    }
+
+    /** Önce merhem; özüt yalnızca sunudan artıyorsa harcanır. */
+    private static byte calmingItem(Game g) {
+        if (g.store.getTotalStoredAcrossAll(ITEM_SALVE) > 0) return ITEM_SALVE;
+        return g.store.getTotalStoredAcrossAll(ITEM_GLOWING_MUSHROOM_EXTRACT) > g.demand.remaining(ITEM_GLOWING_MUSHROOM_EXTRACT)
+                ? ITEM_GLOWING_MUSHROOM_EXTRACT : RESOURCE_NONE;
+    }
 
     Pathfinder pathfinder() {
         if (pathfinder == null) {
@@ -134,6 +186,8 @@ public final class YuggColonyManager implements java.io.Serializable {
         mounted[i] = mounted[last];
         ridingBeetle[i] = ridingBeetle[last];
         assignedMount[i] = assignedMount[last];
+        toolLife[i] = toolLife[last];
+        toolLife[last] = 0;
         wpLen[i] = wpLen[last];
         wpIdx[i] = wpIdx[last];
         pathGoalX[i] = pathGoalX[last];
@@ -200,6 +254,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         boolean isMorya = g.demand.lord == DivineDemand.LORD_MORYA;
         boolean hymn = g.demand.hasBlessing(Blessings.SANCTUARY_HYMN);
         int faith = isTasata ? Math.min(16, g.sites.count[Sites.SHRINE] * 8) : Math.min(10, g.sites.count[Sites.SHRINE] * 5);
+        faith += Math.min(6, g.sites.shrineUpgrades() * 2);
         if (hymn) faith = faith * 3 / 2;
         int monumentObedience = isTasata ? (8 + Math.min(10, g.sites.monumentScore())) : 0;
         int ambientDread = isMorya ? 2 : 0;
@@ -1349,7 +1404,8 @@ public final class YuggColonyManager implements java.io.Serializable {
                 states[i] = STATE_IDLE_WANDER;
                 return false;
             }
-            int salveSlot = store.findNearestStorageWithItem(wx, wy, ITEM_SALVE);
+            byte remedy = calmingItem(g);
+            int salveSlot = remedy == RESOURCE_NONE ? -1 : store.findNearestStorageWithItem(wx, wy, remedy);
             int shrineIdx = g.sites.findNearestBuiltOfType(Sites.SHRINE, wx, wy);
             if (salveSlot < 0 && shrineIdx < 0) {
                 states[i] = STATE_IDLE_WANDER;
@@ -1366,8 +1422,9 @@ public final class YuggColonyManager implements java.io.Serializable {
                 targetTileX[i] = store.getStorageWorldX(salveSlot);
                 targetTileY[i] = store.getStorageWorldY(salveSlot);
                 if (moveTowardsTarget(i)) {
-                    if (store.withdraw(salveSlot, ITEM_SALVE, 1) > 0) {
+                    if (store.withdraw(salveSlot, remedy, 1) > 0) {
                         fear[i] = 0;
+                        if (remedy == ITEM_GLOWING_MUSHROOM_EXTRACT) obedience[i] = 100;
                         energy[i] = 100;
                     }
                     states[i] = STATE_IDLE_WANDER;
@@ -1396,7 +1453,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 interruptForPhysicalNeed(g, i, STATE_NEED_FOOD);
                 return true;
             }
-            if (fear[i] >= 45 && (store.findNearestStorageWithItem(wx, wy, ITEM_SALVE) >= 0
+            if (fear[i] >= 45 && (calmingItem(g) != RESOURCE_NONE
                     || g.sites.findNearestBuiltOfType(Sites.SHRINE, wx, wy) >= 0)) {
                 interruptForPhysicalNeed(g, i, STATE_NEED_CALM);
                 return true;
@@ -1746,9 +1803,14 @@ public final class YuggColonyManager implements java.io.Serializable {
         try {
         CentralAltar altar = world.getCentralAltar();
 
+        if (game != null) mineManager.clearTooled();
         for (int i = 0; i < yuggCount; i++) {
             byte role = jobRoles[i];
             if (game != null) {
+                if (toolLife[i] > 0 && isYuggInsideMine(i)) {
+                    wearTool(i, 1);
+                    mineManager.addTooled(assignedMineSlot[i], assignedTunnelIdx[i]);
+                }
                 if (mood[i] >= FIGHT || (mood[i] == PANIC && (currentTick & 1) == 0)) continue;
 
                 // Cüruf taşıyan Yugg cürufu normal depoya değil, mutlaka tamamlanmış bir Atık Sahasına götürür
@@ -1829,6 +1891,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                         continue;
                     }
                 }
+                if (game != null && fetchTool(i, storageManager)) continue;
                 updateMineWorker(i, mineManager, altar, currentTick);
                 continue;
             }
@@ -1875,6 +1938,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                     }
                     continue;
                 }
+                if (game != null && fetchTool(i, storageManager)) continue;
                 updateGatherer(i, desiredResource, world, storageManager, altar, currentTick, game);
             } else if (role == JOB_MINE_HAULER) {
                 updateMineHauler(i, storageManager, mineManager, altar, currentTick, game);
@@ -1981,7 +2045,7 @@ public final class YuggColonyManager implements java.io.Serializable {
             }
             if (moveTowardsTarget(i)) {
                 states[i] = STATE_HARVESTING;
-                timerTicks[i] = HARVEST_DURATION_TICKS;
+                timerTicks[i] = (short) (toolLife[i] > 0 ? HARVEST_DURATION_TICKS / 2 : HARVEST_DURATION_TICKS);
             }
         } else if (st == STATE_HARVESTING) {
             if (world.getSurfaceResourceTypeAt(targetTileX[i], targetTileY[i]) != desiredResource) {
@@ -2001,7 +2065,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                     if (rvSlot >= 0) {
                         byte hazardType = chunk.getRichVeinHazard(rvSlot);
                         byte bonusOre = chunk.getRichVeinBonusOre(rvSlot);
-                        short req = (short) (capacity(i, game) * 3 / 2);
+                        short req = (short) (harvestLoad(i, game) * 3 / 2);
                         short mined = chunk.mineSurfaceResource(lx, ly, req);
                         if (mined > 0) {
                             if (game != null) {
@@ -2035,17 +2099,19 @@ public final class YuggColonyManager implements java.io.Serializable {
                             }
                             carriedItemType[i] = desiredResource;
                             carriedItemAmount[i] = mined;
+                            wearTool(i, TOOL_HARVEST_WEAR);
                             states[i] = STATE_WALK_TO_STORAGE_DROP;
                             return;
                         }
                     } else {
-                        short mined = chunk.mineSurfaceResource(lx, ly, capacity(i, game));
+                        short mined = chunk.mineSurfaceResource(lx, ly, harvestLoad(i, game));
                         if (mined > 0) {
                             if (game != null) {
                                 game.emit(WorldEvents.EVT_HARVEST, targetTileX[i] + 0.5f, targetTileY[i] + 0.5f, desiredResource, mined, 0);
                             }
                             carriedItemType[i] = desiredResource;
                             carriedItemAmount[i] = mined;
+                            wearTool(i, TOOL_HARVEST_WEAR);
                             states[i] = STATE_WALK_TO_STORAGE_DROP;
                             return;
                         }
@@ -2196,6 +2262,21 @@ public final class YuggColonyManager implements java.io.Serializable {
         return false;
     }
 
+    /** Çevresine bina kurulup kapalı kalan Yugg en yakın açık kareye doğru çıkar; yoksa sonsuza dek hapis kalır. */
+    private void escapeEnclosure(int i, WorldGrid world, int sx, int sy, float speed) {
+        if (!Pathfinder.isHardObstacle(world, sx + 1, sy) || !Pathfinder.isHardObstacle(world, sx - 1, sy)
+                || !Pathfinder.isHardObstacle(world, sx, sy + 1) || !Pathfinder.isHardObstacle(world, sx, sy - 1)) return;
+        int bestX = 0, bestY = 0, best = Integer.MAX_VALUE;
+        for (int dy = -4; dy <= 4; dy++) for (int dx = -4; dx <= 4; dx++) {
+            int d = dx * dx + dy * dy;
+            if (d == 0 || d >= best || Pathfinder.isHardObstacle(world, sx + dx, sy + dy)) continue;
+            best = d;
+            bestX = sx + dx;
+            bestY = sy + dy;
+        }
+        if (best < Integer.MAX_VALUE) stepTowardsPoint(i, bestX + 0.5f, bestY + 0.5f, speed);
+    }
+
     /**
      * Kuş uçuşu düz çizgi yürüyüşü yerine binaların, kayaların, mağaraların ve sunağın etrafından dolaşan
      * A* (Pathfinder) waypoint sistemini kullanarak Yugg'u hedef kareye ilerletir.
@@ -2226,6 +2307,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         if (pathGoalX[i] != gx || pathGoalY[i] != gy || wpLen[i] == 0 || (wpLen[i] > 0 && wpIdx[i] >= wpLen[i])) {
             if (wpLen[i] < 0 && pathGoalX[i] == gx && pathGoalY[i] == gy && pathCooldown[i] > 0) {
                 pathCooldown[i]--;
+                escapeEnclosure(i, world, sx, sy, speed);
                 return false;
             }
             int len = pathfinder().findPath(world, sx, sy, gx, gy, wpX, wpY, base, PATH_STRIDE);
@@ -2235,11 +2317,13 @@ public final class YuggColonyManager implements java.io.Serializable {
             wpLen[i] = (byte) len;
             if (len <= 0) {
                 pathCooldown[i] = 15;
+                escapeEnclosure(i, world, sx, sy, speed);
                 return false;
             }
         } else if (wpLen[i] < 0) {
             if (pathCooldown[i] > 0) {
                 pathCooldown[i]--;
+                escapeEnclosure(i, world, sx, sy, speed);
                 return false;
             }
             int len = pathfinder().findPath(world, sx, sy, gx, gy, wpX, wpY, base, PATH_STRIDE);
@@ -2247,6 +2331,7 @@ public final class YuggColonyManager implements java.io.Serializable {
             wpLen[i] = (byte) len;
             if (len <= 0) {
                 pathCooldown[i] = 15;
+                escapeEnclosure(i, world, sx, sy, speed);
                 return false;
             }
         }
@@ -2277,6 +2362,7 @@ public final class YuggColonyManager implements java.io.Serializable {
             wpLen[i] = (byte) len;
             if (len <= 0) {
                 pathCooldown[i] = 15;
+                escapeEnclosure(i, world, sx, sy, speed);
                 return false;
             }
             wx = wpX[base];

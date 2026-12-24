@@ -223,6 +223,131 @@ public class Phase7Test {
         check(g.sites.demolish(g, first) && g.sites.getTarget(first) == 100 && g.sites.getPriority(first) == 1, "Yıkımda kurallar doğru yapıda kalır");
     }
 
+    private static void toolsSpeedUpWork() {
+        int[] gathered = new int[2], mined = new int[2];
+        for (int k = 0; k < 2; k++) {
+            Game g = new Game(DivineDemand.LORD_TASATA);
+            int m = minedCave(g);
+            g.store.deposit(0, ITEM_TOOLS, k * 2);
+            g.people.assignIdleWorkerToJob(JOB_GATHER_BASALT);
+            check(g.people.assignIdleWorkerToMineTunnel(g.mines, m, 0), "Madenci");
+            int before = stock(g, RESOURCE_BASALT);
+            for (int i = 0; i < 1500; i++) {
+                g.tick();
+                for (int y = 0; y < g.people.getYuggCount(); y++) { // İhtiyaç molaları ölçümü bozmasın
+                    g.people.hunger[y] = 0;
+                    g.people.energy[y] = 100;
+                }
+            }
+            gathered[k] = stock(g, RESOURCE_BASALT) - before;
+            mined[k] = g.mines.getReserveAmount(m, RESOURCE_COPPER);
+            check(stock(g, ITEM_TOOLS) == 0, "Aletler ele alınır");
+        }
+        check(gathered[1] > gathered[0], "Aletli toplayıcı daha çok getirir: " + gathered[0] + " → " + gathered[1]);
+        check(mined[1] * 100 >= mined[0] * 120, "Aletli madenci daha hızlı: " + mined[0] + " → " + mined[1]);
+        Game g = new Game(0);
+        g.store.deposit(0, ITEM_TOOLS, 1);
+        g.people.assignIdleWorkerToJob(JOB_GATHER_MARBLE);
+        run(g, 100);
+        int owner = -1, worn = 0;
+        for (int i = 0; i < g.people.getYuggCount(); i++) if (g.people.hasTool(i)) owner = i;
+        check(owner >= 0, "Toplayıcı aleti depodan alır");
+        while (g.people.hasTool(owner) && worn++ < 30000) {
+            g.tick();
+            g.people.hunger[owner] = 0;
+            g.people.energy[owner] = 100;
+            if (stock(g, RESOURCE_MARBLE) > 60) g.store.withdraw(0, RESOURCE_MARBLE, 40);
+        }
+        check(!g.people.hasTool(owner), "Alet zamanla eskir");
+    }
+
+    private static void harnessAndBeams() throws Exception {
+        Game g = new Game(DivineDemand.LORD_KORHAN);
+        int lizard = g.fauna.spawnTamedMount(Fauna.SPECIES_LIZARD, 34.5f, 34.5f);
+        int plain = g.fauna.packCapacity(g, lizard);
+        g.store.deposit(0, ITEM_HARNESS, 2);
+        run(g, 300);
+        check(g.fauna.isHarnessed(lizard) && stock(g, ITEM_HARNESS) == 1, "Kertenkele tek koşum takar");
+        check(g.fauna.packCapacity(g, lizard) == plain + Fauna.HARNESS_LOAD, "Koşum yükü artırır");
+        check(reload(g).fauna.isHarnessed(lizard), "Koşum kayda girer");
+
+        int m = minedCave(g);
+        g.store.deposit(0, ITEM_STEEL_BEAM, 9);
+        for (int lvl = 1; lvl < 4; lvl++) g.mines.upgradeMineLevel(m, null);
+        for (int lvl = 1; lvl < 3; lvl++) check(upgradeDepot(g), "Depo yükselir");
+        check(stock(g, ITEM_STEEL_BEAM) == 6, "Deponun son katı 3 kiriş ister");
+        g.store.deposit(0, RESOURCE_BASALT, 900);
+        g.store.deposit(0, RESOURCE_COPPER, 900);
+        check(g.mines.upgradeMineLevel(m, g.store) && stock(g, ITEM_STEEL_BEAM) == 4, "S5 iki kiriş ister");
+        check(g.mines.upgradeMineLevel(m, g.store) && stock(g, ITEM_STEEL_BEAM) == 0, "S6 dört kiriş ister");
+        int other = minedCave(g);
+        for (int lvl = 1; lvl < 4; lvl++) g.mines.upgradeMineLevel(other, null);
+        int basalt = stock(g, RESOURCE_BASALT);
+        check(!g.mines.upgradeMineLevel(other, g.store) && stock(g, RESOURCE_BASALT) == basalt, "Kiriş yoksa malzeme harcanmaz");
+    }
+
+    private static boolean upgradeDepot(Game g) {
+        g.store.deposit(0, RESOURCE_MARBLE, 60);
+        g.store.deposit(0, RESOURCE_BASALT, 60);
+        return g.store.upgradeStorage(0);
+    }
+
+    private static void templeAndExtract() {
+        Game g = advanced();
+        int shrine = site(g, Sites.SHRINE), score = g.sites.monumentScore();
+        check(!g.sites.upgrade(g, shrine), "Anıt taşı yoksa tapınak yükselmez");
+        g.store.deposit(0, ITEM_MONUMENT_STONE, 12);
+        check(g.sites.upgrade(g, shrine) && stock(g, ITEM_MONUMENT_STONE) == 8 && g.sites.upgrade(g, shrine)
+                && stock(g, ITEM_MONUMENT_STONE) == 0 && !g.sites.upgrade(g, shrine), "Tapınak S3'e çıkar");
+        check(g.sites.shrineUpgrades() == 2 && g.sites.monumentScore() == score + 4, "Kat anıt puanı verir");
+
+        Game calm = new Game(DivineDemand.LORD_KORHAN);
+        calm.store.withdraw(0, ITEM_SALVE, 400);
+        calm.store.deposit(0, ITEM_GLOWING_MUSHROOM_EXTRACT, 1);
+        calm.people.fear[0] = 80;
+        run(calm, 200);
+        check(stock(calm, ITEM_GLOWING_MUSHROOM_EXTRACT) == 0 && calm.people.fear[0] < 40, "Özüt korkuyu alır");
+        Game owed = new Game(DivineDemand.LORD_MORYA);
+        owed.demand.quota[ITEM_GLOWING_MUSHROOM_EXTRACT] = 5;
+        owed.store.deposit(0, ITEM_GLOWING_MUSHROOM_EXTRACT, 5);
+        owed.people.fear[0] = 80;
+        run(owed, 200);
+        check(stock(owed, ITEM_GLOWING_MUSHROOM_EXTRACT) == 5, "Sunuya ayrılan özüt harcanmaz");
+    }
+
+    private static void scarceOreComesFirst() {
+        Game g = new Game(DivineDemand.LORD_KORHAN);
+        int m = minedCave(g);
+        g.mines.addReserve(m, RESOURCE_BASALT, 90);
+        g.mines.addReserve(m, RESOURCE_BRAMIT, 5);
+        check(stock(g, RESOURCE_BASALT) >= 30 && g.nextOre(m) == RESOURCE_BRAMIT, "Depoda olmayan cevher, çok biriken cevherden önce taşınır");
+        g.store.deposit(0, RESOURCE_BRAMIT, 40);
+        check(g.nextOre(m) == RESOURCE_BASALT, "Kıtlık yoksa çok biriken taşınır");
+    }
+
+    /** Dört yanına bina kurulan Yugg çıkış bulur. */
+    private static void enclosedYuggEscapes() {
+        Game g = new Game(0);
+        int x = 0, y = 0;
+        search:
+        for (y = 36; y < 56; y++) for (x = 24; x < 44; x++) {
+            boolean free = true;
+            for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) free &= g.sites.valid(g, Sites.HOME, x + i, y + j);
+            if (free) break search;
+        }
+        int[][] around = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        g.store.deposit(0, RESOURCE_MARBLE, 100);
+        g.store.deposit(0, RESOURCE_BASALT, 100);
+        for (int[] d : around) {
+            check(g.sites.build(g, Sites.HOME, x + d[0], y + d[1]), "Bina kurulur");
+            g.sites.completeBuild(g.sites.size - 1);
+        }
+        g.people.assignIdleWorkerToJob(JOB_GATHER_MARBLE);
+        g.people.placeForTest(0, x + 0.5f, y + 0.5f);
+        run(g, 200);
+        check(Math.hypot(g.people.getTilePosX(0) - x, g.people.getTilePosY(0) - y) > 2, "Kapalı kalan Yugg çıkar");
+    }
+
     /** Aşama 7'den önceki kaydı taklit eder: yeni alanlar yok, yapı sayacı yedi elemanlı. */
     private static void oldSave() throws Exception {
         Game g = advanced();
@@ -254,6 +379,11 @@ public class Phase7Test {
         workshop();
         targetsAndPriority();
         oldSave();
+        enclosedYuggEscapes();
+        scarceOreComesFirst();
+        toolsSpeedUpWork();
+        harnessAndBeams();
+        templeAndExtract();
         System.out.println("Phase7Test: " + tests + " checks passed");
     }
 }

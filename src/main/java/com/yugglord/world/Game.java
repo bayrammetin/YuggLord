@@ -178,6 +178,7 @@ public final class Game implements Serializable {
         return Math.max(limit, Math.min(totalCap / 2, demand.remaining(item)));
     }
 
+    /** Önce sunu için eksik olan, sonra depoda tükenmek üzere olan, sonra madende en çok biriken cevher. */
     byte nextOre(int mine) {
         byte best = RESOURCE_NONE;
         int amount = 0;
@@ -186,10 +187,13 @@ public final class Game implements Serializable {
             int stored = store.getTotalStoredAcrossAll(k);
             if (n == 0 || stored >= stockLimit(k) || store.getRemainingSpaceFor(k) == 0) continue;
             if (demand.remaining(k) > stored) return k;
+            if (stored < SCARCE_ORE) n += 1_000_000 - stored * 10_000; // Zincir, madende bekleyen cevher yüzünden durmasın
             if (n > amount) { best = k; amount = n; }
         }
         return best;
     }
+
+    private static final int SCARCE_ORE = 30;
 
     public static final byte DEFEAT_NONE = 0;
     public static final byte DEFEAT_COLONY_EXTINCT = 1;

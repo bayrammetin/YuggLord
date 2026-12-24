@@ -186,6 +186,11 @@ public final class MineManager implements java.io.Serializable {
         return 15;
     }
 
+    /** Derin katlar (S5 ve S6) çelik kirişle desteklenir. */
+    public static int getUpgradeBeamCost(byte currentLevel) {
+        return currentLevel == 5 ? 4 : currentLevel == 4 ? 2 : 0;
+    }
+
     public static int getUpgradeMineBasaltCost(byte currentLevel) {
         return currentLevel * 25;
     }
@@ -448,12 +453,15 @@ public final class MineManager implements java.io.Serializable {
         if (currentLvl >= MINE_MAX_LEVEL) {
             return false;
         }
+        int beams = getUpgradeBeamCost(currentLvl);
         if (storageManager != null) {
+            if (beams > 0 && !storageManager.hasEnoughAcrossAll(ITEM_STEEL_BEAM, beams)) return false;
             int basaltCost = getEffectiveUpgradeBasaltCost(currentLvl);
             int copperCost = getEffectiveUpgradeCopperCost(currentLvl);
             if (!storageManager.consumeResourcesAcrossAll(RESOURCE_BASALT, basaltCost, RESOURCE_COPPER, copperCost)) {
                 return false;
             }
+            if (beams > 0) storageManager.withdrawAcrossAll(ITEM_STEEL_BEAM, beams);
         }
         levels[mineSlot] = (byte) (currentLvl + 1);
         return true;
@@ -558,6 +566,18 @@ public final class MineManager implements java.io.Serializable {
         updateTick(downtime, lord, miracleActive, time, deepDrills, null);
     }
 
+    /** Tünelde alet takımıyla çalışan madenci sayısı; her tick yeniden sayılır. */
+    private transient int[] tunnelTooled;
+
+    void clearTooled() {
+        if (tunnelTooled == null) tunnelTooled = new int[tunnelInsideWorkers.length];
+        else java.util.Arrays.fill(tunnelTooled, 0);
+    }
+
+    void addTooled(int mineSlot, int tunnelIdx) {
+        tunnelTooled[mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx]++;
+    }
+
     void updateTick(int[] downtime, int lord, boolean miracleActive, long time, boolean deepDrills, Game game) {
         for (int m = 0; m < mineCount; m++) {
             if (!built[m] || (downtime != null && downtime[m] > 0)) continue;
@@ -583,6 +603,7 @@ public final class MineManager implements java.io.Serializable {
                 if (miracleActive) {
                     workGain += Math.max(1, activeInside / 2);
                 }
+                if (tunnelTooled != null) workGain += (tunnelTooled[flatIdx] + (int) (time & 1)) / 2; // Aletli madenci yarı kat hızlı
                 if (deepDrills && (time % 20) < 7) {
                     workGain += activeInside;
                 }

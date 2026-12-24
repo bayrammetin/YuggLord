@@ -60,6 +60,59 @@ public class CampaignTest {
         return g.store.getTotalStoredAcrossAll(RESOURCE_COAL) + g.store.getTotalStoredAcrossAll(ITEM_FUEL) >= minFuel;
     }
 
+    private static boolean roomy(Game g, int x, int y) {
+        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (Pathfinder.isHardObstacle(g.world, x + i, y + j)) return false;
+        return true;
+    }
+
+    private static int need(Game g, byte item) {
+        return Math.max(0, g.demand.remaining(item) - g.store.getTotalStoredAcrossAll(item));
+    }
+
+    /** Derin maden kirişleri: önündeki kat için eksik olan. */
+    private static int beamsWanted(Game g, int m) {
+        int lvl = g.mines.getMineLevel(m), wanted = lvl == 4 ? 2 : lvl == 5 && g.demand.level() >= 5 ? 4 : 0;
+        if (g.store.getStorageLevel(0) == 2) wanted += 3;
+        return Math.max(0, wanted + g.demand.remaining(ITEM_STEEL_BEAM) - g.store.getTotalStoredAcrossAll(ITEM_STEEL_BEAM));
+    }
+
+    /** Dördüncü sunudan sonra bütün lordlarda gelişmiş üretim zincirini kurar ve yönetir. chain: {atölye, dökümhane, taş atölyesi, imbik, atık}. */
+    private static void advancedChain(Game g, int lord, int m, int[] chain) {
+        if (g.demand.level() < 3) return;
+        int[] types = {Sites.WORKSHOP, Sites.FOUNDRY, Sites.CUTTER, Sites.STILL, Sites.DUMP};
+        for (int k = 0; k < types.length; k++) {
+            if (chain[k] >= 0) continue;
+            if (k == 3 && lord != DivineDemand.LORD_KORHAN) continue; // Özüt: Morya'nın imbiği zaten var, Taşata istemez
+            int cost = g.siteBuildCost(types[k]);
+            if (g.canAffordBlueprint(cost, cost)) chain[k] = build(g, types[k]);
+            break;
+        }
+        int shop = chain[0], smelter = chain[1], still = chain[3];
+        if (shop >= 0 && g.sites.built[shop]) {
+            byte want = beamsWanted(g, m) > 0 && (need(g, ITEM_MONUMENT_STONE) == 0 || g.store.getTotalStoredAcrossAll(ITEM_STEEL) >= 2) ? ITEM_STEEL_BEAM
+                    : need(g, ITEM_MONUMENT_STONE) > 0 ? ITEM_MONUMENT_STONE
+                    : need(g, ITEM_RUNE_CORE) > g.store.getTotalStoredAcrossAll(ITEM_GLOWING_MUSHROOM_EXTRACT) ? ITEM_GLOWING_MUSHROOM_EXTRACT
+                    : need(g, ITEM_RUNE_CORE) > 0 ? ITEM_RUNE_CORE
+                    : need(g, ITEM_GLOWING_MUSHROOM_EXTRACT) > 0 ? ITEM_GLOWING_MUSHROOM_EXTRACT : ITEM_TOOLS;
+            if (g.sites.product[shop] != want) g.sites.setProduct(g, shop, want);
+            while (g.sites.getPriority(shop) != (want == ITEM_TOOLS ? -1 : 1)) g.sites.cyclePriority(shop);
+        }
+        if (smelter >= 0 && g.sites.built[smelter]) {
+            if (g.sites.level[smelter] < 2) g.sites.upgrade(g, smelter);
+            byte want = beamsWanted(g, m) > 0 && g.sites.level[smelter] >= 2 ? ITEM_STEEL : ITEM_REFINED_COPPER;
+            if (g.sites.product[smelter] != want) g.sites.setProduct(g, smelter, want);
+            g.sites.setTarget(smelter, 40);
+            while (g.sites.getPriority(smelter) != (want == ITEM_STEEL ? 1 : -1)) g.sites.cyclePriority(smelter);
+        }
+        if (chain[2] >= 0 && lord != DivineDemand.LORD_TASATA) g.sites.setTarget(chain[2], 20);
+        if (still >= 0 && g.sites.built[still]) {
+            byte want = g.store.getTotalStoredAcrossAll(ITEM_SALVE) < 5 ? ITEM_SALVE : ITEM_MUSHROOM_LIQUOR;
+            if (g.sites.product[still] != want) g.sites.setProduct(g, still, want);
+            g.sites.setTarget(still, 20);
+            g.sites.paused[still] = g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM) < 60;
+        }
+    }
+
     // Realistic colony bot: no free resources, instant deliveries or debug unlocks.
     private static void campaign(int lord) {
         Game g=new Game(lord);
@@ -83,6 +136,7 @@ public class CampaignTest {
         int thirdWorkshop = -1;
         boolean secondDump = false;
         boolean secondFarm = false;
+        int[] chain = {-1, -1, -1, -1, -1};
         for(int i=0;i<60000 && !g.gameOver && g.demand.level()<6;i++){
             if(g.demand.hasPendingBlessingChoice()){
                 check(g.chooseBlessing(pickBotBlessing(g,lord)),"Choose blessing");
@@ -111,8 +165,12 @@ public class CampaignTest {
                 desiredMineOre=RESOURCE_BRAMIT;
             }
             if(g.mines.isMineBuilt(m)){
+                boolean needsIron=level>=3 && beamsWanted(g,m)>0;
+                if(level>=3 && g.mines.getMineLevel(m)<4)g.mines.upgradeMineLevel(m,g.store);
                 if(!MineManager.isResourceUnlockedAtLevel(g.mines.getMineLevel(m),desiredMineOre)){
                     g.mines.upgradeMineLevel(m,g.store);
+                    if(g.mines.getMineLevel(m)>=4)g.mines.setTunnelResource(m,0,!hasEnoughCoalOrFuel(g,20)?RESOURCE_COAL
+                            :needsIron && g.store.getTotalStoredAcrossAll(RESOURCE_IRON)<20?RESOURCE_IRON:RESOURCE_COPPER);
                 } else if(g.mines.getTunnelResource(m,0)!=desiredMineOre){
                     g.mines.setTunnelResource(m,0,desiredMineOre);
                 }
@@ -144,7 +202,8 @@ public class CampaignTest {
                     }
                 }
                 if(openT>=4){
-                    byte t3Ore = RESOURCE_BASALT;
+                    byte t3Ore = level>=3 && !hasEnoughCoalOrFuel(g,20) ? RESOURCE_COAL
+                            : needsIron && g.store.getTotalStoredAcrossAll(RESOURCE_IRON)<20 ? RESOURCE_IRON : RESOURCE_BASALT;
                     if(MineManager.isResourceUnlockedAtLevel(g.mines.getMineLevel(m),t3Ore)
                             && g.mines.getTunnelResource(m,3)!=t3Ore){
                         g.mines.setTunnelResource(m,3,t3Ore);
@@ -185,6 +244,24 @@ public class CampaignTest {
                 // Depo yükseltme
                 if(g.store.getStorageLevel(0)<3 && g.store.getRemainingSpace(0)<350)g.store.upgradeStorage(0);
 
+                advancedChain(g,lord,m,chain);
+                // Ana tünel doluyken eksik kalan yan cevherlere de madenci kaydır
+                if(level>=3 && g.mines.isMineBuilt(m) && g.mines.getTunnelAssignedWorkers(m,0)>5){
+                    for(int t=1;t<g.mines.getUnlockedTunnelCount(m);t++){
+                        byte ore=g.mines.getTunnelResource(m,t);
+                        if(g.mines.getTunnelAssignedWorkers(m,t)<3 && (g.store.getTotalStoredAcrossAll(ore)<30 || need(g,ore)>0)
+                                && g.people.unassignWorkerFromMineTunnel(g.mines,m,0)){
+                            g.people.assignIdleWorkerToMineTunnel(g.mines,m,t);
+                            break;
+                        }
+                    }
+                }
+                if(g.store.getTotalRemainingSpaceAcrossAll()<350 && g.store.getStorageCount()<4
+                        && g.canAffordBlueprint(g.storageBuildCost(),g.storageBuildCost())){
+                    depot:
+                    for(int r=2;r<12;r++)for(int y=32-r;y<=32+r;y++)for(int x=36-r;x<=36+r;x++)
+                        if(roomy(g,x,y) && g.store.canBuildStorage(g,x,y) && g.store.buildStorage(g,x,y)>=0)break depot;
+                }
                 // Korhan dökümhane seviye ve reçete yönetimi
                 if(lord==DivineDemand.LORD_KORHAN){
                     byte wantProd = switch (level) {
@@ -204,7 +281,7 @@ public class CampaignTest {
                 }
                 // Morya imbik reçete yönetimi (iksir / merhem)
                 if(lord==DivineDemand.LORD_MORYA){
-                    byte wantPot = g.demand.remaining(ITEM_SALVE)>0 ? ITEM_SALVE : ITEM_MUSHROOM_LIQUOR;
+                    byte wantPot = Math.max(need(g,ITEM_SALVE), need(g,ITEM_GLOWING_MUSHROOM_EXTRACT)+5-g.store.getTotalStoredAcrossAll(ITEM_SALVE))>0 && g.demand.level()>1 ? ITEM_SALVE : ITEM_MUSHROOM_LIQUOR;
                     for(int ws : new int[]{b, extraWorkshop, thirdWorkshop}){
                         if(ws>=0 && g.sites.built[ws] && g.sites.product[ws]!=wantPot){
                             g.sites.setProduct(g,ws,wantPot);
@@ -214,6 +291,7 @@ public class CampaignTest {
 
                 // İşçi ölçekleme (orta/geç oyun 30-50 Yugg kolonisi)
                 int targetCrafters = thirdWorkshop>=0 ? 6 : (extraWorkshop>=0 ? 4 : 2);
+                if(chain[0]>=0)targetCrafters+=lord==DivineDemand.LORD_MORYA?7:3;
                 int targetMineHaulers = level>=4 ? 4 : (level>=2 ? 3 : 2);
                 int targetAltarHaulers = level>=4 ? 4 : 3;
                 if(g.people.getJobCount(JOB_IDLE)>0){
@@ -237,6 +315,9 @@ public class CampaignTest {
                     }
                 }
 
+                // Açlık tehlikesi: mantar bağı ve toplayıcı
+                if(lord!=DivineDemand.LORD_MORYA && level>=3 && g.sites.count[Sites.FARM]<2 && g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM)<300
+                        && i%600==0 && g.canAffordBlueprint(g.siteBuildCost(Sites.FARM),g.siteBuildCost(Sites.FARM)))build(g,Sites.FARM);
                 for(byte role=1;role<=4;role++){
                     byte res = YuggColonyManager.jobToResourceType(role);
                     int stock=g.store.getTotalStoredAcrossAll(res);
@@ -1552,6 +1633,7 @@ public class CampaignTest {
         }
         check(g.world.getLoadedChunkCount() == 7, "Perf test has 7 unlocked chunks");
 
+        g.store.deposit(0, ITEM_STEEL_BEAM, 3);
         g.store.upgradeStorage(0);
         g.store.upgradeStorage(0);
         g.world.getCentralAltar().completeCurrentCycle();

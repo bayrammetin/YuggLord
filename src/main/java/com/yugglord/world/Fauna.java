@@ -17,7 +17,7 @@ public final class Fauna implements java.io.Serializable {
     /** Kaya kertenkelesi binicisizdir; aynı alan onun görevini tutar. Eski kayıttaki Oto ve Toplayıcı maden görevine döner. */
     public static final byte TASK_MINE = POLICY_AUTO, TASK_DEPOTS = POLICY_HAUL;
     private static final String[] TASK_NAMES = Lang.list("fauna.maden", "fauna.depolarArasi", "fauna.maden", "fauna.dinlen");
-    public static final int BEETLE_LOAD = 40, LIZARD_LOAD = 25;
+    public static final int BEETLE_LOAD = 40, LIZARD_LOAD = 25, HARNESS_LOAD = 15;
     private static final float LIZARD_SPEED = 0.24f;
 
     // --- MAĞARA FAUNASI YUVALARI (Aşama 5.1) ---
@@ -50,6 +50,7 @@ public final class Fauna implements java.io.Serializable {
             animalLair = new short[LIMIT];
             java.util.Arrays.fill(animalLair, (short) -1);
         }
+        if (harnessed == null || harnessed.length != MAX_MOUNTS) harnessed = new boolean[MAX_MOUNTS];
         if (cargoType == null || cargoType.length != MAX_MOUNTS || cargoAmount == null || cargoAmount.length != MAX_MOUNTS) {
             cargoType = new byte[MAX_MOUNTS];
             cargoAmount = new short[MAX_MOUNTS];
@@ -79,6 +80,7 @@ public final class Fauna implements java.io.Serializable {
     /** Yük hayvanının sırtındaki ürün. Eski kayıtlarda yoktur. */
     private byte[] cargoType = new byte[MAX_MOUNTS];
     private short[] cargoAmount = new short[MAX_MOUNTS];
+    private boolean[] harnessed = new boolean[MAX_MOUNTS];
     private final short[] mountWpX = new short[MAX_MOUNTS * MOUNT_PATH_STRIDE];
     private final short[] mountWpY = new short[MAX_MOUNTS * MOUNT_PATH_STRIDE];
     private final byte[] mountWpLen = new byte[MAX_MOUNTS];
@@ -103,8 +105,10 @@ public final class Fauna implements java.io.Serializable {
         return n;
     }
 
-    public static int packCapacity(Game g) {
-        int load = LIZARD_LOAD + (g.demand.hasBlessing(Blessings.SWIFT_MOUNTS) ? 10 : 0);
+    public boolean isHarnessed(int m) { return harnessed[m]; }
+
+    public int packCapacity(Game g, int m) {
+        int load = LIZARD_LOAD + (harnessed[m] ? HARNESS_LOAD : 0) + (g.demand.hasBlessing(Blessings.SWIFT_MOUNTS) ? 10 : 0);
         return g.demand.hasBlessing(Blessings.STRONG_HAULERS) ? load * 8 / 5 : load;
     }
 
@@ -348,6 +352,7 @@ public final class Fauna implements java.io.Serializable {
         mountBoarded[m] = false;
         cargoType[m] = RESOURCE_NONE;
         cargoAmount[m] = 0;
+        harnessed[m] = false;
         mountWpLen[m] = 0;
         mountWpIdx[m] = 0;
         mountGoalX[m] = (int) wx;
@@ -532,12 +537,19 @@ public final class Fauna implements java.io.Serializable {
             return true;
         }
         if (mountPolicy[m] == POLICY_PEN) return false;
+        if (!harnessed[m]) { // Koşum bir kez takılır, eskimez
+            int slot = s.findNearestStorageWithItem(wx, wy, ITEM_HARNESS);
+            if (slot >= 0) {
+                if (packWalk(g, m, s.getStorageWorldX(slot), s.getStorageWorldY(slot))) harnessed[m] = s.withdraw(slot, ITEM_HARNESS, 1) > 0;
+                return true;
+            }
+        }
         if (mountPolicy[m] != TASK_DEPOTS) {
             int mine = g.mines.findNearestMineWithReserve(wx, wy, g);
             if (mine >= 0) {
                 if (packWalk(g, m, g.mines.getMineWorldX(mine), g.mines.getMineWorldY(mine))) {
                     byte ore = g.nextOre(mine);
-                    load(m, ore, g.mines.withdrawReserve(mine, ore, Math.min(packCapacity(g), s.getRemainingSpaceFor(ore))));
+                    load(m, ore, g.mines.withdrawReserve(mine, ore, Math.min(packCapacity(g, m), s.getRemainingSpaceFor(ore))));
                 }
                 return true;
             }
@@ -548,7 +560,7 @@ public final class Fauna implements java.io.Serializable {
         if (from < 0) return false;
         if (packWalk(g, m, s.getStorageWorldX(from), s.getStorageWorldY(from))) {
             byte item = misplaced ? s.misplacedItem(from) : s.surplusItem(from);
-            load(m, item, s.withdraw(from, item, Math.min(packCapacity(g), s.getRemainingSpaceFor(item))));
+            load(m, item, s.withdraw(from, item, Math.min(packCapacity(g, m), s.getRemainingSpaceFor(item))));
         }
         return true;
     }
