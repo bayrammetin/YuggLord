@@ -102,7 +102,7 @@ public final class StorageManager implements java.io.Serializable {
 
     static int presetOf(byte item) {
         return switch (item) {
-            case RESOURCE_WILD_MUSHROOM, ITEM_MEAT -> PRESET_FOOD;
+            case RESOURCE_WILD_MUSHROOM, ITEM_MEAT, ITEM_FIBER_MUSHROOM, ITEM_CALM_MUSHROOM, ITEM_PULP -> PRESET_FOOD;
             case RESOURCE_MARBLE, RESOURCE_COPPER, RESOURCE_BASALT, RESOURCE_COAL, RESOURCE_TIN,
                     RESOURCE_IRON, RESOURCE_BRAMIT, RESOURCE_RAMTIN -> PRESET_ORE;
             default -> PRESET_GOODS;
@@ -343,7 +343,7 @@ public final class StorageManager implements java.io.Serializable {
                 && !g.world.hasFlagAt(wx, wy, FLAG_CAVE_ENTRANCE)
                 && !g.world.hasFlagAt(wx, wy, FLAG_CENTRAL_ALTAR)
                 && !g.world.hasFlagAt(wx, wy, FLAG_ANCIENT_RUIN)
-                && !g.world.hasFlagAt(wx, wy, FLAG_FAUNA_LAIR)
+                && !g.world.hasFlagAt(wx, wy, FLAG_FAUNA_LAIR) && !g.world.hasFlagAt(wx, wy, FLAG_RESERVED)
                 && !g.fauna.isBuildingBlockedByLair(wx, wy)
                 && g.world.getSurfaceResourceTypeAt(wx, wy) == RESOURCE_NONE;
     }

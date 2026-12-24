@@ -56,7 +56,9 @@ public final class TileConstants {
     public static final byte ITEM_ANCIENT_ALLOY = 20;        // Kadim Alaşım (Bramit + Ramtin alaşımı)
     // Atölye ürünleri (Aşama 7)
     public static final byte ITEM_TOOLS = 21, ITEM_HARNESS = 22, ITEM_STEEL_BEAM = 23, ITEM_MONUMENT_STONE = 24, ITEM_RUNE_CORE = 25;
-    public static final byte LAST_ITEM = ITEM_RUNE_CORE; // Tanımlı son ürün
+    // Tarım ve hayvancılık ürünleri (Aşama 8)
+    public static final byte ITEM_FIBER_MUSHROOM = 26, ITEM_CALM_MUSHROOM = 27, ITEM_FIBER = 28, ITEM_PULP = 29, ITEM_CLOTH = 30;
+    public static final byte LAST_ITEM = ITEM_CLOTH; // Tanımlı son ürün
     public static final int MAX_ITEM_TYPES = 40;             // İlkel dizi boyutu için üst sınır
 
     // --- MAĞARA (CAVE) VE 6 SEVİYELİ TÜNELLİ MADEN (MINE) KURALLARI ---
@@ -89,7 +91,7 @@ public final class TileConstants {
     public static final byte FLAG_NONE = 0;
     public static final byte FLAG_SOLID = 1 << 0;            // Bit 0 (1): Yürünebilir mi / Engel var mı?
     public static final byte FLAG_HAS_BUILDING = 1 << 1;     // Bit 1 (2): Üzerinde bina (veya imar edilmiş Maden) var mı?
-    public static final byte FLAG_RESERVED = 1 << 2;         // Bit 2 (4): Bir Yugg tarafından rezerve edildi mi?
+    public static final byte FLAG_RESERVED = 1 << 2;         // Bit 2 (4): Bahçe karesi: yürünür ama bina kurulamaz
     public static final byte FLAG_CAVE_ENTRANCE = 1 << 3;    // Bit 3 (8): Bu karede doğal bir mağara var mı?
     public static final byte FLAG_CENTRAL_ALTAR = 1 << 4;    // Bit 4 (16): Bu karede Merkezi Altın Sunak (Y-Sort Pivotu) var mı?
     public static final byte FLAG_STORAGE_BUILDING = 1 << 5; // Bit 5 (32): Bu karede Depolama Binası (Seviye 1-3) var mı?
@@ -120,7 +122,8 @@ public final class TileConstants {
     public static final byte JOB_MINE_HAULER = 7;     // Maden iç rezervinde biriken cevherleri Depoya taşıyan taşımacı
     public static final byte JOB_CRAFTER = 8;
     public static final byte JOB_HUNTER = 9;          // Avcı / Bakıcı Yugg (Fiziksel avlama ve evcilleştirme)
-    public static final int TOTAL_JOB_TYPES = 10;
+    public static final byte JOB_FARMER = 10;         // Bahçıvan: eker, hasat eder, depoya taşır
+    public static final int TOTAL_JOB_TYPES = 11;
 
     public static String getResourceDisplayName(byte resType) {
         return switch (resType) {
@@ -149,6 +152,11 @@ public final class TileConstants {
             case ITEM_STEEL_BEAM -> t("item.celikKiris");
             case ITEM_MONUMENT_STONE -> t("item.anitTasi");
             case ITEM_RUNE_CORE -> t("item.runluCekirdek");
+            case ITEM_FIBER_MUSHROOM -> t("item.lifMantari");
+            case ITEM_CALM_MUSHROOM -> t("item.sakinMantar");
+            case ITEM_FIBER -> t("item.lif");
+            case ITEM_PULP -> t("item.posa");
+            case ITEM_CLOTH -> t("item.kumas");
             default -> t("item.yok");
         };
     }

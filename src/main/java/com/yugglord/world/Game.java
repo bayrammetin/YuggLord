@@ -20,6 +20,7 @@ public final class Game implements Serializable {
     public final YuggColonyManager people = new YuggColonyManager();
     public final Sites sites = new Sites();
     public final Fauna fauna = new Fauna();
+    public Gardens gardens = new Gardens();
     public final DivineDemand demand;
     public long time;
     public int ancientLoreCount;
@@ -173,8 +174,8 @@ public final class Game implements Serializable {
     /** Leave space for incoming processed items and newly unlocked ores across all active storages. */
     int stockLimit(byte item) {
         int totalCap = Math.max(STORAGE_CAPACITY_LVL1, store.getTotalCapacityAcrossAll());
-        int limit = item <= RESOURCE_WILD_MUSHROOM ? totalCap / 5
-                : (item == RESOURCE_COAL || item == ITEM_FUEL) ? totalCap / 8 : totalCap / 12;
+        int limit = item <= RESOURCE_WILD_MUSHROOM || Gardens.isCrop(item) ? totalCap / 5
+                : (item == RESOURCE_COAL || item == ITEM_FUEL || item == ITEM_PULP) ? totalCap / 8 : totalCap / 12;
         return Math.max(limit, Math.min(totalCap / 2, demand.remaining(item)));
     }
 
@@ -349,6 +350,7 @@ public final class Game implements Serializable {
 
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
+        if (gardens == null) gardens = new Gardens(); // v0.6 kaydı
         if (news == null) news = "";
         if (eventTitle == null) eventTitle = "";
         if (eventBody == null) eventBody = "";
@@ -373,6 +375,8 @@ public final class Game implements Serializable {
         ensureLogInitialized();
         store.ensureMigrated();
         syncBlessingBonuses();
+        int replaced = sites.replaceFarms(this);
+        if (replaced > 0) announce(t("game.baglarBahceOldu", replaced), EVENT_TONE_MINT, 32, 32);
         events().clear();
     }
 
@@ -701,6 +705,8 @@ public final class Game implements Serializable {
                 if (mines.getTunnelAssignedWorkers(m, k) > 0 && mines.getTunnelResource(m, k) == item) return true;
             }
         }
+        if (item == ITEM_PULP) return isProduced(ITEM_FIBER);
+        for (int i = 0; i < gardens.size; i++) if (gardens.crop[i] == item && people.getFarmerCount(i) > 0) return true;
         return item == ITEM_MEAT && people.getJobCount(JOB_HUNTER) > 0;
     }
 
@@ -796,6 +802,7 @@ public final class Game implements Serializable {
         if (!wrathMineSlow && (time % 4 == 0 || obedience >= 60 || (obedience >= 30 && time % 2 == 0))) {
             mines.updateTick(downtime, demand.lord, isMiracleActive(), time, demand.hasBlessing(Blessings.DEEP_DRILLS), this);
         }
+        gardens.tick(this);
         fauna.tick(this);
         people.updateGame(this);
         updatePatienceAndWrath();

@@ -25,7 +25,10 @@ class Playfield extends ApplicationAdapter {
         BLUE=colorBlind?0xd6dcf2:0x92c0e6;
     }
     Settings settings;
-    static final int PLACE_STORAGE = 100;
+    static final int PLACE_STORAGE = 100, PLACE_GARDEN = 101;
+    /** Bahçe çizilirken farenin bastığı kare. */
+    int gardenX, gardenY;
+    boolean gardenDrag;
     static final String[] MODES=Lang.list("map.dogal","map.isi","map.lojistik","map.tehlike","map.verim");
     static final int[] TINT={0,0xff7427,0x24def9,0xff3450,0x43e99c};
     static final String[] MOODS=Lang.list("map.sakin","map.panik","map.kavga","map.kriz");
@@ -516,6 +519,52 @@ class Playfield extends ApplicationAdapter {
         sprite(art.foliage[kind],sx(x+.5f+jx)-size/2f,sy(y+.5f+jy)-size/2f,size,size,0xffffff,.93f);
     }
 
+    private int gardenEndX(){return gardenX+Math.clamp(tx-gardenX,1-Gardens.MAX_SIDE,Gardens.MAX_SIDE-1);}
+    private int gardenEndY(){return gardenY+Math.clamp(ty-gardenY,1-Gardens.MAX_SIDE,Gardens.MAX_SIDE-1);}
+    int gardenLeft(){return Math.min(gardenX,gardenEndX());}
+    int gardenTop(){return Math.min(gardenY,gardenEndY());}
+    int gardenWide(){return Math.abs(gardenEndX()-gardenX)+1;}
+    int gardenHigh(){return Math.abs(gardenEndY()-gardenY)+1;}
+
+    /** Yataklar ve üstlerindeki mantarlar; Yugg'lar üstünden yürüdüğü için zemin katmanındadır. */
+    private void renderGardens(int left,int top,int endX,int endY){
+        Gardens f=g.gardens;
+        for(int i=0;i<f.size;i++){
+            int gx=f.x[i],gy=f.y[i],gw=f.w[i],gh=f.h[i];
+            if(gx>endX || gy>endY || gx+gw<left || gy+gh<top)continue;
+            int x0=sx(gx),y0=sy(gy),x1=sx(gx+gw),y1=sy(gy+gh);
+            for(int p=0;p<Gardens.PLOTS;p++){
+                if(!f.inside(i,p))continue;
+                int x=f.plotX(i,p),y=f.plotY(i,p),px=sx(x),py=sy(y);
+                byte s=f.state(i,p);
+                if(s==Gardens.ROCK)continue;
+                if(tile<14)box(px,py,sx(x+1)-px,sy(y+1)-py,s==Gardens.RIPE?0x5d7a4a:0x3d2c20);
+                else sprite(art.soil[f.rich(i,p)?1:0],px,py,sx(x+1)-px,sy(y+1)-py,0xffffff,1f);
+                if(x==tx && y==ty)inspection=t("map.bahce",getResourceDisplayName(s==Gardens.EMPTY?f.crop[i]:f.planted(i,p)),
+                        s==Gardens.EMPTY?t("map.ekilecek"):s==Gardens.RIPE?t("map.olgun"):t("hud.text",Math.round(f.ripeness(i,p)*100f)));
+            }
+            for(int k=0;k<2;k++)frame(x0-k,y0-k,x1-x0+2*k,y1-y0+2*k,k==0?0x7a5a36:INK);
+        }
+    }
+    /** Mantarlar komşu yatağın toprağının altında kalmasın diye bütün topraklardan sonra çizilir. */
+    private void renderCrops(int left,int top,int endX,int endY){
+        if(tile<14)return;
+        Gardens f=g.gardens;
+        for(int i=0;i<f.size;i++)for(int p=0;p<Gardens.PLOTS;p++){
+            if(!f.inside(i,p))continue;
+            byte s=f.state(i,p);
+            int x=f.plotX(i,p),y=f.plotY(i,p);
+            if(s!=Gardens.GROWING && s!=Gardens.RIPE || x<left || x>endX || y<top || y>endY)continue;
+            int row=0;
+            while(Gardens.CROPS[row]!=f.planted(i,p))row++;
+            float r=f.ripeness(i,p);
+            boolean ripe=s==Gardens.RIPE;
+            if(ripe && row==2 && mode==0)spot(x+.5f,y+.45f,.8f,0x59d4dc,.20f+.06f*(float)Math.sin(animTime*1.8f+x+y*2));
+            float sway=.8f*(float)Math.sin(animTime*1.3f+x*.9f+y*1.7f);
+            unitAnim(art.crops[row][ripe?2:r<.45f?0:1],x+.5f,y+.40f,1f,1f,1f,ripe?sway:0f,0f,0xffffff,1f);
+        }
+    }
+
     void renderWorld(int placing){
         WorldGrid world=g.world;
         int left=(int)Math.floor(cx-w*.5/tile)-2, top=(int)Math.floor(cy-h*.5/tile)-2;
@@ -568,6 +617,7 @@ class Playfield extends ApplicationAdapter {
                     sprite(art.stoneInner[3],px-ox,py-oy,tw+ox*2f,th+oy*2f,0xffffff,1);
             }
         }
+        renderGardens(left,top,endX,endY);
         for(int y=top;y<=endY;y++)for(int x=left;x<=endX;x++){
             byte t=world.getTerrainAt(x,y);
             if(t==0)continue;
@@ -589,8 +639,9 @@ class Playfield extends ApplicationAdapter {
                 unit(art.goods[k],x+.5f,y+.5f,rich?.82f:.73f);
                 if(rich)unit(art.richVeinOverlay,x+.5f,y+.5f,.96f);
             }
-            else if(k==0 && mode==0 && tile>=16)drawFoliage(world,x,y,t==TERRAIN_STONE);
+            else if(k==0 && mode==0 && tile>=16 && !world.hasFlagAt(x,y,FLAG_RESERVED))drawFoliage(world,x,y,t==TERRAIN_STONE);
         }
+        renderCrops(left,top,endX,endY);
         if(mode!=0)fill(0,0,w,h,INK,.62f);
 
         rCount=0;
@@ -605,7 +656,7 @@ class Playfield extends ApplicationAdapter {
             if(sites.built[i] && !sites.paused[i]){
                 switch(sites.type[i]){
                     case Sites.FOUNDRY -> {if(!sites.noFuel[i] && sites.slag[i]<slagLimit && hasCrafters)act=1;}
-                    case Sites.CUTTER, Sites.STILL, Sites.FARM, Sites.WORKSHOP -> {if(hasCrafters)act=1;}
+                    case Sites.CUTTER, Sites.STILL, Sites.WORKSHOP, Sites.WEAVER -> {if(hasCrafters)act=1;}
                     case Sites.SHRINE -> act=(byte)(miracle?2:1);
                     case Sites.HOME -> {if(hasYuggs)act=1;}
                     case Sites.DUMP -> {if(sites.waste>0)act=1;}
@@ -741,6 +792,7 @@ class Playfield extends ApplicationAdapter {
                     case YuggColonyManager.STATE_HUNT_WALK -> t("map.avlaniyor");
                     case YuggColonyManager.STATE_TAME_FEED_PICKUP, YuggColonyManager.STATE_TAME_WALK -> t("map.evcillestiriyor");
                     case YuggColonyManager.STATE_LAIR_FEED_PICKUP, YuggColonyManager.STATE_LAIR_WORK -> t("map.yuvayaGidiyor");
+                    case YuggColonyManager.STATE_GARDEN_WORK -> t("map.bahcedeCalisiyor");
                     default -> "";
                 };
                 String mountNote=p.mounted[i]?("  •  "+(p.ridingBeetle[i]?t("map.tasBocegi"):t("map.kayaKertenkelesi"))):"";
@@ -843,8 +895,7 @@ class Playfield extends ApplicationAdapter {
                                     int col=sites.product[i]==ITEM_FUEL?0xff9a38:0x5cd8a2;
                                     spot(x+.5f,y+.5f,1.5f*flick,col,act==2?.30f:.18f);
                                 }
-                                case Sites.WORKSHOP -> spot(x+.5f,y+.5f,1.45f*flick,0xffa04a,act==2?.28f:.15f);
-                                case Sites.FARM -> spot(x+.5f,y+.5f,1.35f,0x66cfa0,act==2?.22f:.13f);
+                                case Sites.WORKSHOP, Sites.WEAVER -> spot(x+.5f,y+.5f,1.45f*flick,0xffa04a,act==2?.28f:.15f);
                             }
                         }
                         if(kind==Sites.FOUNDRY && mode==1)spot(x+.5f,y+.5f,6,TINT[1],act>0?.85f:.28f);
@@ -962,15 +1013,7 @@ class Playfield extends ApplicationAdapter {
                         }else{
                             float phase=i*1.93f;
                             float flick=fireFlicker(animTime,i*31+7);
-                            float sxF=1f, syF=1f, ox=0f, oy=0f;
-                            switch(kind){
-                                case Sites.FARM -> {
-                                    float sw=(float)Math.sin(workAnimTime*1.9f+phase);
-                                    syF=1f+sw*.026f;
-                                    ox=sw*(act==2?1.1f:.65f);
-                                }
-                            }
-                            unitAnim(art.sites[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,sxF,syF,ox,oy,0xffffff,1f);
+                            unitAnim(art.sites[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,1f,1f,0f,0f,0xffffff,1f);
                             drawLivingParts(kind,x,y,act,i);
                             switch(kind){
                                 case Sites.FOUNDRY -> {
@@ -986,12 +1029,6 @@ class Playfield extends ApplicationAdapter {
                                 case Sites.STILL -> {
                                     int col=sites.product[i]==ITEM_FUEL?0xffa042:0x66e8b2;
                                     spot(x+.5f,y+.52f,.38f,col,act==2?.34f:.22f);
-                                }
-                                case Sites.FARM -> {
-                                    if(act==2){
-                                        float sp=.5f+.5f*(float)Math.sin(workAnimTime*2.8f+phase);
-                                        spot(x+.5f,y+.45f,.36f,0x8cf0be,.16f+.16f*sp);
-                                    }
                                 }
                                 case Sites.SHRINE -> {
                                     float br=.5f+.5f*(float)Math.sin(animTime*2.4f+phase);
@@ -1147,6 +1184,13 @@ class Playfield extends ApplicationAdapter {
         if(placing==PLACE_STORAGE){
             unit(art.stores[1],tx+.5f,ty+STORAGE_OFFSET_Y,STORAGE_SCALE);
             frame(fpx,fpy,ftw,fth,g.store.canBuildStorage(g,tx,ty)?MINT:RED);
+        } else if(placing==PLACE_GARDEN) {
+            int gx=gardenDrag?gardenLeft():tx,gy=gardenDrag?gardenTop():ty,gw=gardenDrag?gardenWide():1,gh=gardenDrag?gardenHigh():1;
+            int x0=sx(gx),y0=sy(gy),bw=sx(gx+gw)-x0,bh=sy(gy+gh)-y0;
+            int color=gardenDrag?(g.gardens.valid(g,gx,gy,gw,gh)?MINT:RED):MINT;
+            fill(x0,y0,bw,bh,color,.22f);
+            frame(x0,y0,bw,bh,color);
+            if(gardenDrag)tag(gw+" × "+gh,x0+bw/2,y0+bh/2-10,color);
         } else if(placing>=0) {
             unit(art.sites[placing],tx+.5f,ty+SITE_OFFSET_Y,SITE_SCALE);
             frame(fpx,fpy,ftw,fth,g.sites.valid(g,placing,tx,ty)?MINT:RED);

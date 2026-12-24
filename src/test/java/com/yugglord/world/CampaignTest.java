@@ -113,6 +113,17 @@ public class CampaignTest {
         }
     }
 
+    /** Sunağa en yakın uygun yere bahçe açar ve bahçıvan atar. */
+    static int garden(Game g, int w, int h, int farmers) {
+        for (int r = 4; r < 28; r++) for (int y = 32 - r; y <= 32 + r; y++) for (int x = 32 - r; x <= 32 + r; x++) {
+            if (Math.max(Math.abs(x - 32), Math.abs(y - 32)) != r || !g.gardens.valid(g, x, y, w, h)) continue;
+            int made = g.gardens.create(g, x, y, w, h, RESOURCE_WILD_MUSHROOM);
+            for (int k = 0; k < farmers; k++) g.people.assignFarmer(g, made);
+            return made;
+        }
+        throw new AssertionError("Bahçe yeri yok");
+    }
+
     // Realistic colony bot: no free resources, instant deliveries or debug unlocks.
     private static void campaign(int lord) {
         Game g=new Game(lord);
@@ -125,7 +136,7 @@ public class CampaignTest {
         int primaryType=new int[]{Sites.FOUNDRY,Sites.CUTTER,Sites.STILL}[lord];
         int b=build(g,primaryType);
         if(lord==DivineDemand.LORD_KORHAN)build(g,Sites.DUMP);
-        if(lord==DivineDemand.LORD_MORYA)build(g,Sites.FARM);
+        if(lord==DivineDemand.LORD_MORYA)garden(g,4,3,1);
         assign(g,JOB_CRAFTER);
         assign(g,JOB_CRAFTER);
         assign(g,JOB_MINE_HAULER);
@@ -237,8 +248,8 @@ public class CampaignTest {
                     secondDump=true;
                 }
                 if(lord==DivineDemand.LORD_MORYA && !secondFarm && level>=3
-                        && g.canAffordBlueprint(g.siteBuildCost(Sites.FARM),g.siteBuildCost(Sites.FARM))){
-                    build(g,Sites.FARM);
+                        && g.people.getJobCount(JOB_IDLE)>1){
+                    garden(g,4,4,2);
                     secondFarm=true;
                 }
                 // Depo yükseltme
@@ -315,9 +326,9 @@ public class CampaignTest {
                     }
                 }
 
-                // Açlık tehlikesi: mantar bağı ve toplayıcı
-                if(lord!=DivineDemand.LORD_MORYA && level>=3 && g.sites.count[Sites.FARM]<2 && g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM)<300
-                        && i%600==0 && g.canAffordBlueprint(g.siteBuildCost(Sites.FARM),g.siteBuildCost(Sites.FARM)))build(g,Sites.FARM);
+                // Açlık tehlikesi: mantar bahçesi ve toplayıcı
+                if(lord!=DivineDemand.LORD_MORYA && level>=3 && g.gardens.size<2 && g.people.getJobCount(JOB_IDLE)>0 && g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM)<300
+                        && i%600==0)garden(g,4,3,1);
                 for(byte role=1;role<=4;role++){
                     byte res = YuggColonyManager.jobToResourceType(role);
                     int stock=g.store.getTotalStoredAcrossAll(res);
@@ -396,8 +407,7 @@ public class CampaignTest {
         Game g=new Game(1);
         initial(g);
         while(g.people.unassignWorkerFromJob(JOB_HAUL_TO_ALTAR)){}
-        int farm=build(g,Sites.FARM);
-        check(Sites.fertile(g.world,g.sites.x[farm],g.sites.y[farm]),"Farm terrain");
+        garden(g,4,3,1);
         int home=build(g,Sites.HOME);
         build(g,Sites.SHRINE);
         check(!g.sites.built[home] && g.beds()==18,"House starts as unbuilt scaffolding");
@@ -926,7 +936,7 @@ public class CampaignTest {
 
         // 3) Morya (Ritüel Lordu): mantar/imbik bonusu, gönüllü Kan Mucizesi, korku, sabrın yavaşlaması
         Game morya = new Game(DivineDemand.LORD_MORYA);
-        check(Sites.outputCount(Sites.FARM, RESOURCE_WILD_MUSHROOM, 1, DivineDemand.LORD_MORYA) == 9
+        check(Gardens.yieldOf(RESOURCE_WILD_MUSHROOM, morya) == 6
                 && Sites.outputCount(Sites.STILL, ITEM_MUSHROOM_LIQUOR, 1, DivineDemand.LORD_MORYA) == 3,
                 "Morya boosts farm mushrooms and still potions");
         check(morya.demand.sacrificesLeft() == 0, "Morya starts with no mandatory sacrifice at cycle 0");
@@ -1099,7 +1109,7 @@ public class CampaignTest {
         mods.demand.pendingChoices[0] = Blessings.BOUNTIFUL_SPORES;
         mods.demand.pendingChoiceCount = 1;
         check(mods.chooseBlessing(Blessings.BOUNTIFUL_SPORES), "Select BOUNTIFUL_SPORES");
-        check(Sites.outputCount(Sites.FARM, RESOURCE_WILD_MUSHROOM, mods) == 12,
+        check(Gardens.yieldOf(RESOURCE_WILD_MUSHROOM, mods) == 8,
                 "BOUNTIFUL_SPORES doubles farm output");
 
         Game hymnGame = new Game(DivineDemand.LORD_KORHAN);
@@ -1653,7 +1663,7 @@ public class CampaignTest {
         // Yapılar
         int[] buildList = {
             Sites.FOUNDRY, Sites.FOUNDRY, Sites.CUTTER, Sites.CUTTER,
-            Sites.STILL, Sites.FARM, Sites.FARM, Sites.DUMP,
+            Sites.STILL, Sites.WEAVER, Sites.DUMP,
             Sites.HOME, Sites.HOME, Sites.HOME, Sites.SHRINE, Sites.SHRINE
         };
         for (int t : buildList) {
@@ -1663,6 +1673,7 @@ public class CampaignTest {
             g.sites.basaltNeed[s] = 0;
             g.sites.workNeed[s] = 0;
         }
+        for (int i = 0; i < 6; i++) garden(g, 8, 6, 0);
         // 3 maden aç
         int builtMines = 0;
         int slotCap = g.world.getLoadedChunkSlotCapacity();
@@ -1689,6 +1700,7 @@ public class CampaignTest {
         for (int i = 0; i < 12; i++) g.people.assignIdleWorkerToJob(JOB_GATHER_BASALT);
         for (int i = 0; i < 16; i++) g.people.assignIdleWorkerToJob(JOB_GATHER_MUSHROOM);
         for (int i = 0; i < 18; i++) g.people.assignIdleWorkerToJob(JOB_CRAFTER);
+        for (int i = 0; i < 24; i++) g.people.assignIdleWorkerToJob(JOB_FARMER);
         for (int i = 0; i < 12; i++) g.people.assignIdleWorkerToJob(JOB_MINE_HAULER);
         for (int i = 0; i < 12; i++) g.people.assignIdleWorkerToJob(JOB_HAUL_TO_ALTAR);
         for (int i = 0; i < 8; i++) g.people.assignIdleWorkerToJob(JOB_HUNTER);

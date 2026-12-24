@@ -50,9 +50,9 @@ public final class MapPreviewApp extends Playfield {
 
     private static final Path SAVE = resolveSavePath();
     private static final int WORK=1, BUILD=2, STOCK=3, HELP=4, MINE=5, SITE=6, ANIMAL=7, CAVE=8, MOUNTS=9,
-            RUIN=10, VEIN=11, LAIR=12;
+            RUIN=10, VEIN=11, LAIR=12, GARDEN=13;
     private static final String[] JOBS = Lang.list("hud.bosta","hud.bakir","hud.mermer","hud.bazalt","hud.mantar","hud.sunakTasiyicisi",
-            "hud.madenci","hud.madenTasiyicisi","hud.uretimIscisi","hud.avciBakici");
+            "hud.madenci","hud.madenTasiyicisi","hud.uretimIscisi","hud.avciBakici","hud.bahcivan");
     private final SimulationEngine engine=new SimulationEngine();
     private int panel,placing=-1,selected,dropdown=-1,caveX,caveY,focusX,focusY;
     private int px=18,py=68,dragX,dragY;
@@ -446,6 +446,7 @@ public final class MapPreviewApp extends Playfield {
     private void open(int tab){
         panel=tab;
         placing=dropdown=-1;
+        gardenDrag=false;
         int panelW=tab==STOCK?416:392;
         px=HudLayout.defaultPanelX(Math.max(HudLayout.MIN_VIRTUAL_W,w),panelW,logExpanded || Guide.active(g));
         py=68;
@@ -666,6 +667,19 @@ public final class MapPreviewApp extends Playfield {
             }
             case 8 -> {selected=0;stockTab=3;open(STOCK);}
             case 9 -> open(BUILD);
+            case 10 -> {
+                int row=0;
+                for(byte crop:Gardens.CROPS){
+                    int n=g.gardens.create(g,26,37+4*row++,6,3,crop);
+                    for(int j=0;j<3;j++)g.people.assignFarmer(g,n);
+                }
+                for(int j=0;j<700;j++)g.tick();
+                g.sites.build(g,Sites.WEAVER,35,37);
+                focus(31,40);
+                selected=0;
+                open(GARDEN);
+            }
+            case 11 -> {open(0);placing=PLACE_GARDEN;gardenDrag=true;gardenX=36;gardenY=40;mx=0;}
             default -> Gdx.app.exit();
         }
     }
@@ -720,7 +734,7 @@ public final class MapPreviewApp extends Playfield {
             case Blessings.PREFAB_MASONRY -> art.sites[Sites.CUTTER];
             case Blessings.SWIFT_MOUNTS -> art.beetle[0][0];
             case Blessings.DEEP_VAULTS -> art.stores[2];
-            case Blessings.BOUNTIFUL_SPORES -> art.sites[Sites.FARM];
+            case Blessings.BOUNTIFUL_SPORES -> art.crops[0][2];
             case Blessings.SANCTUARY_HYMN -> art.sites[Sites.SHRINE];
             case Blessings.LORD_FAVOR -> art.altar;
             default -> art.lords[g.demand.lord];
@@ -878,11 +892,13 @@ public final class MapPreviewApp extends Playfield {
         if(layer==LAYER_AUDIO)clicked=true;
         if(audioPopup)audioPopupCard();
         if(clicked)worldClick();
+        if(gardenDrag && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))layGarden();
         if(g.collapseTicks>0)tag(t("hud.itaatCokuyorKoloniDagilmak"),w/2,h-134,RED);
         else if(g.demand.wrath>0)tag(t("hud.lordOfkeliSunuyuAcilen", g.demand.wrath),w/2,h-134,RED);
         else if(g.store.getTotalRemainingSpaceAcrossAll()==0)tag(t("hud.depolarDoluIleYukselt", settings.keyName(Settings.STOCK)),w/2,h-134,RED);
         else if(g.danger>0)tag(t("hud.itaatDusuyorYiyecekVe"),w/2,h-134,RED);
-        if(placing>=0)tag(t("hud.bosKareSecSag", (placing==PLACE_STORAGE?t("hud.depo"):Sites.NAMES[placing])),w/2,75,MINT);
+        if(placing==PLACE_GARDEN)tag(t("hud.bahceCiz",Gardens.MIN_SIDE,Gardens.MAX_SIDE),w/2,75,MINT);
+        else if(placing>=0)tag(t("hud.bosKareSecSag", (placing==PLACE_STORAGE?t("hud.depo"):Sites.NAMES[placing])),w/2,75,MINT);
         else if(g.time<g.newsUntil && !g.hasActiveLordEvent())tag(g.news,w/2,75,GOLD);
         layoutLordEvent();
         if(eventW>0)lordEventCard();
@@ -1356,7 +1372,27 @@ public final class MapPreviewApp extends Playfield {
         }
     }
 
+    /** Fare bırakılınca çizilen dikdörtgeni bahçeye çevirir. */
+    private void layGarden(){
+        gardenDrag=false;
+        int x0=gardenLeft(),y0=gardenTop();
+        int made=g.gardens.create(g,x0,y0,gardenWide(),gardenHigh(),RESOURCE_WILD_MUSHROOM);
+        if(made<0){
+            flash(g.gardens.size>=Gardens.LIMIT?t("hud.bahceSiniri",Gardens.LIMIT):t("hud.bahceOlmaz",Gardens.MIN_SIDE));
+            return;
+        }
+        audio.playUi(SoundSystem.SFX_BUILD);
+        selected=made;
+        open(GARDEN);
+    }
+
     private void worldClick(){
+        if(placing==PLACE_GARDEN){
+            gardenDrag=true;
+            gardenX=tx;
+            gardenY=ty;
+            return;
+        }
         if(placing==PLACE_STORAGE){
             int slot=g.store.buildStorage(g,tx,ty);
             if(slot>=0){
@@ -1384,6 +1420,7 @@ public final class MapPreviewApp extends Playfield {
             caveX=tx;caveY=ty;inspectCave();
         }else if(site>=0){selected=site;open(SITE);}
         else if(storeSlot>=0){selected=storeSlot;open(STOCK);}
+        else if(g.gardens.at(tx,ty)>=0){selected=g.gardens.at(tx,ty);open(GARDEN);}
         else if(tx==32 && ty==32)open(WORK);
         else if(g.world.isRichVeinAt(tx,ty)){focusX=tx;focusY=ty;open(VEIN);}
         else if(panel!=0)open(0);
@@ -1400,12 +1437,13 @@ public final class MapPreviewApp extends Playfield {
     private int panelHeight(){
         return switch(panel){
             case MINE -> 244+33*g.mines.getUnlockedTunnelCount(selected);
-            case STOCK -> 516;
-            case BUILD -> 576;
-            case WORK -> 442;
+            case STOCK -> stockTab==2?580:516;
+            case BUILD -> 98+BUILD_STEP*(BUILD_ORDER.length+2);
+            case WORK -> 442+37;
+            case GARDEN -> 336;
             case HELP -> 498;
             case SITE -> (selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.FOUNDRY)?472
-                    :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WORKSHOP?440
+                    :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WORKSHOP?440:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WEAVER?382
                     :selected>=0 && selected<g.sites.size && g.sites.built[selected] && Sites.works(g.sites.type[selected])?358:322);
             case ANIMAL -> 228;
             case MOUNTS -> 492;
@@ -1431,7 +1469,7 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void management(){
-        String[] titles={"",t("hud.isciler"),t("hud.insa"),t("hud.depoEkonomi"),t("hud.rehber2"),t("hud.maden"),t("hud.yapi"),t("hud.fauna"),t("hud.magara"),t("hud.binekler"),t("hud.kadimHarabe"),t("hud.zenginDamar"),t("hud.faunaYuvasi")};
+        String[] titles={"",t("hud.isciler"),t("hud.insa"),t("hud.depoEkonomi"),t("hud.rehber2"),t("hud.maden"),t("hud.yapi"),t("hud.fauna"),t("hud.magara"),t("hud.binekler"),t("hud.kadimHarabe"),t("hud.zenginDamar"),t("hud.faunaYuvasi"),t("hud.mantarBahcesi")};
         int height=panelHeight(),width=panelWidth();
         if(!Gdx.input.isButtonPressed(Input.Buttons.LEFT))dragging=false;
         if(dragging){px=mx-dragX;py=my-dragY;}
@@ -1451,6 +1489,7 @@ public final class MapPreviewApp extends Playfield {
             case MINE -> mine(x,y);
             case SITE -> site(x,y);
             case MOUNTS -> mountsPanel(x,y);
+            case GARDEN -> garden(x,y);
             case ANIMAL -> {
                 if(selected<0 || selected>=g.fauna.size || g.fauna.respawn[selected]!=0){open(0);break;}
                 label(t("hud.binekler2", g.fauna.displayName(selected), g.fauna.mounts),x,y,BODY,TEXT);
@@ -1576,6 +1615,7 @@ public final class MapPreviewApp extends Playfield {
                 case JOB_HAUL_TO_ALTAR -> art.altar;
                 case JOB_MINE_HAULER -> art.mines[1];
                 case JOB_CRAFTER -> art.sites[2];
+                case JOB_FARMER -> art.crops[0][2];
                 default -> art.beetle[0][0];
             },x,a,28);
             label(JOBS[role],x+38,a+4,BODY,role==JOB_HAUL_TO_ALTAR?GOLD:TEXT);
@@ -1586,7 +1626,7 @@ public final class MapPreviewApp extends Playfield {
             boolean stone=item==RESOURCE_MARBLE || item==RESOURCE_BASALT;
             if(guideAt(Guide.ASSIGN_WORKER) && item>0 || stone && Guide.shortOfStone(g) || guideAt(Guide.ASSIGN_HAULER) && role==JOB_HAUL_TO_ALTAR)guideGlow(x+320,a,32,28);
         }
-        label(t("hud.sunakTasiyicilariKotayiOtomatik"),x,y+337,SMALL,MUTED);
+        label(t("hud.sunakTasiyicilariKotayiOtomatik"),x,y+337+37,SMALL,MUTED);
     }
 
     private void mountsPanel(int x,int y){
@@ -1630,32 +1670,69 @@ public final class MapPreviewApp extends Playfield {
         label(t("hud.bedelEsitMiktardaMermer"),x,y,SMALL,GOLD);
         int depY=y+26;
         int depCost=g.storageBuildCost();
-        skin.drawInsetSlot(batch,h,x-4,depY-3,360,48);
-        icon(art.stores[1],x+2,depY,42);
-        label(t("hud.depo"),x+54,depY+1,BODY,TEXT);
+        skin.drawInsetSlot(batch,h,x-4,depY-3,360,BUILD_STEP-4);
+        icon(art.stores[1],x+4,depY,36);
+        label(t("hud.depo"),x+54,depY-2,BODY,TEXT);
         int depCap=STORAGE_CAPACITY_LVL1*(g.demand.hasBlessing(Blessings.DEEP_VAULTS)?140:100)/100;
-        label(t("hud.kapasiteEnYakinLojistik", depCap),x+54,depY+23,SMALL,MUTED);
-        if(button(depCost+" + "+depCost,x+274,depY+5,76,32,MINT)){
+        label(t("hud.kapasiteEnYakinLojistik", depCap),x+54,depY+18,SMALL,MUTED);
+        if(button(depCost+" + "+depCost,x+274,depY+3,76,30,MINT)){
             if(!g.canAffordBlueprint(depCost,depCost))
                 flash(t("hud.serbestMermerVeBazalt"));
             else {open(0);placing=PLACE_STORAGE;return;}
         }
-        for(int t=0;t<Sites.NAMES.length;t++){
-            int a=y+78+t*54;
+        int gardenY=depY+BUILD_STEP;
+        skin.drawInsetSlot(batch,h,x-4,gardenY-3,360,BUILD_STEP-4);
+        icon(art.crops[0][2],x+4,gardenY,36);
+        label(t("hud.mantarBahcesi"),x+54,gardenY-2,BODY,TEXT);
+        label(t("hud.bahceBilgi"),x+54,gardenY+18,SMALL,MUTED);
+        if(button(t("hud.ciz"),x+274,gardenY+3,76,30,MINT)){open(0);placing=PLACE_GARDEN;return;}
+        for(int row=0;row<BUILD_ORDER.length;row++){
+            int t=BUILD_ORDER[row],a=depY+BUILD_STEP*(row+2);
             boolean locked=t>=2 && g.demand.level()<1;
             int cost=g.siteBuildCost(t);
-            skin.drawInsetSlot(batch,h,x-4,a-3,360,48);
-            icon(art.sites[t],x+2,a,42);
-            label(Sites.NAMES[t],x+54,a+1,BODY,TEXT);
+            skin.drawInsetSlot(batch,h,x-4,a-3,360,BUILD_STEP-4);
+            icon(art.sites[t],x+4,a,36);
+            label(Sites.NAMES[t],x+54,a-2,BODY,TEXT);
             String info=t==Sites.FOUNDRY?t("hud.cevherYakitAlasimCuruf"):Sites.INFO[t];
-            label(info,x+54,a+23,SMALL,MUTED);
-            if(guideAt(Guide.FIRST_BUILDING) && t==Guide.recommendedSite(g.demand.lord))guideGlow(x+274,a+5,76,32);
-            if(button(locked?t("hud.1Sunu"):cost+" + "+cost,x+274,a+5,76,32,locked?MUTED:MINT)){
+            label(info,x+54,a+18,SMALL,MUTED);
+            if(guideAt(Guide.FIRST_BUILDING) && t==Guide.recommendedSite(g.demand.lord))guideGlow(x+274,a+3,76,30);
+            if(button(locked?t("hud.1Sunu"):cost+" + "+cost,x+274,a+3,76,30,locked?MUTED:MINT)){
                 if(locked)flash(t("hud.onceIlkSunuyuTamamla"));
                 else if(!g.canAffordBlueprint(cost,cost))
                     flash(t("hud.serbestMermerVeBazalt"));
                 else {open(0);placing=t;return;}
             }
+        }
+    }
+
+    private static final int BUILD_STEP=45;
+    private static final int[] BUILD_ORDER={Sites.HOME,Sites.SHRINE,Sites.FOUNDRY,Sites.CUTTER,Sites.DUMP,Sites.STILL,Sites.WORKSHOP,Sites.WEAVER};
+
+    private void garden(int x,int y){
+        Gardens f=g.gardens;
+        if(selected<0 || selected>=f.size){open(0);return;}
+        int i=selected,plots=f.w[i]*f.h[i]-f.count(i,Gardens.ROCK);
+        label(t("hud.bahceBoyut",f.w[i],f.h[i],plots),x,y,BODY,GOLD);
+        label(t("hud.bahceDurum",f.count(i,Gardens.GROWING),f.count(i,Gardens.RIPE),f.count(i,Gardens.EMPTY)),x,y+26,SMALL,MINT);
+        skin.drawDivider(batch,h,x,y+50,352);
+        for(int k=0;k<Gardens.CROPS.length;k++){
+            byte crop=Gardens.CROPS[k];
+            boolean on=f.crop[i]==crop;
+            int a=y+60+k*38;
+            skin.drawInsetSlot(batch,h,x-4,a-2,360,35);
+            icon(art.goods[crop],x+2,a+2,26);
+            label(getResourceDisplayName(crop),x+38,a-2,SMALL,on?GOLD:TEXT);
+            label(t("hud.bahceVerim",Gardens.yieldOf(crop,g),Gardens.growTicks(crop)/20,Gardens.CROP_INFO[k]),x+38,a+14,SMALL,MUTED);
+            if(button(on?t("hud.ekiliyor"):t("hud.ek"),x+270,a+1,80,28,on?GOLD:MINT,on))f.setCrop(i,crop);
+        }
+        label(t("hud.bahcivan"),x,y+184,BODY,BLUE);
+        if(button("–",x+226,y+180,32,28,TEXT))g.people.unassignFarmer(i);
+        skin.drawCounterWell(batch,h,x+260,y+180,58,28);
+        center(""+g.people.getFarmerCount(i),x+289,y+184,BODY,TEXT);
+        if(button("+",x+320,y+180,32,28,TEXT) && !g.people.assignFarmer(g,i))flash(t("hud.bostaYuggYok"));
+        if(button(t("hud.bahceyiKaldir"),x,y+222,352,32,RED) && f.remove(g,i)){
+            audio.playUi(SoundSystem.SFX_STONE);
+            open(0);
         }
     }
 
@@ -1829,12 +1906,12 @@ public final class MapPreviewApp extends Playfield {
     private void chain(int x,int y){
         for(int i=0;i<Sites.CRAFTED.length;i++){
             byte k=Sites.CRAFTED[i];
-            int a=x+(i%7)*54,b=y+(i/7)*40;
+            int a=x+(i%9)*42,b=y+(i/9)*40;
             boolean on=k==chainItem;
-            skin.drawInsetSlot(batch,h,a,b,50,36);
-            if(on)box(a+3,b+32,44,2,GOLD);
-            icon(art.goods[k],a+12,b+4,26);
-            if(hit(a,b,50,36))chainItem=k;
+            skin.drawInsetSlot(batch,h,a,b,39,36);
+            if(on)box(a+3,b+32,33,2,GOLD);
+            icon(art.goods[k],a+7,b+4,26);
+            if(hit(a,b,39,36))chainItem=k;
         }
         label(getResourceDisplayName(chainItem),x,y+86,BODY,GOLD);
         chainRow=0;
@@ -1883,21 +1960,22 @@ public final class MapPreviewApp extends Playfield {
         int j=0;
         for(byte k=1;k<=LAST_ITEM;k++){
             if(!StorageManager.isStorable(k))continue;
-            int a=x+(j%2)*191,b=y+38+(j/2)*26;
+            int a=x+(j%2)*191,b=y+36+(j/2)*FILTER_STEP;
             j++;
             boolean open=s.accepts(slot,k);
-            skin.drawInsetSlot(batch,h,a-2,b-1,185,25);
-            box(a+4,b+6,11,11,open?MINT:MUTED);
-            if(!open)box(a+6,b+8,7,7,0x14181f);
-            if(art.goods[k]!=null)icon(art.goods[k],a+21,b+1,20);
+            skin.drawInsetSlot(batch,h,a-2,b-1,185,FILTER_STEP-1);
+            box(a+4,b+5,11,11,open?MINT:MUTED);
+            if(!open)box(a+6,b+7,7,7,0x14181f);
+            if(art.goods[k]!=null)icon(art.goods[k],a+22,b,18);
             int n=s.getStoredAmount(slot,k);
             String amount=n>0?""+n:"";
-            label(truncateToWidth(getResourceDisplayName(k),SMALL,96),a+46,b+2,SMALL,open?TEXT:MUTED);
-            label(amount,a+178-width(amount,SMALL),b+2,SMALL,open?GOLD:RED);
-            if(hit(a-2,b-1,185,25) && !s.setAccepts(slot,k,!open))flash(t("hud.filtreSonDepo",getResourceDisplayName(k)));
+            label(truncateToWidth(getResourceDisplayName(k),SMALL,96),a+46,b,SMALL,open?TEXT:MUTED);
+            label(amount,a+178-width(amount,SMALL),b,SMALL,open?GOLD:RED);
+            if(hit(a-2,b-1,185,FILTER_STEP-1) && !s.setAccepts(slot,k,!open))flash(t("hud.filtreSonDepo",getResourceDisplayName(k)));
         }
-        label(t("hud.filtreAciklama"),x,y+38+((j+1)/2)*26+4,SMALL,MUTED);
+        label(t("hud.filtreAciklama"),x,y+36+((j+1)/2)*FILTER_STEP+3,SMALL,MUTED);
     }
+    private static final int FILTER_STEP=22;
 
     private static String beams(int n){return n==0?"":t("hud.kiris",n);}
 
@@ -1920,7 +1998,7 @@ public final class MapPreviewApp extends Playfield {
         skin.drawPortraitFrame(batch,h,x+4,y+4,56,art.sites[t]);
         byte prod=s.product[selected];
         label(t==Sites.FOUNDRY || t==Sites.SHRINE?(t("hud.s3", Sites.NAMES[t], s.level[selected])):Sites.NAMES[t],x+74,y+4,BODY,GOLD);
-        label(t==Sites.FOUNDRY || t==Sites.WORKSHOP?Sites.recipeSummary(t,prod):Sites.INFO[t],x+74,y+30,SMALL,MUTED);
+        label(t==Sites.FOUNDRY || t==Sites.WORKSHOP || t==Sites.WEAVER?Sites.recipeSummary(t,prod):Sites.INFO[t],x+74,y+30,SMALL,MUTED);
         skin.drawDivider(batch,h,x,y+68,352);
         if(!s.built[selected]){
             int pct=s.buildProgressPercent(g,selected);
@@ -1977,13 +2055,21 @@ public final class MapPreviewApp extends Playfield {
                     if(button(getResourceDisplayName(rec),x+(r%2)*179,y+165+(r/2)*36,173,30,rec==prod?GOLD:MUTED,rec==prod)
                             && rec!=prod && !noRoom(s.productSpaceNeeded(selected)))s.setProduct(g,selected,rec);
                 }
+                if(t==Sites.WEAVER){
+                    for(int r=0;r<Sites.WEAVER_RECIPES.length;r++){
+                        byte rec=Sites.WEAVER_RECIPES[r];
+                        if(button(getResourceDisplayName(rec),x+r*179,y+165,173,30,rec==prod?GOLD:MUTED,rec==prod)
+                                && rec!=prod && !noRoom(s.productSpaceNeeded(selected)))s.setProduct(g,selected,rec);
+                    }
+                    label(t("hud.posaBirikti",s.pulpAt(selected)),x,y+202,SMALL,MUTED);
+                }
                 if(t==Sites.STILL){
                     int j=0;
                     for(byte k:Sites.POTIONS){
                         if(button(getResourceDisplayName(k),x+119*j++,y+165,113,32,k==prod?GOLD:MUTED,k==prod) && k!=prod && !noRoom(s.productSpaceNeeded(selected)))s.setProduct(g,selected,k);
                     }
                 }
-                demolishY=y+(t==Sites.WORKSHOP?278:204);
+                demolishY=y+(t==Sites.WORKSHOP?278:t==Sites.WEAVER?228:204);
             }
             siteRules(x,demolishY,selected);
             demolishY+=42;

@@ -90,7 +90,7 @@ jobs:
           javac -encoding UTF-8 --release 21 -cp "build/classes:build/lib/*" -d build/classes \
             src/main/java/com/yugglord/preview/*.java \
             src/test/java/com/yugglord/preview/*.java
-          for T in world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest world.Phase7Test preview.UnitAnimatorTest preview.BuildingArtTest preview.SettingsTest preview.LangTest preview.FontsTest preview.UpdateCheckTest; do
+          for T in world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest world.Phase7Test world.Phase8Test preview.UnitAnimatorTest preview.BuildingArtTest preview.SettingsTest preview.LangTest preview.FontsTest preview.UpdateCheckTest; do
             java -cp "build/classes:build/lib/*" "com.yugglord.$T"
           done
 

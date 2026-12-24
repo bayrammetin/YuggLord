@@ -6,19 +6,24 @@ import static com.yugglord.world.TileConstants.*;
 
 public final class Sites implements java.io.Serializable {
     private static final long serialVersionUID = 1L;
-    public static final int HOME = 0, SHRINE = 1, FOUNDRY = 2, CUTTER = 3, DUMP = 4, FARM = 5, STILL = 6, WORKSHOP = 7;
-    public static final String[] NAMES = Lang.list("site.konut", "site.tapinak", "site.dokumhane", "site.tasAtolyesi", "site.atikSahasi", "site.mantarBagi", "site.imbik", "site.atolye");
-    public static final int[] COST = {8, 12, 15, 12, 6, 10, 12, 16};
+    /** FARM v0.6'nın mantar bağıdır; artık kurulamaz, yerini Gardens aldı. Numarası eski kayıtlar için durur. */
+    public static final int HOME = 0, SHRINE = 1, FOUNDRY = 2, CUTTER = 3, DUMP = 4, FARM = 5, STILL = 6, WORKSHOP = 7, WEAVER = 8;
+    public static final String[] NAMES = Lang.list("site.konut", "site.tapinak", "site.dokumhane", "site.tasAtolyesi", "site.atikSahasi", "site.mantarBagi", "site.imbik", "site.atolye", "site.dokumaTezgahi");
+    public static final int[] COST = {8, 12, 15, 12, 6, 10, 12, 16, 12};
     public static final String[] INFO = Lang.list("site.12Yatak", "site.itaatiArtirir", "site.cevherYakitKulceAlasim",
-            "site.4Bazalt2Blok", "site.curufuBosaltir", "site.kayalikVeyaMagaraYakini", "site.4Mantar2Urun", "site.alasimdanGelismisUrun");
+            "site.4Bazalt2Blok", "site.curufuBosaltir", "", "site.4Mantar2Urun", "site.alasimdanGelismisUrun", "site.liftenKumas");
     public static final byte[] POTIONS = {ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL};
     public static final byte[] FOUNDRY_RECIPES = {ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_ANCIENT_ALLOY};
     public static final byte[] WORKSHOP_RECIPES = {ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE,
             ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE};
+    public static final byte[] WEAVER_RECIPES = {ITEM_FIBER, ITEM_CLOTH};
+    /** Dört lif mantarından lif çıkınca kalan posa; hayvan yemi olur. */
+    public static final int PULP_PER_CRAFT = 4;
+    static final int PULP_LOAD = 8, PULP_CAP = 40;
     /** Bir yapıda üretilebilen bütün ürünler, zincir ekranındaki sırayla. */
     public static final byte[] CRAFTED = {ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_ANCIENT_ALLOY, ITEM_BASALT_BLOCK,
             ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL, ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE,
-            ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE};
+            ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE, ITEM_FIBER, ITEM_CLOTH};
     /** Üretimin neden durduğu; metni STATE_NAMES içinde aynı sıradadır. */
     public static final byte RUNNING = 0, NO_BUILDING = 1, PAUSED = 2, SLAG_FULL = 3, NO_FUEL = 4, NO_INPUT = 5,
             TARGET_MET = 6, NO_SPACE = 7, NO_WORKER = 8;
@@ -48,6 +53,8 @@ public final class Sites implements java.io.Serializable {
     private short[] target = new short[LIMIT];
     /** 1 öncelikli, 0 olağan, -1 son sıra. */
     private byte[] priority = new byte[LIMIT];
+    /** Dokuma tezgâhında birikip depoya taşınmayı bekleyen posa. */
+    short[] pulp = new short[LIMIT];
     public int[] count = new int[NAMES.length];
 
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
@@ -62,7 +69,8 @@ public final class Sites implements java.io.Serializable {
         if (bioFuel == null || bioFuel.length != LIMIT) bioFuel = new short[LIMIT];
         if (target == null || target.length != LIMIT) target = new short[LIMIT];
         if (priority == null || priority.length != LIMIT) priority = new byte[LIMIT];
-        if (count.length != NAMES.length) count = java.util.Arrays.copyOf(count, NAMES.length); // Eski kayıtta Atölye yok
+        if (pulp == null || pulp.length != LIMIT) pulp = new short[LIMIT];
+        if (count.length != NAMES.length) count = java.util.Arrays.copyOf(count, NAMES.length); // Eski kayıtta yeni yapılar yok
         for (int i = 0; i < size; i++) {
             if (level[i] <= 0) level[i] = 1;
         }
@@ -118,7 +126,7 @@ public final class Sites implements java.io.Serializable {
         return best;
     }
 
-    public static boolean works(int t) { return t == FOUNDRY || t == CUTTER || t == STILL || t == FARM || t == WORKSHOP; }
+    public static boolean works(int t) { return t == FOUNDRY || t == CUTTER || t == STILL || t == WORKSHOP || t == WEAVER; }
 
     public static byte input(int t) {
         return inputA(t, t == FOUNDRY ? ITEM_REFINED_COPPER : RESOURCE_NONE);
@@ -134,6 +142,7 @@ public final class Sites implements java.io.Serializable {
             };
             case CUTTER -> RESOURCE_BASALT;
             case STILL -> RESOURCE_WILD_MUSHROOM;
+            case WEAVER -> prod == ITEM_CLOTH ? ITEM_FIBER : ITEM_FIBER_MUSHROOM;
             case WORKSHOP -> switch (prod) {
                 case ITEM_HARNESS -> ITEM_BRONZE;
                 case ITEM_STEEL_BEAM -> ITEM_STEEL;
@@ -149,7 +158,7 @@ public final class Sites implements java.io.Serializable {
     public static int inputACount(int t, byte prod) {
         return switch (t) {
             case FOUNDRY -> prod == ITEM_REFINED_COPPER ? 4 : 2;
-            case CUTTER, STILL -> 4;
+            case CUTTER, STILL, WEAVER -> 4;
             case WORKSHOP -> prod == ITEM_MONUMENT_STONE ? 3 : prod == ITEM_RUNE_CORE ? 1 : 2;
             default -> 0;
         };
@@ -202,10 +211,6 @@ public final class Sites implements java.io.Serializable {
     }
 
     public static int outputCount(int t, byte prod, Game g) {
-        if (t == FARM) {
-            int base = (g != null && g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES)) ? 12 : 6;
-            return (g != null && g.demand.lord == DivineDemand.LORD_MORYA) ? (base * 3 / 2) : base;
-        }
         int base = outputCount(t, prod, g == null ? 0 : g.demand.level(), g == null ? -1 : g.demand.lord);
         if (g != null && g.demand.hasBlessing(Blessings.CLEAN_SMELTING)
                 && (t == FOUNDRY || t == CUTTER || t == STILL)) {
@@ -219,13 +224,10 @@ public final class Sites implements java.io.Serializable {
     }
 
     public static int outputCount(int t, byte prod, int demandLevel, int lord) {
-        if (t == FARM) {
-            int base = demandLevel >= 4 ? 12 : 6;
-            return lord == DivineDemand.LORD_MORYA ? (base * 3 / 2) : base;
-        }
         if (t == CUTTER && lord == DivineDemand.LORD_TASATA) return 3;
         if (t == STILL && lord == DivineDemand.LORD_MORYA) return 3;
         if (t == WORKSHOP) return prod == ITEM_TOOLS ? 2 : 1;
+        if (t == WEAVER) return prod == ITEM_FIBER ? 3 : 2;
         return works(t) ? 2 : 0;
     }
 
@@ -269,6 +271,7 @@ public final class Sites implements java.io.Serializable {
             return t("site.tarif", inputACount(t, prod), getResourceDisplayName(inputA(t, prod)),
                     inputBCount(t, prod), getResourceDisplayName(inputB(t, prod)), outputCount(t, prod, 0));
         }
+        if (t == WEAVER) return t(prod == ITEM_FIBER ? "site.lifTarifi" : "site.kumasTarifi");
         return INFO[t];
     }
 
@@ -279,6 +282,7 @@ public final class Sites implements java.io.Serializable {
             case ITEM_BASALT_BLOCK -> CUTTER;
             case ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL -> STILL;
             case ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE, ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE -> WORKSHOP;
+            case ITEM_FIBER, ITEM_CLOTH -> WEAVER;
             default -> -1;
         };
     }
@@ -368,7 +372,7 @@ public final class Sites implements java.io.Serializable {
     public int demolishSpaceNeeded(Game g, int siteIdx) {
         int refund = built[siteIdx] ? 2 * demolishRefund(g, siteIdx)
                 : Math.max(0, paidCost(g, siteIdx) - marbleNeed[siteIdx]) + Math.max(0, paidCost(g, siteIdx) - basaltNeed[siteIdx]);
-        return refund + productSpaceNeeded(siteIdx) + fuelBuf[siteIdx];
+        return refund + productSpaceNeeded(siteIdx) + fuelBuf[siteIdx] + pulp[siteIdx];
     }
 
     public boolean setProduct(Game g, int siteIdx, byte newProd) {
@@ -384,6 +388,8 @@ public final class Sites implements java.io.Serializable {
             if (!allowed) return false;
         } else if (t == WORKSHOP) {
             if (producerOf(newProd) != WORKSHOP) return false;
+        } else if (t == WEAVER) {
+            if (producerOf(newProd) != WEAVER) return false;
         } else {
             return false;
         }
@@ -425,14 +431,14 @@ public final class Sites implements java.io.Serializable {
     }
 
     public boolean valid(Game g, int t, int wx, int wy) {
-        return t >= 0 && t < NAMES.length && size < LIMIT && (t < FOUNDRY || g.demand.level() >= 1)
+        return t >= 0 && t < NAMES.length && t != FARM && size < LIMIT && (t < FOUNDRY || g.demand.level() >= 1)
             && !(Math.abs(wx-32) <= 1 && wy >= 29 && wy <= 32)
             && g.world.getTerrainAt(wx, wy) != TERRAIN_VOID
             && !g.world.hasFlagAt(wx, wy, FLAG_HAS_BUILDING) && !g.world.hasFlagAt(wx, wy, FLAG_CAVE_ENTRANCE)
             && !g.world.hasFlagAt(wx, wy, FLAG_ANCIENT_RUIN) && !g.world.hasFlagAt(wx, wy, FLAG_FAUNA_LAIR)
+            && !g.world.hasFlagAt(wx, wy, FLAG_RESERVED)
             && !g.fauna.isBuildingBlockedByLair(wx, wy)
-            && g.world.getSurfaceResourceTypeAt(wx, wy) == RESOURCE_NONE
-            && (t != FARM || fertile(g.world, wx, wy));
+            && g.world.getSurfaceResourceTypeAt(wx, wy) == RESOURCE_NONE;
     }
 
     /**
@@ -459,9 +465,9 @@ public final class Sites implements java.io.Serializable {
         product[size] = switch (t) {
             case FOUNDRY -> ITEM_REFINED_COPPER;
             case CUTTER -> ITEM_BASALT_BLOCK;
-            case FARM -> RESOURCE_WILD_MUSHROOM;
             case STILL -> ITEM_MUSHROOM_LIQUOR;
             case WORKSHOP -> ITEM_TOOLS;
+            case WEAVER -> ITEM_FIBER;
             default -> RESOURCE_NONE;
         };
         level[size] = 1;
@@ -470,6 +476,7 @@ public final class Sites implements java.io.Serializable {
         fuelBuf[size] = 0;
         outBuf[size] = 0;
         noFuel[size] = false;
+        pulp[size] = 0;
         size++;
         return true;
     }
@@ -491,6 +498,25 @@ public final class Sites implements java.io.Serializable {
     public boolean demolish(Game g, int siteIdx) {
         if (siteIdx < 0 || siteIdx >= size) return false;
         if (g.store.getTotalRemainingSpaceAcrossAll() < demolishSpaceNeeded(g, siteIdx)) return false;
+        raze(g, siteIdx);
+        return true;
+    }
+
+    public int pulpAt(int i){ return pulp[i]; }
+
+    /** Eski kayıttaki mantar bağlarını kaldırıp yerlerine bahçe açar; açılan bahçe sayısını döner. */
+    int replaceFarms(Game g) {
+        int made = 0;
+        for (int i = size - 1; i >= 0; i--) {
+            if (type[i] != FARM) continue;
+            int wx = x[i], wy = y[i];
+            raze(g, i);
+            if (g.gardens.replaceFarm(g, wx, wy) >= 0) made++;
+        }
+        return made;
+    }
+
+    private void raze(Game g, int siteIdx) {
         int wx = x[siteIdx], wy = y[siteIdx], t = type[siteIdx];
         boolean wasBuilt = built[siteIdx];
         int cost = paidCost(g, siteIdx);
@@ -503,7 +529,7 @@ public final class Sites implements java.io.Serializable {
         int bufB = inB[siteIdx];
         int bufBio = Math.min(bioFuel[siteIdx], fuelBuf[siteIdx]);
         int bufCoal = fuelBuf[siteIdx] - bufBio;
-        int bufOut = outBuf[siteIdx];
+        int bufOut = outBuf[siteIdx], bufPulp = pulp[siteIdx];
 
         Chunk c = g.world.getChunk(wx >> 6, wy >> 6);
         if (c != null) c.setBuildingEntity(wx & 63, wy & 63, NO_ENTITY);
@@ -530,6 +556,7 @@ public final class Sites implements java.io.Serializable {
             bioFuel[siteIdx] = bioFuel[last];
             target[siteIdx] = target[last];
             priority[siteIdx] = priority[last];
+            pulp[siteIdx] = pulp[last];
             Chunk moved = g.world.getChunk(x[siteIdx] >> 6, y[siteIdx] >> 6);
             if (moved != null) moved.setBuildingEntity(x[siteIdx] & 63, y[siteIdx] & 63, 3000 + siteIdx);
         }
@@ -550,12 +577,14 @@ public final class Sites implements java.io.Serializable {
         bioFuel[last] = 0;
         target[last] = 0;
         priority[last] = 0;
+        pulp[last] = 0;
 
         if (bufA > 0 && oldA != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldA, bufA);
         if (bufB > 0 && oldB != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldB, bufB);
         if (bufCoal > 0) g.store.depositNearest(wx, wy, RESOURCE_COAL, bufCoal);
         if (bufBio > 0) g.store.depositNearest(wx, wy, ITEM_FUEL, bufBio);
         if (bufOut > 0 && oldProd != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldProd, bufOut);
+        if (bufPulp > 0) g.store.depositNearest(wx, wy, ITEM_PULP, bufPulp);
         if (refundMarble > 0) {
             g.store.depositNearest(wx, wy, RESOURCE_MARBLE, refundMarble);
             g.emit(WorldEvents.EVT_DELIVERY, wx + 0.5f, wy + 0.5f, RESOURCE_MARBLE, refundMarble, 0);
@@ -565,6 +594,5 @@ public final class Sites implements java.io.Serializable {
             g.emit(WorldEvents.EVT_DELIVERY, wx + 0.5f, wy + 0.5f, RESOURCE_BASALT, refundBasalt, 0);
         }
         g.people.onSiteDemolished(siteIdx, last);
-        return true;
     }
 }

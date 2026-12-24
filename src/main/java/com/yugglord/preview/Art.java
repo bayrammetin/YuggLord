@@ -27,6 +27,9 @@ final class Art {
             lizard = new TextureRegion[3][4], beetle = new TextureRegion[3][4];
     /** İnşaat aşamaları [yapı][aşama]; BuildingArt üretir. */
     final TextureRegion[][] siteStages = new TextureRegion[Sites.NAMES.length][BuildingArt.STAGES];
+    /** Bahçe ekinleri [Gardens.CROPS sırası][filiz, yarım, olgun] ve toprak: sıradan, bereketli. */
+    final TextureRegion[][] crops = new TextureRegion[3][3];
+    final TextureRegion[] soil = new TextureRegion[2];
     final TextureRegion[] storeStages = new TextureRegion[BuildingArt.STAGES], mineStages = new TextureRegion[BuildingArt.STAGES],
             flames = new TextureRegion[BuildingArt.FLAMES], saws = new TextureRegion[BuildingArt.SAWS];
     static final int UNIT_CELL = 64, UNIT_BASELINE = 61, RIDER_HEIGHT = 48;
@@ -123,11 +126,16 @@ final class Art {
         goods[TileConstants.ITEM_ANCIENT_ALLOY] = add(tint(ingotImg, 0.88f, 0.65f, 1.0f), 24, 24);
         String[] crafted = {"tools","harness","beam","monument","runecore"};
         for(int k=0;k<crafted.length;k++) goods[TileConstants.ITEM_TOOLS+k]=add(crafted[k]+"_24");
-        String[] buildings = {"house","temple","smelter","mason","dump","farm","still","workshop"};
-        for(int i=0;i<sites.length;i++) sites[i] = add(buildings[i]);
+        String[] farmed = {"fibershroom","calmshroom","fiber","pulp","cloth"};
+        for(int k=0;k<farmed.length;k++) goods[TileConstants.ITEM_FIBER_MUSHROOM+k]=add(farmed[k]+"_24");
+        BufferedImage cropSheet = load("crops");
+        for(int c=0;c<3;c++) for(int s=0;s<3;s++) crops[c][s]=add(cropSheet.getSubimage(s*48,c*48,48,48),48,48);
+        for(int i=0;i<2;i++) soil[i]=add(makeSoil(i==1),32,32);
+        String[] buildings = {"house","temple","smelter","mason","dump",null,"still","workshop","weaver"}; // null: eski mantar bağı
+        for(int i=0;i<sites.length;i++) if(buildings[i]!=null) sites[i] = add(buildings[i]);
         for(int i=1;i<=6;i++) mines[i]=add("mine_lvl"+i);
         for(int i=1;i<=3;i++) stores[i]=add("storage_lvl"+i);
-        for(int i=0;i<sites.length;i++) stages(siteStages[i],buildings[i],BuildingArt.EMBERS[i]);
+        for(int i=0;i<sites.length;i++) if(buildings[i]!=null) stages(siteStages[i],buildings[i],BuildingArt.EMBERS[i]);
         stages(storeStages,"storage_lvl1",new int[0][]);
         stages(mineStages,"mine_lvl1",new int[0][]);
         for(int i=0;i<flames.length;i++) flames[i]=add(BuildingArt.flame(i),BuildingArt.FLAME_W,BuildingArt.FLAME_H);
@@ -288,6 +296,21 @@ final class Art {
         pix.dispose();
         sheet=null;
         pen=null;
+    }
+
+    /** Sürülmüş toprak: üç karık; bereketli toprak daha koyu ve yosunludur. */
+    private static BufferedImage makeSoil(boolean rich) {
+        BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        int[] ridge = rich ? new int[]{0x2a2018, 0x3b2c1f, 0x4a3a28, 0x35281c} : new int[]{0x33241a, 0x4a3324, 0x5d422d, 0x422e20};
+        for (int j = 0; j < 32; j++) for (int i = 0; i < 32; i++) {
+            int n = (i * 73856093 ^ j * 19349663) * 1274126177 >>> 24, wave = j + (i * 3 + n % 2 & 31) / 16;
+            int band = wave % 10, tone = band < 2 ? 0 : band < 4 ? 1 : band < 7 ? 2 : 3;
+            int rgb = ridge[n > 236 ? (tone + 1) % 4 : tone];
+            if (rich && n < 12) rgb = 0x4f6a3e;
+            if (i == 0 || j == 0) rgb = ridge[0];
+            img.setRGB(i, j, 0xff000000 | rgb);
+        }
+        return img;
     }
 
     private BufferedImage makeRuinSprite(boolean active) {

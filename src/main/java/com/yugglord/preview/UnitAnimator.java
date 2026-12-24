@@ -192,6 +192,8 @@ final class UnitAnimator {
         float before = swing[i];
         if (state == YuggColonyManager.STATE_HARVESTING) {
             swing[i] = progress(p.getWorkTicksLeft(i), YuggColonyManager.HARVEST_DURATION_TICKS);
+        } else if (state == YuggColonyManager.STATE_GARDEN_WORK) {
+            swing[i] = progress(p.getWorkTicksLeft(i), p.gardenTicks(g, i));
         } else if (state == YuggColonyManager.STATE_HUNT_WALK) {
             swing[i] = progress(p.getWorkTicksLeft(i), YuggColonyManager.HUNT_DURATION_TICKS);
         } else if (still) {
@@ -225,6 +227,9 @@ final class UnitAnimator {
         switch (p.getState(i)) {
             case YuggColonyManager.STATE_HARVESTING -> {
                 return role == TileConstants.JOB_GATHER_MUSHROOM ? WORK_GATHER : WORK_PICK;
+            }
+            case YuggColonyManager.STATE_GARDEN_WORK -> {
+                return p.getWorkTicksLeft(i) < p.gardenTicks(g, i) ? WORK_GATHER : -1;
             }
             case YuggColonyManager.STATE_BUILD_WORK -> {
                 return WORK_HAMMER;
