@@ -6,13 +6,25 @@ import static com.yugglord.world.TileConstants.*;
 
 public final class Sites implements java.io.Serializable {
     private static final long serialVersionUID = 1L;
-    public static final int HOME = 0, SHRINE = 1, FOUNDRY = 2, CUTTER = 3, DUMP = 4, FARM = 5, STILL = 6;
-    public static final String[] NAMES = Lang.list("site.konut", "site.tapinak", "site.dokumhane", "site.tasAtolyesi", "site.atikSahasi", "site.mantarBagi", "site.imbik");
-    public static final int[] COST = {8, 12, 15, 12, 6, 10, 12};
+    public static final int HOME = 0, SHRINE = 1, FOUNDRY = 2, CUTTER = 3, DUMP = 4, FARM = 5, STILL = 6, WORKSHOP = 7;
+    public static final String[] NAMES = Lang.list("site.konut", "site.tapinak", "site.dokumhane", "site.tasAtolyesi", "site.atikSahasi", "site.mantarBagi", "site.imbik", "site.atolye");
+    public static final int[] COST = {8, 12, 15, 12, 6, 10, 12, 16};
     public static final String[] INFO = Lang.list("site.12Yatak", "site.itaatiArtirir", "site.cevherYakitKulceAlasim",
-            "site.4Bazalt2Blok", "site.curufuBosaltir", "site.kayalikVeyaMagaraYakini", "site.4Mantar2Urun");
+            "site.4Bazalt2Blok", "site.curufuBosaltir", "site.kayalikVeyaMagaraYakini", "site.4Mantar2Urun", "site.alasimdanGelismisUrun");
     public static final byte[] POTIONS = {ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL};
     public static final byte[] FOUNDRY_RECIPES = {ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_ANCIENT_ALLOY};
+    public static final byte[] WORKSHOP_RECIPES = {ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE,
+            ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE};
+    /** Bir yapıda üretilebilen bütün ürünler, zincir ekranındaki sırayla. */
+    public static final byte[] CRAFTED = {ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_ANCIENT_ALLOY, ITEM_BASALT_BLOCK,
+            ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL, ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE,
+            ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE};
+    /** Üretimin neden durduğu; metni STATE_NAMES içinde aynı sıradadır. */
+    public static final byte RUNNING = 0, NO_BUILDING = 1, PAUSED = 2, SLAG_FULL = 3, NO_FUEL = 4, NO_INPUT = 5,
+            TARGET_MET = 6, NO_SPACE = 7, NO_WORKER = 8;
+    public static final String[] STATE_NAMES = Lang.list("site.uretiliyor", "site.yapisiYok", "site.durduruldu", "site.curufDolu",
+            "site.yakitYok", "site.malzemeEksik", "site.hedefTamam", "site.depodaYerYok", "site.isciYok");
+    public static final int TARGET_MAX = 990;
     public static final byte FOUNDRY_MAX_LEVEL = 3;
     public static final int INPUT_BUFFER_CAP = 16, FUEL_BUFFER_CAP = 12, OUTPUT_BUFFER_CAP = 12;
     public static final int SLAG_LIMIT = 4;
@@ -31,7 +43,11 @@ public final class Sites implements java.io.Serializable {
     private short[] paidCost = new short[LIMIT];
     /** Yakıt tamponundaki biyoyakıt payı; kalanı kömürdür. */
     private short[] bioFuel = new short[LIMIT];
-    public final int[] count = new int[NAMES.length];
+    /** Koloni stoku bu sayıya ulaşınca yapı durur (0: olağan stok sınırı). */
+    private short[] target = new short[LIMIT];
+    /** 1 öncelikli, 0 olağan, -1 son sıra. */
+    private byte[] priority = new byte[LIMIT];
+    public int[] count = new int[NAMES.length];
 
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
@@ -43,6 +59,9 @@ public final class Sites implements java.io.Serializable {
         if (noFuel == null || noFuel.length != LIMIT) noFuel = new boolean[LIMIT];
         if (paidCost == null || paidCost.length != LIMIT) paidCost = new short[LIMIT];
         if (bioFuel == null || bioFuel.length != LIMIT) bioFuel = new short[LIMIT];
+        if (target == null || target.length != LIMIT) target = new short[LIMIT];
+        if (priority == null || priority.length != LIMIT) priority = new byte[LIMIT];
+        if (count.length != NAMES.length) count = java.util.Arrays.copyOf(count, NAMES.length); // Eski kayıtta Atölye yok
         for (int i = 0; i < size; i++) {
             if (level[i] <= 0) level[i] = 1;
         }
@@ -98,7 +117,7 @@ public final class Sites implements java.io.Serializable {
         return best;
     }
 
-    public static boolean works(int t) { return t == FOUNDRY || t == CUTTER || t == STILL || t == FARM; }
+    public static boolean works(int t) { return t == FOUNDRY || t == CUTTER || t == STILL || t == FARM || t == WORKSHOP; }
 
     public static byte input(int t) {
         return inputA(t, t == FOUNDRY ? ITEM_REFINED_COPPER : RESOURCE_NONE);
@@ -114,6 +133,14 @@ public final class Sites implements java.io.Serializable {
             };
             case CUTTER -> RESOURCE_BASALT;
             case STILL -> RESOURCE_WILD_MUSHROOM;
+            case WORKSHOP -> switch (prod) {
+                case ITEM_HARNESS -> ITEM_BRONZE;
+                case ITEM_STEEL_BEAM -> ITEM_STEEL;
+                case ITEM_MONUMENT_STONE -> ITEM_BASALT_BLOCK;
+                case ITEM_GLOWING_MUSHROOM_EXTRACT -> ITEM_MUSHROOM_LIQUOR;
+                case ITEM_RUNE_CORE -> ITEM_ANCIENT_ALLOY;
+                default -> ITEM_REFINED_COPPER;
+            };
             default -> RESOURCE_NONE;
         };
     }
@@ -122,11 +149,21 @@ public final class Sites implements java.io.Serializable {
         return switch (t) {
             case FOUNDRY -> prod == ITEM_REFINED_COPPER ? 4 : 2;
             case CUTTER, STILL -> 4;
+            case WORKSHOP -> prod == ITEM_MONUMENT_STONE ? 3 : prod == ITEM_RUNE_CORE ? 1 : 2;
             default -> 0;
         };
     }
 
     public static byte inputB(int t, byte prod) {
+        if (t == WORKSHOP) {
+            return switch (prod) {
+                case ITEM_HARNESS -> ITEM_REFINED_COPPER;
+                case ITEM_MONUMENT_STONE -> RESOURCE_MARBLE;
+                case ITEM_GLOWING_MUSHROOM_EXTRACT -> ITEM_SALVE;
+                case ITEM_RUNE_CORE -> ITEM_GLOWING_MUSHROOM_EXTRACT;
+                default -> ITEM_BASALT_BLOCK;
+            };
+        }
         if (t != FOUNDRY) return RESOURCE_NONE;
         return switch (prod) {
             case ITEM_BRONZE -> RESOURCE_TIN;
@@ -137,6 +174,7 @@ public final class Sites implements java.io.Serializable {
     }
 
     public static int inputBCount(int t, byte prod) {
+        if (t == WORKSHOP) return prod == ITEM_MONUMENT_STONE ? 2 : 1;
         return inputB(t, prod) == RESOURCE_NONE ? 0 : 2;
     }
 
@@ -186,6 +224,7 @@ public final class Sites implements java.io.Serializable {
         }
         if (t == CUTTER && lord == DivineDemand.LORD_TASATA) return 3;
         if (t == STILL && lord == DivineDemand.LORD_MORYA) return 3;
+        if (t == WORKSHOP) return prod == ITEM_TOOLS ? 2 : 1;
         return works(t) ? 2 : 0;
     }
 
@@ -213,7 +252,67 @@ public final class Sites implements java.io.Serializable {
                 default -> t("site.4Bakir1Yakit");
             };
         }
+        if (t == WORKSHOP) {
+            return t("site.tarif", inputACount(t, prod), getResourceDisplayName(inputA(t, prod)),
+                    inputBCount(t, prod), getResourceDisplayName(inputB(t, prod)), outputCount(t, prod, 0));
+        }
         return INFO[t];
+    }
+
+    /** Ürünün yapıldığı yapı türü; ham maddelerde -1. */
+    public static int producerOf(byte item) {
+        return switch (item) {
+            case ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_ANCIENT_ALLOY -> FOUNDRY;
+            case ITEM_BASALT_BLOCK -> CUTTER;
+            case ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL -> STILL;
+            case ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE, ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE -> WORKSHOP;
+            default -> -1;
+        };
+    }
+
+    public int getTarget(int i) { return target[i]; }
+
+    public void setTarget(int i, int amount) {
+        if (i >= 0 && i < size) target[i] = (short) Math.max(0, Math.min(TARGET_MAX, amount));
+    }
+
+    public byte getPriority(int i) { return priority[i]; }
+
+    public void cyclePriority(int i) {
+        if (i >= 0 && i < size) priority[i] = (byte) (priority[i] == 1 ? -1 : priority[i] + 1);
+    }
+
+    /** Yapının yeni üretime başlamasını engelleyen şey; işçi sayısına bakmaz. */
+    public byte blocker(Game g, int b) {
+        int t = type[b];
+        byte prod = product[b];
+        if (paused[b]) return PAUSED;
+        if (slag[b] >= slagLimit(g)) return SLAG_FULL;
+        int limit = target[b] > 0 ? target[b] : g.stockLimit(prod);
+        if (g.store.getTotalStoredAcrossAll(prod) + outBuf[b] >= limit) return TARGET_MET;
+        byte resA = inputA(t, prod), resB = inputB(t, prod);
+        int missingA = Math.max(0, inputACount(t, prod) - inA[b]), missingB = Math.max(0, inputBCount(t, prod) - inB[b]);
+        int missingFuel = Math.max(0, fuelCost(t, prod) - fuelBuf[b]);
+        if (missingFuel > 0) {
+            int coal = g.store.getTotalStoredAcrossAll(RESOURCE_COAL);
+            if (resB == RESOURCE_COAL) coal = Math.max(0, coal - missingB);
+            if (coal + g.store.getTotalStoredAcrossAll(ITEM_FUEL) < missingFuel) return NO_FUEL;
+        }
+        if (missingA > 0 && !g.store.hasEnoughAcrossAll(resA, missingA)) return NO_INPUT;
+        if (missingB > 0 && !g.store.hasEnoughAcrossAll(resB, missingB)) return NO_INPUT;
+        return g.store.getRemainingSpaceFor(prod) < 1 ? NO_SPACE : RUNNING;
+    }
+
+    /** Ürünü yapan yapıların en iyi durumu: biri çalışıyorsa zincir akıyordur. */
+    public byte chainState(Game g, byte item) {
+        byte state = NO_BUILDING;
+        for (int i = 0; i < size; i++) {
+            if (!built[i] || product[i] != item || !works(type[i])) continue;
+            byte block = blocker(g, i);
+            if (block == RUNNING) return g.people.getJobCount(JOB_CRAFTER) > 0 ? RUNNING : NO_WORKER;
+            if (state == NO_BUILDING || block == TARGET_MET) state = block;
+        }
+        return state;
     }
 
     public static int upgradeMarbleCost(byte currentLevel) {
@@ -262,6 +361,8 @@ public final class Sites implements java.io.Serializable {
             boolean allowed = false;
             for (byte r : POTIONS) if (r == newProd) { allowed = true; break; }
             if (!allowed) return false;
+        } else if (t == WORKSHOP) {
+            if (producerOf(newProd) != WORKSHOP) return false;
         } else {
             return false;
         }
@@ -278,6 +379,7 @@ public final class Sites implements java.io.Serializable {
         inB[siteIdx] = 0;
         outBuf[siteIdx] = 0;
         product[siteIdx] = newProd;
+        target[siteIdx] = 0;
         noFuel[siteIdx] = false;
         return true;
     }
@@ -330,12 +432,15 @@ public final class Sites implements java.io.Serializable {
         basaltNeed[size] = (short) cost;
         paidCost[size] = (short) cost;
         bioFuel[size] = 0;
+        target[size] = 0;
+        priority[size] = 0;
         workNeed[size] = BUILD_WORK_TICKS;
         product[size] = switch (t) {
             case FOUNDRY -> ITEM_REFINED_COPPER;
             case CUTTER -> ITEM_BASALT_BLOCK;
             case FARM -> RESOURCE_WILD_MUSHROOM;
             case STILL -> ITEM_MUSHROOM_LIQUOR;
+            case WORKSHOP -> ITEM_TOOLS;
             default -> RESOURCE_NONE;
         };
         level[size] = 1;
@@ -402,6 +507,8 @@ public final class Sites implements java.io.Serializable {
             noFuel[siteIdx] = noFuel[last];
             paidCost[siteIdx] = paidCost[last];
             bioFuel[siteIdx] = bioFuel[last];
+            target[siteIdx] = target[last];
+            priority[siteIdx] = priority[last];
             Chunk moved = g.world.getChunk(x[siteIdx] >> 6, y[siteIdx] >> 6);
             if (moved != null) moved.setBuildingEntity(x[siteIdx] & 63, y[siteIdx] & 63, 3000 + siteIdx);
         }
@@ -420,6 +527,8 @@ public final class Sites implements java.io.Serializable {
         noFuel[last] = false;
         paidCost[last] = 0;
         bioFuel[last] = 0;
+        target[last] = 0;
+        priority[last] = 0;
 
         if (bufA > 0 && oldA != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldA, bufA);
         if (bufB > 0 && oldB != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldB, bufB);

@@ -178,6 +178,12 @@ public final class YuggColonyManager implements java.io.Serializable {
         } else if (siteType == Sites.STILL) {
             boolean morya = g != null && g.demand.lord == DivineDemand.LORD_MORYA;
             base = (product == ITEM_SALVE) ? (morya ? 80 : 100) : (morya ? 48 : 65);
+        } else if (siteType == Sites.WORKSHOP) {
+            base = switch (product) {
+                case ITEM_RUNE_CORE -> 160;
+                case ITEM_STEEL_BEAM, ITEM_HARNESS -> 110;
+                default -> 85;
+            };
         } else {
             base = 65;
         }
@@ -355,42 +361,24 @@ public final class YuggColonyManager implements java.io.Serializable {
         Sites s = g.sites;
         int slagLimit = Sites.slagLimit(g);
         if (station[i] < 0) {
-            for (int j = 0; j < s.size; j++) {
-                int b = nextStation % s.size;
-                nextStation = (b + 1) % s.size;
-                int t = s.type[b];
-                if (!s.built[b] || s.paused[b] || !Sites.works(t) || s.slag[b] >= slagLimit) continue;
-                byte prod = s.product[b];
-                if (s.outBuf[b] > 0 && g.store.getRemainingSpaceFor(prod) > 0) {
+            // Önce öncelikli yapılar, aynı öncelikte olanlar sırayla
+            int start = s.size == 0 ? 0 : nextStation % s.size;
+            for (byte priority = 1; priority >= -1 && station[i] < 0; priority--) {
+                for (int j = 0; j < s.size; j++) {
+                    int b = (start + j) % s.size;
+                    int t = s.type[b];
+                    if (s.getPriority(b) != priority || !s.built[b] || s.paused[b] || !Sites.works(t) || s.slag[b] >= slagLimit) continue;
+                    if (s.outBuf[b] <= 0 || g.store.getRemainingSpaceFor(s.product[b]) <= 0) {
+                        byte block = s.blocker(g, b);
+                        if (block == Sites.NO_FUEL) s.noFuel[b] = true;
+                        if (block != Sites.RUNNING) continue;
+                        s.noFuel[b] = false;
+                    }
                     station[i] = b;
-                    timerTicks[i] = craftDurationTicks(g, t, prod);
+                    nextStation = (b + 1) % s.size;
+                    timerTicks[i] = craftDurationTicks(g, t, s.product[b]);
                     break;
                 }
-                if (g.store.getTotalStoredAcrossAll(prod) + s.outBuf[b] >= g.stockLimit(prod)) continue;
-                byte resA = Sites.inputA(t, prod);
-                int needA = Sites.inputACount(t, prod);
-                byte resB = Sites.inputB(t, prod);
-                int needB = Sites.inputBCount(t, prod);
-                int needFuel = Sites.fuelCost(t, prod);
-                int missingA = resA == RESOURCE_NONE ? 0 : Math.max(0, needA - s.inA[b]);
-                int missingB = resB == RESOURCE_NONE ? 0 : Math.max(0, needB - s.inB[b]);
-                int missingFuel = needFuel == 0 ? 0 : Math.max(0, needFuel - s.fuelBuf[b]);
-                if (missingFuel > 0) {
-                    int totalCoal = g.store.getTotalStoredAcrossAll(RESOURCE_COAL);
-                    int totalBio = g.store.getTotalStoredAcrossAll(ITEM_FUEL);
-                    int coalAvailForFuel = resB == RESOURCE_COAL ? Math.max(0, totalCoal - missingB) : totalCoal;
-                    if (coalAvailForFuel + totalBio < missingFuel) {
-                        s.noFuel[b] = true;
-                        continue;
-                    }
-                    s.noFuel[b] = false;
-                }
-                if (resA != RESOURCE_NONE && missingA > 0 && !g.store.hasEnoughAcrossAll(resA, missingA)) continue;
-                if (resB != RESOURCE_NONE && missingB > 0 && !g.store.hasEnoughAcrossAll(resB, missingB)) continue;
-                if (g.store.getRemainingSpaceFor(prod) < 1) continue;
-                station[i] = b;
-                timerTicks[i] = craftDurationTicks(g, t, prod);
-                break;
             }
             if (station[i] < 0) return false;
         }

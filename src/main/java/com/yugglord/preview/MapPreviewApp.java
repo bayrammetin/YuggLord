@@ -65,6 +65,8 @@ public final class MapPreviewApp extends Playfield {
     private String[] eventBodyLines={},eventEffectLines={};
     private boolean minimapCollapsed,minimapDragging,logExpanded=true;
     private int lastSeenLogSerial,stockTab,stockPage,mountPage;
+    private byte chainItem=ITEM_RUNE_CORE;
+    private int chainRow;
     private final int[] minimapBounds=new int[4];
     private final String[] bottleneckMsgs=new String[6];
     private final byte[] bottleneckTones=new byte[6];
@@ -643,6 +645,18 @@ public final class MapPreviewApp extends Playfield {
                 focus(32,34);
                 open(MOUNTS);
             }
+            case 7 -> {
+                g.store.deposit(0,ITEM_BRONZE,20);
+                for(int j=0;j<3;j++)g.people.assignIdleWorkerToJob(JOB_CRAFTER);
+                g.sites.build(g,Sites.WORKSHOP,34,35);
+                for(int j=0;j<500;j++)g.tick();
+                selected=g.sites.at(34,35);
+                g.sites.setTarget(selected,50);
+                g.sites.cyclePriority(selected);
+                open(SITE);
+            }
+            case 8 -> {selected=0;stockTab=3;open(STOCK);}
+            case 9 -> open(BUILD);
             default -> Gdx.app.exit();
         }
     }
@@ -1378,11 +1392,12 @@ public final class MapPreviewApp extends Playfield {
         return switch(panel){
             case MINE -> 244+33*g.mines.getUnlockedTunnelCount(selected);
             case STOCK -> 516;
-            case BUILD -> 522;
+            case BUILD -> 576;
             case WORK -> 442;
             case HELP -> 498;
-            case SITE -> (selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.FOUNDRY)?432
-                    :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && Sites.works(g.sites.type[selected])?318:322);
+            case SITE -> (selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.FOUNDRY)?472
+                    :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WORKSHOP?440
+                    :selected>=0 && selected<g.sites.size && g.sites.built[selected] && Sites.works(g.sites.type[selected])?358:322);
             case ANIMAL -> 228;
             case MOUNTS -> 492;
             case RUIN -> 266;
@@ -1647,12 +1662,14 @@ public final class MapPreviewApp extends Playfield {
         selected=Math.clamp(selected,0,s.getStorageCount()-1);
         int innerW=376;
         int bnCount=g.collectBottlenecks(bottleneckMsgs,bottleneckTones);
-        String ecoTabLabel=bnCount>0?(t("hud.ekonomi", bnCount)):t("hud.ekonomiDarbogaz");
+        String ecoTabLabel=bnCount>0?(t("hud.ekonomi", bnCount)):t("hud.ekonomiKisa");
         int ecoTabColor=bnCount>0?(bottleneckTones[0]==Game.EVENT_TONE_RED?RED:GOLD):MINT;
-        if(button(t("hud.stok"),x,y,96,28,stockTab==0?GOLD:TEXT,stockTab==0))stockTab=0;
-        if(button(t("hud.filtre"),x+104,y,96,28,stockTab==2?GOLD:TEXT,stockTab==2))stockTab=2;
-        if(button(ecoTabLabel,x+208,y,168,28,stockTab==1?ecoTabColor:(bnCount>0?ecoTabColor:TEXT),stockTab==1))stockTab=1;
+        if(button(t("hud.stok"),x,y,80,28,stockTab==0?GOLD:TEXT,stockTab==0))stockTab=0;
+        if(button(t("hud.filtre"),x+86,y,80,28,stockTab==2?GOLD:TEXT,stockTab==2))stockTab=2;
+        if(button(t("hud.zincir"),x+172,y,80,28,stockTab==3?GOLD:TEXT,stockTab==3))stockTab=3;
+        if(button(ecoTabLabel,x+258,y,118,28,stockTab==1?ecoTabColor:(bnCount>0?ecoTabColor:TEXT),stockTab==1))stockTab=1;
         int ty0=y+36;
+        if(stockTab==3){chain(x,ty0+4);return;}
 
         if(stockTab==1){
             label(t("hud.dakikalikAkisSon60"),x,ty0,SMALL,GOLD);
@@ -1799,6 +1816,51 @@ public final class MapPreviewApp extends Playfield {
     private static final int STOCK_PAGE=12;
     private static final String[] PRESETS=Lang.list("hud.filtreHepsi","hud.filtreCevher","hud.filtreYiyecek","hud.filtreMamul");
 
+    /** Bir ürünün neyden yapıldığı ve zincirin nerede tıkandığı. */
+    private void chain(int x,int y){
+        for(int i=0;i<Sites.CRAFTED.length;i++){
+            byte k=Sites.CRAFTED[i];
+            int a=x+(i%7)*54,b=y+(i/7)*40;
+            boolean on=k==chainItem;
+            skin.drawInsetSlot(batch,h,a,b,50,36);
+            if(on)box(a+3,b+32,44,2,GOLD);
+            icon(art.goods[k],a+12,b+4,26);
+            if(hit(a,b,50,36))chainItem=k;
+        }
+        label(getResourceDisplayName(chainItem),x,y+86,BODY,GOLD);
+        chainRow=0;
+        chainLine(chainItem,0,0,x,y+114);
+        String hint=t("hud.zincirAciklama");
+        label(hint,x+376-width(hint,SMALL),y+90,SMALL,MUTED);
+    }
+
+    private void chainLine(byte item,int need,int depth,int x,int y){
+        int rowY=y+chainRow++*29,a=x+depth*20;
+        int maker=Sites.producerOf(item);
+        byte state=maker<0?Sites.RUNNING:g.sites.chainState(g,item);
+        boolean stocked=g.store.getTotalStoredAcrossAll(item)>0;
+        String note;
+        int color;
+        if(maker<0){
+            boolean flowing=g.isProduced(item);
+            note=flowing?t("hud.zincirGeliyor"):stocked?t("hud.zincirStoktan"):t("hud.zincirKaynakYok");
+            color=flowing?MINT:stocked?GOLD:RED;
+        }else{
+            note=state==Sites.NO_BUILDING?t("hud.zincirYapi",Sites.NAMES[maker]):Sites.STATE_NAMES[state];
+            color=state==Sites.RUNNING?MINT:state==Sites.TARGET_MET?BLUE:stocked?GOLD:RED;
+        }
+        skin.drawInsetSlot(batch,h,a,rowY-3,376-depth*20,26);
+        icon(art.goods[item],a+3,rowY-1,22);
+        String name=(need>0?need+"× ":"")+getResourceDisplayName(item)+" ("+g.store.getTotalStoredAcrossAll(item)+")";
+        label(truncateToWidth(name,SMALL,176-depth*8),a+30,rowY,SMALL,TEXT);
+        String right=truncateToWidth(note,SMALL,146-depth*4);
+        label(right,x+370-width(right,SMALL),rowY,SMALL,color);
+        if(maker<0)return;
+        byte ia=Sites.inputA(maker,item),ib=Sites.inputB(maker,item);
+        if(ia!=RESOURCE_NONE)chainLine(ia,Sites.inputACount(maker,item),depth+1,x,y);
+        if(ib!=RESOURCE_NONE)chainLine(ib,Sites.inputBCount(maker,item),depth+1,x,y);
+    }
+
     /** Seçili deponun hangi ürünleri kabul edeceği. */
     private void storageFilter(int x,int y,int slot){
         StorageManager s=g.store;
@@ -1828,6 +1890,18 @@ public final class MapPreviewApp extends Playfield {
         label(t("hud.filtreAciklama"),x,y+38+((j+1)/2)*26+4,SMALL,MUTED);
     }
 
+    /** Üretim hedefi ve yapının önceliği. */
+    private void siteRules(int x,int y,int i){
+        Sites s=g.sites;
+        int target=s.getTarget(i),pri=s.getPriority(i);
+        label(t("hud.hedef"),x,y+6,SMALL,MUTED);
+        if(button("-",x+52,y,28,30,TEXT))s.setTarget(i,target-10);
+        center(target==0?t("hud.hedefYok"):""+target,x+108,y+6,SMALL,target==0?MUTED:GOLD);
+        if(button("+",x+136,y,28,30,TEXT))s.setTarget(i,target+10);
+        if(button(t("hud.oncelik",PRIORITIES[pri+1]),x+179,y,173,30,pri>0?GOLD:pri<0?MUTED:TEXT))s.cyclePriority(i);
+    }
+    private static final String[] PRIORITIES=Lang.list("hud.oncelikSon","hud.oncelikOlagan","hud.oncelikYuksek");
+
     private void site(int x,int y){
         Sites s=g.sites;
         if(selected<0 || selected>=s.size){open(0);return;}
@@ -1835,7 +1909,7 @@ public final class MapPreviewApp extends Playfield {
         skin.drawPortraitFrame(batch,h,x+4,y+4,56,art.sites[t]);
         byte prod=s.product[selected];
         label(t==Sites.FOUNDRY?(t("hud.s3", Sites.NAMES[t], s.level[selected])):Sites.NAMES[t],x+74,y+4,BODY,GOLD);
-        label(t==Sites.FOUNDRY?Sites.recipeSummary(t,prod):Sites.INFO[t],x+74,y+30,SMALL,MUTED);
+        label(t==Sites.FOUNDRY || t==Sites.WORKSHOP?Sites.recipeSummary(t,prod):Sites.INFO[t],x+74,y+30,SMALL,MUTED);
         skin.drawDivider(batch,h,x,y+68,352);
         if(!s.built[selected]){
             int pct=s.buildProgressPercent(g,selected);
@@ -1885,15 +1959,23 @@ public final class MapPreviewApp extends Playfield {
                 }
                 demolishY=y+312;
             }else{
-                label(t("hud.tamponGirdiCikti", s.inA[selected], s.outBuf[selected]),x+117,y+124,SMALL,GOLD);
+                if(t==Sites.WORKSHOP)label(t("hud.tamponAB", s.inA[selected], s.inB[selected], s.outBuf[selected]),x+117,y+124,SMALL,GOLD);
+                else label(t("hud.tamponGirdiCikti", s.inA[selected], s.outBuf[selected]),x+117,y+124,SMALL,GOLD);
+                if(t==Sites.WORKSHOP)for(int r=0;r<Sites.WORKSHOP_RECIPES.length;r++){
+                    byte rec=Sites.WORKSHOP_RECIPES[r];
+                    if(button(getResourceDisplayName(rec),x+(r%2)*179,y+165+(r/2)*36,173,30,rec==prod?GOLD:MUTED,rec==prod)
+                            && rec!=prod && !noRoom(s.productSpaceNeeded(selected)))s.setProduct(g,selected,rec);
+                }
                 if(t==Sites.STILL){
                     int j=0;
                     for(byte k:Sites.POTIONS){
                         if(button(getResourceDisplayName(k),x+119*j++,y+165,113,32,k==prod?GOLD:MUTED,k==prod) && k!=prod && !noRoom(s.productSpaceNeeded(selected)))s.setProduct(g,selected,k);
                     }
                 }
-                demolishY=y+204;
+                demolishY=y+(t==Sites.WORKSHOP?278:204);
             }
+            siteRules(x,demolishY,selected);
+            demolishY+=42;
         }else if(t==Sites.DUMP)label(t("hud.toplamCuruf", s.waste),x,y+85,BODY,GOLD);
         else label(t==Sites.HOME?t("hud.yatak", g.beds()):t("hud.itaat2", g.obedience),x,y+85,BODY,MINT);
         int refund=s.demolishRefund(g,selected);

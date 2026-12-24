@@ -11,11 +11,11 @@ final class BuildingArt {
     /** Yapı görselinin kenarı; aşağıdaki konumlar bu pikseldedir. */
     static final float SPRITE = 80f;
     /** Alevler: tabanın ortası x, taban y, genişlik. [yapı türü][alev] */
-    static final float[][][] FIRES = new float[7][0][];
+    static final float[][][] FIRES = new float[Sites.NAMES.length][0][];
     /** İnşaat bitmeden sönük duracak ocak ve pota: x0, y0, x1, y1. */
-    static final int[][][] EMBERS = new int[7][0][];
+    static final int[][][] EMBERS = new int[Sites.NAMES.length][0][];
     /** Bacalar ve buhar çıkışları: x, y. */
-    static final float[][] VENTS = new float[7][];
+    static final float[][] VENTS = new float[Sites.NAMES.length][];
     /** Taş atölyesindeki testerenin merkezi. */
     static final float SAW_X = 27f, SAW_Y = 47f;
 

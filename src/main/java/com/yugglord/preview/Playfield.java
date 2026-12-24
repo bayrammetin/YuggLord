@@ -605,7 +605,7 @@ class Playfield extends ApplicationAdapter {
             if(sites.built[i] && !sites.paused[i]){
                 switch(sites.type[i]){
                     case Sites.FOUNDRY -> {if(!sites.noFuel[i] && sites.slag[i]<slagLimit && hasCrafters)act=1;}
-                    case Sites.CUTTER, Sites.STILL, Sites.FARM -> {if(hasCrafters)act=1;}
+                    case Sites.CUTTER, Sites.STILL, Sites.FARM, Sites.WORKSHOP -> {if(hasCrafters)act=1;}
                     case Sites.SHRINE -> act=(byte)(miracle?2:1);
                     case Sites.HOME -> {if(hasYuggs)act=1;}
                     case Sites.DUMP -> {if(sites.waste>0)act=1;}
@@ -843,6 +843,7 @@ class Playfield extends ApplicationAdapter {
                                     int col=sites.product[i]==ITEM_FUEL?0xff9a38:0x5cd8a2;
                                     spot(x+.5f,y+.5f,1.5f*flick,col,act==2?.30f:.18f);
                                 }
+                                case Sites.WORKSHOP -> spot(x+.5f,y+.5f,1.45f*flick,0xffa04a,act==2?.28f:.15f);
                                 case Sites.FARM -> spot(x+.5f,y+.5f,1.35f,0x66cfa0,act==2?.22f:.13f);
                             }
                         }

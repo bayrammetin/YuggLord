@@ -8,13 +8,14 @@ import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import com.badlogic.gdx.Gdx;
+import com.yugglord.world.Sites;
 import com.yugglord.world.TileConstants;
 import java.io.IOException;
 
 /** One nearest-neighbour atlas. Rasterize Turkish UI glyphs once at launch. */
 final class Art {
     static final int SMALL = 0, BODY = 1, HEADER = 2, TITLE = 3;
-    final TextureRegion[] goods = new TextureRegion[TileConstants.MAX_ITEM_TYPES], sites = new TextureRegion[7],
+    final TextureRegion[] goods = new TextureRegion[TileConstants.MAX_ITEM_TYPES], sites = new TextureRegion[Sites.NAMES.length],
             mines = new TextureRegion[7], stores = new TextureRegion[4],
             lords = new TextureRegion[3],
             dirts = new TextureRegion[3], stones = new TextureRegion[3],
@@ -25,7 +26,7 @@ final class Art {
     final TextureRegion[][] yugg = new TextureRegion[3][4], rider = new TextureRegion[3][1],
             lizard = new TextureRegion[3][4], beetle = new TextureRegion[3][4];
     /** İnşaat aşamaları [yapı][aşama]; BuildingArt üretir. */
-    final TextureRegion[][] siteStages = new TextureRegion[7][BuildingArt.STAGES];
+    final TextureRegion[][] siteStages = new TextureRegion[Sites.NAMES.length][BuildingArt.STAGES];
     final TextureRegion[] storeStages = new TextureRegion[BuildingArt.STAGES], mineStages = new TextureRegion[BuildingArt.STAGES],
             flames = new TextureRegion[BuildingArt.FLAMES], saws = new TextureRegion[BuildingArt.SAWS];
     static final int UNIT_CELL = 64, UNIT_BASELINE = 61, RIDER_HEIGHT = 48;
@@ -120,7 +121,9 @@ final class Art {
         goods[TileConstants.ITEM_BRONZE] = add(tint(ingotImg, 0.85f, 0.56f, 0.28f), 24, 24);
         goods[TileConstants.ITEM_STEEL] = add(tint(ingotImg, 0.72f, 0.82f, 0.94f), 24, 24);
         goods[TileConstants.ITEM_ANCIENT_ALLOY] = add(tint(ingotImg, 0.88f, 0.65f, 1.0f), 24, 24);
-        String[] buildings = {"house","temple","smelter","mason","dump","farm","still"};
+        String[] crafted = {"tools","harness","beam","monument","runecore"};
+        for(int k=0;k<crafted.length;k++) goods[TileConstants.ITEM_TOOLS+k]=add(crafted[k]+"_24");
+        String[] buildings = {"house","temple","smelter","mason","dump","farm","still","workshop"};
         for(int i=0;i<sites.length;i++) sites[i] = add(buildings[i]);
         for(int i=1;i<=6;i++) mines[i]=add("mine_lvl"+i);
         for(int i=1;i<=3;i++) stores[i]=add("storage_lvl"+i);

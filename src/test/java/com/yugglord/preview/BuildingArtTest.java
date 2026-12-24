@@ -43,7 +43,7 @@ public class BuildingArtTest {
         }
         check(BuildingArt.stage(0) == 0 && BuildingArt.stage(50) == 1 && BuildingArt.stage(99) == 2, "Üç aşama da görülmeli");
 
-        String[] names = {"house", "temple", "smelter", "mason", "dump", "farm", "still", "storage_lvl1", "mine_lvl1"};
+        String[] names = {"house", "temple", "smelter", "mason", "dump", "farm", "still", "workshop", "storage_lvl1", "mine_lvl1"};
         for (String name : names) {
             BufferedImage full = load(name);
             int before = 0;

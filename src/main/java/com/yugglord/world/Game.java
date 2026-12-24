@@ -684,7 +684,7 @@ public final class Game implements Serializable {
         return RESOURCE_NONE;
     }
 
-    private boolean isProduced(byte item) {
+    public boolean isProduced(byte item) {
         for (byte role = JOB_GATHER_COPPER; role <= JOB_GATHER_MUSHROOM; role++) {
             if (YuggColonyManager.jobToResourceType(role) == item && people.getJobCount(role) > 0) return true;
         }
@@ -693,6 +693,9 @@ public final class Game implements Serializable {
         }
         for (int m = 0; m < mines.getMineCount(); m++) {
             if (mines.getReserveAmount(m, item) > 0) return true;
+            for (int k = 0; k < mines.getUnlockedTunnelCount(m); k++) {
+                if (mines.getTunnelAssignedWorkers(m, k) > 0 && mines.getTunnelResource(m, k) == item) return true;
+            }
         }
         return item == ITEM_MEAT && people.getJobCount(JOB_HUNTER) > 0;
     }

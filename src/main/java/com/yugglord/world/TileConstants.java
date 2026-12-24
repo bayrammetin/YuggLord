@@ -54,7 +54,9 @@ public final class TileConstants {
     public static final byte ITEM_BRONZE = 18;               // Bronz (Bakır + Kalay alaşımı)
     public static final byte ITEM_STEEL = 19;                // Çelik (Demir + Kömür alaşımı)
     public static final byte ITEM_ANCIENT_ALLOY = 20;        // Kadim Alaşım (Bramit + Ramtin alaşımı)
-    public static final byte LAST_ITEM = ITEM_ANCIENT_ALLOY; // Tanımlı son ürün
+    // Atölye ürünleri (Aşama 7)
+    public static final byte ITEM_TOOLS = 21, ITEM_HARNESS = 22, ITEM_STEEL_BEAM = 23, ITEM_MONUMENT_STONE = 24, ITEM_RUNE_CORE = 25;
+    public static final byte LAST_ITEM = ITEM_RUNE_CORE; // Tanımlı son ürün
     public static final int MAX_ITEM_TYPES = 40;             // İlkel dizi boyutu için üst sınır
 
     // --- MAĞARA (CAVE) VE 6 SEVİYELİ TÜNELLİ MADEN (MINE) KURALLARI ---
@@ -142,6 +144,11 @@ public final class TileConstants {
             case ITEM_BRONZE -> t("item.bronz");
             case ITEM_STEEL -> t("item.celik");
             case ITEM_ANCIENT_ALLOY -> t("item.kadimAlasim");
+            case ITEM_TOOLS -> t("item.aletTakimi");
+            case ITEM_HARNESS -> t("item.kosum");
+            case ITEM_STEEL_BEAM -> t("item.celikKiris");
+            case ITEM_MONUMENT_STONE -> t("item.anitTasi");
+            case ITEM_RUNE_CORE -> t("item.runluCekirdek");
             default -> t("item.yok");
         };
     }
