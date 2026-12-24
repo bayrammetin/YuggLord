@@ -85,6 +85,7 @@ public final class StorageManager implements java.io.Serializable {
             flowTotalTicks = Math.max(0, Math.min(FLOW_WINDOW_TICKS, flowTotalTicks));
         }
         if (paidCost == null || paidCost.length != MAX_STORAGE_BUILDINGS) paidCost = new short[MAX_STORAGE_BUILDINGS];
+        if (caravanOff == null || caravanOff.length != MAX_STORAGE_BUILDINGS) caravanOff = new boolean[MAX_STORAGE_BUILDINGS];
         if (closedItems == null || closedItems.length != MAX_STORAGE_BUILDINGS) closedItems = new long[MAX_STORAGE_BUILDINGS];
         suppressFlowTracking = false;
         capacityBonusPct = Math.max(0, Math.min(200, capacityBonusPct));
@@ -194,6 +195,38 @@ public final class StorageManager implements java.io.Serializable {
             if (!accepts(slot, k) && getStoredAmount(slot, k) > 0 && getRemainingSpaceFor(k) > 0) return k;
         }
         return RESOURCE_NONE;
+    }
+
+    /** Kervanın uğramayacağı depolar. */
+    private boolean[] caravanOff = new boolean[MAX_STORAGE_BUILDINGS];
+
+    public boolean allowsCaravan(int slot) { return !caravanOff[slot]; }
+    public void toggleCaravan(int slot) { if (slot >= 0 && slot < storageCount) caravanOff[slot] = !caravanOff[slot]; }
+
+    /** Kervanın yük bırakacağı depo: madenden gelen en yakına, depodan alınan en boş olana gider. from ise yükün alındığı depodur. */
+    int caravanDrop(byte item, int from, int fromWx, int fromWy) {
+        int best = -1;
+        long bestScore = Long.MAX_VALUE;
+        for (int s = 0; s < storageCount; s++) {
+            if (s == from || !built[s] || caravanOff[s] || !accepts(s, item) || getRemainingSpace(s) <= 0) continue;
+            long dx = worldX[s] - fromWx, dy = worldY[s] - fromWy;
+            long score = from >= 0 ? totalStored[s] * 10_000L / getCapacity(s) : dx * dx + dy * dy;
+            if (score < bestScore) {
+                bestScore = score;
+                best = s;
+            }
+        }
+        return best;
+    }
+
+    /** Kervanın bu depodan taşıyacağı ürün: önce filtreye uymayan, sonra dolu depodan taşan. */
+    byte caravanItem(int slot) {
+        if (caravanOff[slot] || !built[slot]) return RESOURCE_NONE;
+        byte item = misplacedItem(slot);
+        if (item != RESOURCE_NONE && caravanDrop(item, slot, worldX[slot], worldY[slot]) >= 0) return item;
+        item = surplusItem(slot);
+        int to = item == RESOURCE_NONE ? -1 : caravanDrop(item, slot, worldX[slot], worldY[slot]);
+        return to >= 0 && totalStored[to] * 2 <= getCapacity(to) ? item : RESOURCE_NONE;
     }
 
     /** Ürünü kabul eden, doluluk oranı en düşük depo (yer yoksa -1). */
@@ -432,6 +465,7 @@ public final class StorageManager implements java.io.Serializable {
         basaltNeed[slot] = 0;
         workNeed[slot] = 0;
         closedItems[slot] = 0;
+        caravanOff[slot] = false;
 
         chunk.setSurfaceResource(lx, ly, RESOURCE_NONE, (short) 0);
         chunk.setBuildingEntity(lx, ly, STORAGE_ENTITY_ID_BASE + slot);
@@ -518,6 +552,7 @@ public final class StorageManager implements java.io.Serializable {
             workNeed[slot] = workNeed[last];
             paidCost[slot] = paidCost[last];
             closedItems[slot] = closedItems[last];
+            caravanOff[slot] = caravanOff[last];
             int lastBase = last * MAX_ITEM_TYPES;
             for (int k = 0; k < MAX_ITEM_TYPES; k++) {
                 inventory[baseIdx + k] = inventory[lastBase + k];
@@ -536,6 +571,7 @@ public final class StorageManager implements java.io.Serializable {
         workNeed[last] = 0;
         paidCost[last] = 0;
         closedItems[last] = 0;
+        caravanOff[last] = false;
         // Yıkılan depo bir ürünün son deposuysa en yakın depo onu kabul etmeye başlar
         for (byte k = 1; k <= LAST_ITEM; k++) {
             if (!isStorable(k) || acceptedElsewhere(-1, k)) continue;

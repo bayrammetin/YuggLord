@@ -115,7 +115,9 @@ public class Phase7Test {
         int coal = stock(g, RESOURCE_COAL);
         int lizard = g.fauna.spawnTamedMount(Fauna.SPECIES_LIZARD, 34.5f, 34.5f);
         check(g.fauna.isPackAnimal(lizard), "Kertenkele yük hayvanıdır");
-        g.people.assignIdleWorkerToJob(JOB_GATHER_COPPER);
+        run(g, 400);
+        check(g.fauna.getCargoAmount(lizard) == 0 && g.mines.getReserveAmount(m, RESOURCE_COAL) == 30, "Kervancısız kertenkele yük taşımaz");
+        g.people.assignIdleWorkerToJob(JOB_DROVER);
         boolean carried = false, saved = false;
         for (int i = 0; i < 4000 && stock(g, RESOURCE_COAL) < coal + 30; i++) {
             g.tick();
@@ -129,10 +131,8 @@ public class Phase7Test {
             Game loaded = reload(g);
             check(loaded.fauna.getCargoAmount(lizard) == cargo && loaded.fauna.getCargoType(lizard) == RESOURCE_COAL, "Yük kayda girer");
         }
-        check(carried && stock(g, RESOURCE_COAL) == coal + 30, "Kertenkele madeni tek başına boşaltır");
+        check(carried && stock(g, RESOURCE_COAL) == coal + 30, "Kervan madeni boşaltır");
 
-        g.fauna.cycleMountPolicy(g, lizard);
-        check(g.fauna.mountPolicy[lizard] == Fauna.TASK_DEPOTS, "Depolar arası görevi");
         int other = depot(g, 6);
         g.store.deposit(0, RESOURCE_BASALT, g.store.getRemainingSpace(0));
         int basalt = stock(g, RESOURCE_BASALT);
@@ -141,12 +141,6 @@ public class Phase7Test {
                 && g.store.getTotalStoredInSlot(0) * 4 < g.store.getCapacity(0) * 3 + 100, "Dolu depo boş depoya aktarılır");
         check(stock(g, RESOURCE_BASALT) + (g.fauna.getCargoType(lizard) == RESOURCE_BASALT ? g.fauna.getCargoAmount(lizard) : 0) == basalt,
                 "Depolar arası taşımada stok korunur");
-        g.fauna.cycleMountPolicy(g, lizard);
-        check(g.fauna.mountPolicy[lizard] == Fauna.POLICY_PEN, "Dinlen görevi");
-        run(g, 400);
-        check(g.fauna.getCargoAmount(lizard) == 0, "Dinlenmeden önce yükünü bırakır");
-        g.fauna.cycleMountPolicy(g, lizard);
-        check(g.fauna.mountPolicy[lizard] == Fauna.TASK_MINE, "Görevler döner");
     }
 
     private static int site(Game g, int type) {
@@ -265,6 +259,9 @@ public class Phase7Test {
         int lizard = g.fauna.spawnTamedMount(Fauna.SPECIES_LIZARD, 34.5f, 34.5f);
         int plain = g.fauna.packCapacity(g, lizard);
         g.store.deposit(0, ITEM_HARNESS, 2);
+        int mine = minedCave(g);
+        g.mines.addReserve(mine, RESOURCE_COAL, 60);
+        g.people.assignIdleWorkerToJob(JOB_DROVER);
         run(g, 300);
         check(g.fauna.isHarnessed(lizard) && stock(g, ITEM_HARNESS) == 1, "Kertenkele tek koşum takar");
         check(g.fauna.packCapacity(g, lizard) == plain + Fauna.HARNESS_LOAD, "Koşum yükü artırır");

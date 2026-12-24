@@ -1,7 +1,6 @@
 package com.yugglord.world;
 
 import static com.yugglord.core.Lang.t;
-import com.yugglord.core.Lang;
 import static com.yugglord.world.TileConstants.*;
 
 public final class Fauna implements java.io.Serializable {
@@ -12,15 +11,11 @@ public final class Fauna implements java.io.Serializable {
 
     public static final byte ORDER_NONE = 0, ORDER_HUNT = 1, ORDER_TAME = 2;
     public static final byte SPECIES_BEETLE = 0, SPECIES_LIZARD = 1;
-    public static final byte POLICY_AUTO = 0, POLICY_HAUL = 1, POLICY_GATHER = 2, POLICY_PEN = 3;
     /** Büyüme, bir öğün yemin yettiği süre ve bir çiftin yavrulama süresi (adım). Kesimde KEEP damızlık kalır. */
     public static final int GROWN = 2400, MEAL_TICKS = 600, BREED_TICKS = 3600, KEEP = 2;
     public static final int SLAUGHTER_MEAT = 10, SLAUGHTER_CHITIN = 4;
     /** Ahırın çit içindeki halkası, kapıdan başlayarak; sol üst köşeye göre. */
     private static final int[] RING_X = {1, 0, 0, 0, 0, 1, 2, 3, 3, 3, 3, 2}, RING_Y = {3, 3, 2, 1, 0, 0, 0, 0, 1, 2, 3, 3};
-    /** Kaya kertenkelesi binicisizdir; aynı alan onun görevini tutar. Eski kayıttaki Oto ve Toplayıcı maden görevine döner. */
-    public static final byte TASK_MINE = POLICY_AUTO, TASK_DEPOTS = POLICY_HAUL;
-    private static final String[] TASK_NAMES = Lang.list("fauna.maden", "fauna.depolarArasi", "fauna.maden", "fauna.dinlen");
     public static final int LIZARD_LOAD = 25, HARNESS_LOAD = 15;
     private static final float LIZARD_SPEED = 0.24f;
 
@@ -64,6 +59,11 @@ public final class Fauna implements java.io.Serializable {
             tag = new int[MAX_MOUNTS];
             for (int m = 0; m < mounts; m++) tag[m] = ++lastTag;
         }
+        if (leader == null || leader.length != MAX_MOUNTS) {
+            leader = new int[MAX_MOUNTS];
+            java.util.Arrays.fill(leader, -1);
+            roped = new boolean[MAX_MOUNTS];
+        }
         if (harnessed == null || harnessed.length != MAX_MOUNTS) harnessed = new boolean[MAX_MOUNTS];
         if (cargoType == null || cargoType.length != MAX_MOUNTS || cargoAmount == null || cargoAmount.length != MAX_MOUNTS) {
             cargoType = new byte[MAX_MOUNTS];
@@ -88,11 +88,13 @@ public final class Fauna implements java.io.Serializable {
     // --- FİZİKSEL EVCİL BİNEK / YÜK HAYVANI SoA DİZİLERİ ---
     public final float[] mountX = new float[MAX_MOUNTS], mountY = new float[MAX_MOUNTS];
     public final byte[] mountSpecies = new byte[MAX_MOUNTS];
-    public final byte[] mountPolicy = new byte[MAX_MOUNTS];
     /** Hayvanın ahırı (yapı numarası), yoksa -1. penned: çitin içinde; değilse yolda veya işte. */
     private int[] barn = new int[MAX_MOUNTS];
     private boolean[] penned = new boolean[MAX_MOUNTS], hungry = new boolean[MAX_MOUNTS];
     private short[] growth = new short[MAX_MOUNTS];
+    /** Hayvanı götüren kervancı, yoksa -1. roped: ip bağlandı, hayvan kervancının ardından yürür. */
+    private int[] leader = new int[MAX_MOUNTS];
+    private boolean[] roped = new boolean[MAX_MOUNTS];
     /** Hayvanın değişmeyen kimliği; dizideki yeri kesimde değişebilir. */
     private int[] tag = new int[MAX_MOUNTS];
     private int lastTag;
@@ -143,7 +145,6 @@ public final class Fauna implements java.io.Serializable {
     public boolean isPackAnimal(int m) { return mountSpecies[m] == SPECIES_LIZARD; }
     public byte getCargoType(int m) { return cargoAmount[m] > 0 ? cargoType[m] : RESOURCE_NONE; }
     public int getCargoAmount(int m) { return cargoAmount[m]; }
-    public String policyName(int m) { return TASK_NAMES[mountPolicy[m]]; }
 
     public int getPackAnimalCount() {
         int n = 0;
@@ -384,7 +385,8 @@ public final class Fauna implements java.io.Serializable {
         mountX[m] = wx;
         mountY[m] = wy;
         mountSpecies[m] = species;
-        mountPolicy[m] = POLICY_AUTO;
+        leader[m] = -1;
+        roped[m] = false;
         barn[m] = -1;
         penned[m] = false;
         hungry[m] = false;
@@ -398,18 +400,6 @@ public final class Fauna implements java.io.Serializable {
         mountGoalX[m] = (int) wx;
         mountGoalY[m] = (int) wy;
         return m;
-    }
-
-    public void cycleMountPolicy(Game g, int m) {
-        if (m < 0 || m >= mounts) return;
-        byte next = (byte) ((mountPolicy[m] + 1) % TASK_NAMES.length);
-        if (next == POLICY_GATHER) next = POLICY_PEN;
-        setMountPolicy(g, m, next);
-    }
-
-    public void setMountPolicy(Game g, int m, byte newPolicy) {
-        if (m < 0 || m >= mounts || newPolicy < 0 || newPolicy >= TASK_NAMES.length) return;
-        mountPolicy[m] = newPolicy;
     }
 
     void tick(Game g) {
@@ -445,6 +435,89 @@ public final class Fauna implements java.io.Serializable {
         updateHerd(g);
     }
 
+    // --- KERVAN ---
+
+    public int leaderOf(int m) { return leader[m]; }
+    public boolean isRoped(int m) { return roped[m]; }
+
+    /** Kervancının götürdüğü hayvan, yoksa -1. */
+    int ledBy(int yugg) {
+        for (int m = 0; m < mounts; m++) if (leader[m] == yugg) return m;
+        return -1;
+    }
+
+    /** Kervancıya en yakın boştaki yetişkin kertenkele; yükü olan önce kendi yükünü boşaltır. */
+    int nearestFreePack(float wx, float wy) {
+        int best = -1;
+        float bestDist = Float.MAX_VALUE;
+        for (int m = 0; m < mounts; m++) {
+            if (!isPackAnimal(m) || !isAdult(m) || leader[m] >= 0 || cargoAmount[m] > 0) continue;
+            float dx = mountX[m] - wx, dy = mountY[m] - wy, d = dx * dx + dy * dy;
+            if (d < bestDist) {
+                bestDist = d;
+                best = m;
+            }
+        }
+        return best;
+    }
+
+    void claim(int m, int yugg) {
+        leader[m] = yugg;
+        roped[m] = false;
+    }
+
+    /** Kervancı hayvanın yanındaysa (ahırdaysa ikisi de kapıdaysa) ipi bağlar. */
+    boolean rope(Game g, int m) {
+        if (penned[m] && (Math.abs(mountX[m] - g.sites.x[barn[m]] - .5f) > .1f || Math.abs(mountY[m] - g.sites.y[barn[m]] - .5f) > .1f)) return false;
+        if (distanceToLeader(g, m) > 1.3f) return false;
+        penned[m] = false;
+        mountWpLen[m] = 0;
+        return roped[m] = true;
+    }
+
+    float distanceToLeader(Game g, int m) {
+        return (float) Math.hypot(g.people.getTilePosX(leader[m]) - mountX[m], g.people.getTilePosY(leader[m]) - mountY[m]);
+    }
+
+    void release(int m) {
+        leader[m] = -1;
+        roped[m] = false;
+    }
+
+    void onYuggRemoved(int removed, int last) {
+        for (int m = 0; m < mounts; m++) {
+            if (leader[m] == removed) release(m);
+            else if (leader[m] == last) leader[m] = removed;
+        }
+    }
+
+    void fitHarness(int m) { harnessed[m] = true; }
+
+    void load(int m, byte item, int amount) {
+        if (amount <= 0) return;
+        cargoType[m] = item;
+        cargoAmount[m] = (short) amount;
+    }
+
+    void unload(int m, int amount) {
+        cargoAmount[m] -= (short) amount;
+        if (cargoAmount[m] <= 0) cargoType[m] = RESOURCE_NONE;
+    }
+
+    /** İpin ucunda, kervancının bir adım ardında yürür. */
+    private void follow(Game g, int m) {
+        if (distanceToLeader(g, m) <= .95f) return;
+        packWalk(g, m, (int) Math.floor(g.people.getTilePosX(leader[m])), (int) Math.floor(g.people.getTilePosY(leader[m])));
+    }
+
+    /** Yolda bırakılan yüklü hayvan yükünü en yakın depoya kendisi götürür. */
+    private boolean unloadAlone(Game g, int m) {
+        int slot = g.store.findDropSlot((int) Math.floor(mountX[m]), (int) Math.floor(mountY[m]), cargoType[m]);
+        if (slot < 0) return false;
+        if (packWalk(g, m, g.store.getStorageWorldX(slot), g.store.getStorageWorldY(slot))) unload(m, g.store.deposit(slot, cargoType[m], cargoAmount[m]));
+        return true;
+    }
+
     // --- AHIR ---
 
     private void updateHerd(Game g) {
@@ -458,12 +531,12 @@ public final class Fauna implements java.io.Serializable {
                 }
                 if (!hungry[m] && growth[m] < GROWN) growth[m]++;
             }
-            if (isPackAnimal(m) && isAdult(m) && hasPackWork(g, m)) {
-                if (penned[m]) {
-                    if (ringWalk(g, m, 0, LIZARD_SPEED)) penned[m] = false;
-                } else {
-                    updatePackAnimal(g, m);
-                }
+            if (leader[m] >= 0 && !g.people.isDriving(leader[m])) release(m); // Kervancı acıktı, uyudu veya görevden alındı
+            if (leader[m] >= 0) {
+                if (roped[m]) follow(g, m);
+                else if (penned[m]) ringWalk(g, m, 0, LIZARD_SPEED);
+            } else if (cargoAmount[m] > 0 && unloadAlone(g, m)) {
+                continue;
             } else if (penned[m]) {
                 roam(g, m);
             } else if (barn[m] >= 0) {
@@ -536,7 +609,8 @@ public final class Fauna implements java.io.Serializable {
         mountX[m] = mountX[last];
         mountY[m] = mountY[last];
         mountSpecies[m] = mountSpecies[last];
-        mountPolicy[m] = mountPolicy[last];
+        leader[m] = leader[last];
+        roped[m] = roped[last];
         barn[m] = barn[last];
         penned[m] = penned[last];
         hungry[m] = hungry[last];
@@ -597,66 +671,6 @@ public final class Fauna implements java.io.Serializable {
         mountX[m] += dx / d * speed;
         mountY[m] += dy / d * speed;
         return false;
-    }
-
-    /** Kertenkelenin şu an taşıyacak bir şeyi var mı? */
-    private boolean hasPackWork(Game g, int m) {
-        StorageManager s = g.store;
-        int wx = (int) Math.floor(mountX[m]), wy = (int) Math.floor(mountY[m]);
-        if (cargoAmount[m] > 0) return s.findDropSlot(wx, wy, cargoType[m]) >= 0;
-        if (mountPolicy[m] == POLICY_PEN) return false;
-        if (!harnessed[m] && s.getTotalStoredAcrossAll(ITEM_HARNESS) > 0) return true;
-        if (mountPolicy[m] != TASK_DEPOTS && g.mines.findNearestMineWithReserve(wx, wy, g) >= 0) return true;
-        return s.findMisplacedSlot(wx, wy) >= 0 || mountPolicy[m] == TASK_DEPOTS && s.findCrowdedSlot(wx, wy) >= 0;
-    }
-
-    /** Yükü varsa bırakır, yoksa görevine göre yeni yük alır. Yapacak iş yoksa false döner. */
-    private boolean updatePackAnimal(Game g, int m) {
-        StorageManager s = g.store;
-        int wx = (int) Math.floor(mountX[m]), wy = (int) Math.floor(mountY[m]);
-        if (cargoAmount[m] > 0) {
-            int slot = mountPolicy[m] == TASK_DEPOTS ? s.findEmptiestStorageFor(cargoType[m]) : -1;
-            if (slot < 0) slot = s.findDropSlot(wx, wy, cargoType[m]);
-            if (slot < 0) return false;
-            if (packWalk(g, m, s.getStorageWorldX(slot), s.getStorageWorldY(slot))) {
-                cargoAmount[m] -= (short) s.deposit(slot, cargoType[m], cargoAmount[m]);
-                if (cargoAmount[m] <= 0) cargoType[m] = RESOURCE_NONE;
-            }
-            return true;
-        }
-        if (mountPolicy[m] == POLICY_PEN) return false;
-        if (!harnessed[m]) { // Koşum bir kez takılır, eskimez
-            int slot = s.findNearestStorageWithItem(wx, wy, ITEM_HARNESS);
-            if (slot >= 0) {
-                if (packWalk(g, m, s.getStorageWorldX(slot), s.getStorageWorldY(slot))) harnessed[m] = s.withdraw(slot, ITEM_HARNESS, 1) > 0;
-                return true;
-            }
-        }
-        if (mountPolicy[m] != TASK_DEPOTS) {
-            int mine = g.mines.findNearestMineWithReserve(wx, wy, g);
-            if (mine >= 0) {
-                if (packWalk(g, m, g.mines.getMineWorldX(mine), g.mines.getMineWorldY(mine))) {
-                    byte ore = g.nextOre(mine);
-                    load(m, ore, g.mines.withdrawReserve(mine, ore, Math.min(packCapacity(g, m), s.getRemainingSpaceFor(ore))));
-                }
-                return true;
-            }
-        }
-        int from = s.findMisplacedSlot(wx, wy);
-        boolean misplaced = from >= 0;
-        if (!misplaced && mountPolicy[m] == TASK_DEPOTS) from = s.findCrowdedSlot(wx, wy);
-        if (from < 0) return false;
-        if (packWalk(g, m, s.getStorageWorldX(from), s.getStorageWorldY(from))) {
-            byte item = misplaced ? s.misplacedItem(from) : s.surplusItem(from);
-            load(m, item, s.withdraw(from, item, Math.min(packCapacity(g, m), s.getRemainingSpaceFor(item))));
-        }
-        return true;
-    }
-
-    private void load(int m, byte item, int amount) {
-        if (amount <= 0) return;
-        cargoType[m] = item;
-        cargoAmount[m] = (short) amount;
     }
 
     private boolean packWalk(Game g, int m, int gx, int gy) {

@@ -263,6 +263,105 @@ public class Phase8Test {
         check(g.sites.upgrade(g, s) && g.beds() == beds + 6 && stock(g, ITEM_CLOTH) == 0, "Kumaş konuta yatak ekler");
     }
 
+    private static int mineOf(Game g) {
+        for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
+            if (!g.world.hasFlagAt(x, y, FLAG_CAVE_ENTRANCE)) continue;
+            int m = g.mines.constructMineOnCave(g.world, x, y, null);
+            if (m < 0) continue;
+            g.mines.completeBuild(m);
+            return m;
+        }
+        throw new AssertionError("Mağara yok");
+    }
+
+    private static int drover(Game g) {
+        for (int i = 0; i < g.people.getYuggCount(); i++) if (g.people.getJobRole(i) == JOB_DROVER) return i;
+        return -1;
+    }
+
+    /** Kervancı hayvanı ahırdan alır, iple götürür, işi bitince geri getirir. */
+    private static void caravan() throws Exception {
+        Game g = advanced(0);
+        int b = finishedSite(g, Sites.BARN);
+        check(g.sites.setBarnSpecies(g, b, Fauna.SPECIES_LIZARD) && !g.sites.setProduct(g, b, ITEM_MEAT), "Boş ahır kertenkeleye ayrılır");
+        int lizard = g.fauna.spawnTamedMount(Fauna.SPECIES_LIZARD, g.sites.x[b] + .5f, g.sites.y[b] + 2.5f);
+        calmRun(g, 200);
+        check(g.fauna.isPenned(lizard) && g.fauna.barnOf(lizard) == b, "Kertenkele ahırda bekler");
+        g.people.assignIdleWorkerToJob(JOB_DROVER);
+        calmRun(g, 300);
+        check(g.fauna.isPenned(lizard) && g.fauna.leaderOf(lizard) < 0, "İş yokken hayvan ahırdan çıkmaz");
+        g.store.withdrawAcrossAll(RESOURCE_COAL, stock(g, RESOURCE_COAL));
+        int m = mineOf(g), coal = 0;
+        g.mines.addReserve(m, RESOURCE_COAL, 60);
+        boolean roped = false, saved = false;
+        for (int t = 0; t < 6000 && (stock(g, RESOURCE_COAL) < coal + 60 || !g.fauna.isPenned(lizard)); t++) {
+            float x = g.fauna.mountX[lizard], y = g.fauna.mountY[lizard];
+            calmRun(g, 1);
+            check(Math.hypot(g.fauna.mountX[lizard] - x, g.fauna.mountY[lizard] - y) < .5, "Hayvan ışınlanmaz");
+            check(stock(g, RESOURCE_COAL) + g.fauna.getCargoAmount(lizard) + g.mines.getReserveAmount(m, RESOURCE_COAL) == coal + 60, "Kervanda yük kaybolmaz");
+            if (g.fauna.getCargoAmount(lizard) > 0) {
+                check(g.fauna.isRoped(lizard) && g.people.getCarriedItemAmount(drover(g)) == 0, "Yükü hayvan taşır, kervancı ipi tutar");
+                check(g.fauna.distanceToLeader(g, lizard) < 4, "İp kopmaz");
+                if (!saved) {
+                    saved = true;
+                    Game back = reload(g);
+                    check(back.fauna.isRoped(lizard) && back.fauna.leaderOf(lizard) == drover(back), "İp kayda girer");
+                    back.people.unassignWorkerFromJob(JOB_DROVER);
+                    calmRun(back, 1500);
+                    check(back.fauna.getCargoAmount(lizard) == 0 && back.fauna.isPenned(lizard) && stock(back, RESOURCE_COAL) == coal + g.fauna.getCargoAmount(lizard),
+                            "Bırakılan hayvan yükünü boşaltıp ahırına döner");
+                }
+            }
+            roped |= g.fauna.isRoped(lizard);
+        }
+        check(roped && saved && stock(g, RESOURCE_COAL) == coal + 60 && g.fauna.isPenned(lizard), "İş bitince hayvan ahırına getirilir");
+
+        // Hayvan yetmezse kervancı elde taşır
+        for (int k = 0; k < 2; k++) g.people.assignIdleWorkerToJob(JOB_DROVER);
+        g.store.withdrawAcrossAll(RESOURCE_COAL, 60);
+        g.mines.addReserve(m, RESOURCE_COAL, 60);
+        boolean byHand = false;
+        for (int t = 0; t < 6000 && stock(g, RESOURCE_COAL) < coal + 60; t++) {
+            calmRun(g, 1);
+            for (int i = 0; i < g.people.getYuggCount(); i++) byHand |= g.people.getJobRole(i) == JOB_DROVER && g.people.getCarriedItemAmount(i) > 0;
+        }
+        check(byHand && stock(g, RESOURCE_COAL) == coal + 60, "Hayvansız kervancı elde taşır");
+    }
+
+    /** Önce en çok malzemesi olan yer, yalnızca izinli yerler. */
+    private static void caravanPlaces() throws Exception {
+        Game g = new Game(0);
+        int other = -1;
+        for (int r = 6; r < 20 && other < 0; r++) for (int y = 32 - r; y <= 32 + r && other < 0; y++) {
+            if (g.store.canBuildStorage(g, 32 + r, y)) other = g.store.addStorageBuilding(g.world, 32 + r, y);
+        }
+        int m = mineOf(g);
+        g.mines.addReserve(m, RESOURCE_COAL, 200);
+        g.store.deposit(0, RESOURCE_BASALT, g.store.getRemainingSpace(0));
+        int basalt = g.store.getStoredAmount(0, RESOURCE_BASALT), coal = stock(g, RESOURCE_COAL);
+        check(basalt > 200, "Depo madenden kalabalık");
+        g.fauna.spawnTamedMount(Fauna.SPECIES_LIZARD, 34.5f, 35.5f);
+        g.people.assignIdleWorkerToJob(JOB_DROVER);
+        Game mineOnly = reload(g), none = reload(g);
+        for (int t = 0; t < 1500 && g.fauna.getCargoAmount(0) == 0; t++) calmRun(g, 1);
+        check(g.fauna.getCargoType(0) == RESOURCE_BASALT, "Kervan en çok malzeme olan yerden başlar");
+        calmRun(g, 2500);
+        check(g.store.getStoredAmount(other, RESOURCE_BASALT) > 0, "Fazla malzeme boş depoya gider");
+
+        mineOnly.store.toggleCaravan(0);
+        for (int t = 0; t < 2500; t++) {
+            calmRun(mineOnly, 1);
+            check(mineOnly.fauna.getCargoType(0) != RESOURCE_BASALT, "Kapatılan depodan yük alınmaz");
+        }
+        check(mineOnly.store.getStoredAmount(other, RESOURCE_COAL) > 0 && mineOnly.store.getStoredAmount(0, RESOURCE_COAL) <= coal, "Kapatılan depoya yük bırakılmaz");
+        check(!reload(mineOnly).store.allowsCaravan(0), "Kervan izni kayda girer");
+
+        none.store.toggleCaravan(0);
+        none.mines.toggleCaravan(m);
+        calmRun(none, 1200);
+        check(none.fauna.getCargoAmount(0) == 0 && none.mines.getReserveAmount(m, RESOURCE_COAL) == 200, "Her yer kapalıysa kervan çıkmaz");
+    }
+
     public static void main(String[] args) throws Exception {
         Files.createDirectories(Path.of("build"));
         shapes();
@@ -273,6 +372,8 @@ public class Phase8Test {
         herding();
         slaughtering();
         homeUpgrade();
+        caravan();
+        caravanPlaces();
         System.out.println("Phase8Test: " + tests + " kontrol geçti.");
     }
 }

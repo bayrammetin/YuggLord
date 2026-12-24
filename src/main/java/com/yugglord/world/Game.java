@@ -646,7 +646,7 @@ public final class Game implements Serializable {
             outMessages[n] = t("game.yiyecekEksiliyorDk", foodNet);
             outTones[n++] = EVENT_TONE_GOLD;
         }
-        if (n < max && mineReserve >= 20 && people.getJobCount(JOB_MINE_HAULER) == 0) {
+        if (n < max && mineReserve >= 20 && people.getJobCount(JOB_MINE_HAULER) + people.getJobCount(JOB_DROVER) == 0) {
             outMessages[n] = t("game.madenRezerviBekliyorMaden", mineReserve);
             outTones[n++] = EVENT_TONE_GOLD;
         }

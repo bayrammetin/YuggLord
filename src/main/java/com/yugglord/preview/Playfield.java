@@ -297,6 +297,21 @@ class Playfield extends ApplicationAdapter {
     }
     private static final float BARN_SCALE=3f;
 
+    /** Kervancının elinden hayvanın boynuna sarkan ip. */
+    private void drawRope(int m){
+        UnitAnimator.Track a=units.mounts,b=units.yuggs;
+        int i=g.fauna.leaderOf(m);
+        byte look=a.facing[m];
+        float x0=b.x[i],y0=b.y[i]+.02f,x1=a.x[m]+(look==UnitAnimator.LEFT?-.24f:look==UnitAnimator.RIGHT?.24f:0f),y1=a.y[m]+(look==UnitAnimator.UP?-.08f:.06f);
+        float span=(float)Math.hypot(x1-x0,y1-y0),sag=Math.max(.04f,.30f-span*.18f);
+        int steps=Math.max(4,Math.round(span*tile/2f)),thick=Math.max(2,Math.round(tile/20f));
+        for(int pass=0;pass<2;pass++)for(int k=0;k<=steps;k++){
+            float t=k/(float)steps,rx=x0+(x1-x0)*t,ry=y0+(y1-y0)*t+sag*4f*t*(1f-t);
+            if(pass==0)fill(sx(rx)-1,sy(ry)-1,thick+2,thick+2,0x1c1620,1f);
+            else fill(sx(rx),sy(ry),thick,thick,k%4<2?0xd8bc84:0xb0905c,1f);
+        }
+    }
+
     private void drawAnimal(boolean beetle,byte facing,boolean walking,int frame,int seed,float x,float footY){
         drawAnimal(beetle,facing,walking,frame,seed,x,footY,1f);
     }
@@ -348,7 +363,7 @@ class Playfield extends ApplicationAdapter {
     /** Hayvanın nerede ve ne durumda olduğu. */
     String herdNote(int m){
         Fauna f=g.fauna;
-        String place=f.barnOf(m)<0?t("map.ahirsiz"):f.isPenned(m)?t("map.ahirda"):t("map.disarida");
+        String place=f.leaderOf(m)>=0?t("map.kervanda"):f.barnOf(m)<0?t("map.ahirsiz"):f.isPenned(m)?t("map.ahirda"):t("map.disarida");
         if(!f.isAdult(m))place+="  •  "+t("map.yavru",Math.round(f.grown(m)*100));
         return f.isHungry(m)?place+"  •  "+t("map.ac"):place;
     }
@@ -809,6 +824,10 @@ class Playfield extends ApplicationAdapter {
                     case YuggColonyManager.STATE_TAME_FEED_PICKUP, YuggColonyManager.STATE_TAME_WALK -> t("map.evcillestiriyor");
                     case YuggColonyManager.STATE_LAIR_FEED_PICKUP, YuggColonyManager.STATE_LAIR_WORK -> t("map.yuvayaGidiyor");
                     case YuggColonyManager.STATE_GARDEN_WORK -> t("map.bahcedeCalisiyor");
+                    case YuggColonyManager.STATE_FEED_PICKUP, YuggColonyManager.STATE_FEED_DROP -> t("map.yemTasiyor");
+                    case YuggColonyManager.STATE_SLAUGHTER -> t("map.kesimYapiyor");
+                    case YuggColonyManager.STATE_DROVE_FETCH, YuggColonyManager.STATE_DROVE_RETURN -> t("map.hayvanGoturuyor");
+                    case YuggColonyManager.STATE_DROVE_MINE, YuggColonyManager.STATE_DROVE_DEPOT, YuggColonyManager.STATE_DROVE_UNLOAD -> t("map.kervanCekiyor");
                     default -> "";
                 };
                 inspection=t("map.yugg", (i+1), MOODS[p.mood[i]], act, (carried==0?"":"  •  "+getResourceDisplayName(carried)+" × "+p.getCarriedItemAmount(i)));
@@ -1112,6 +1131,7 @@ class Playfield extends ApplicationAdapter {
                     boolean pack=g.fauna.isPackAnimal(m);
                     drawAnimal(!pack,t.facing[m],t.walking(m),t.frame(m),m,t.x[m],t.y[m]+.28f,g.fauna.grown(m));
                     if(pack)drawCarried(g.fauna.getCargoType(m),t.x[m],t.y[m]-.12f);
+                    if(g.fauna.isRoped(m) && tile>=16)drawRope(m);
                 }
                 case RK_YUGG -> {
                     int i=rA[idx];
@@ -1199,7 +1219,7 @@ class Playfield extends ApplicationAdapter {
                 case RK_MOUNT -> {
                     int m=rA[idx];
                     float mxPos=units.mounts.x[m],myPos=units.mounts.y[m];
-                    if(tile>22 && !g.fauna.isPenned(m))tag(t(g.fauna.isPackAnimal(m)?"map.yuk":"map.surude"),sx(mxPos),sy(myPos-.4f)-18,MINT);
+                    if(tile>22 && !g.fauna.isPenned(m) && !g.fauna.isRoped(m))tag(t(g.fauna.isPackAnimal(m)?"map.yuk":"map.surude"),sx(mxPos),sy(myPos-.4f)-18,MINT);
                 }
                 case RK_YUGG -> {
                     int i=rA[idx];

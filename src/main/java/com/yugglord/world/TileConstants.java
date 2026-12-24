@@ -123,7 +123,8 @@ public final class TileConstants {
     public static final byte JOB_CRAFTER = 8;
     public static final byte JOB_HUNTER = 9;          // Avcı / Bakıcı Yugg (Fiziksel avlama ve evcilleştirme)
     public static final byte JOB_FARMER = 10;         // Bahçıvan: eker, hasat eder, depoya taşır
-    public static final int TOTAL_JOB_TYPES = 11;
+    public static final byte JOB_DROVER = 11;         // Kervancı: kertenkeleyi iple götürüp yük taşır
+    public static final int TOTAL_JOB_TYPES = 12;
 
     public static String getResourceDisplayName(byte resType) {
         return switch (resType) {

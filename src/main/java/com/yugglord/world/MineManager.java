@@ -78,6 +78,12 @@ public final class MineManager implements java.io.Serializable {
     private int buildDiscountPct;
     private int upgradeDiscountPct;
 
+    /** Kervanın uğramayacağı madenler. */
+    private boolean[] caravanOff = new boolean[MAX_MINES];
+
+    public boolean allowsCaravan(int m) { return !caravanOff[m]; }
+    public void toggleCaravan(int m) { if (m >= 0 && m < mineCount) caravanOff[m] = !caravanOff[m]; }
+
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
         if (internalReserves == null) {
@@ -91,6 +97,7 @@ public final class MineManager implements java.io.Serializable {
             }
             internalReserves = migrated;
         }
+        if (caravanOff == null || caravanOff.length != MAX_MINES) caravanOff = new boolean[MAX_MINES];
         if (paidCost == null || paidCost.length != MAX_MINES) paidCost = new short[MAX_MINES];
         buildDiscountPct = Math.max(0, Math.min(75, buildDiscountPct));
         upgradeDiscountPct = Math.max(0, Math.min(75, upgradeDiscountPct));
@@ -330,6 +337,7 @@ public final class MineManager implements java.io.Serializable {
             basaltNeed[mineSlot] = basaltNeed[last];
             workNeed[mineSlot] = workNeed[last];
             paidCost[mineSlot] = paidCost[last];
+            caravanOff[mineSlot] = caravanOff[last];
 
             int dstTunnelBase = mineSlot * MAX_TUNNELS_PER_MINE;
             int srcTunnelBase = last * MAX_TUNNELS_PER_MINE;
@@ -369,6 +377,7 @@ public final class MineManager implements java.io.Serializable {
         basaltNeed[last] = 0;
         workNeed[last] = 0;
         paidCost[last] = 0;
+        caravanOff[last] = false;
 
         g.onMineSwapRemoved(mineSlot, last);
         if (refundMarble > 0) {

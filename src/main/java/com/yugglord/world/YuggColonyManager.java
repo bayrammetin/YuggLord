@@ -325,6 +325,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         toolLife[i] = toolLife[last];
         toolLife[last] = 0;
         garden[i] = garden[last];
+        g.fauna.onYuggRemoved(i, last);
         wpLen[i] = wpLen[last];
         wpIdx[i] = wpIdx[last];
         pathGoalX[i] = pathGoalX[last];
@@ -1267,6 +1268,134 @@ public final class YuggColonyManager implements java.io.Serializable {
         return true;
     }
 
+    // Kervancının adımları: hayvanı al, kaynağa git (targetRef maden veya depo), boşalt, ahıra dön
+    public static final byte STATE_DROVE_FETCH = 27, STATE_DROVE_MINE = 28, STATE_DROVE_DEPOT = 29, STATE_DROVE_UNLOAD = 30, STATE_DROVE_RETURN = 31;
+    private static final int NEAR_ROPE = 2;
+
+    boolean isDriving(int i) {
+        return i < yuggCount && jobRoles[i] == JOB_DROVER && states[i] >= STATE_DROVE_FETCH && states[i] <= STATE_DROVE_RETURN;
+    }
+
+    /** İzinli yerlerden, başka kervancıların payı düşülünce en çok malzemesi kalanı seçer. */
+    private boolean chooseSource(Game g, int i) {
+        int best = 0, bestRef = -1, bestDist = 0;
+        byte bestState = 0;
+        for (int k = 0; k < g.mines.getMineCount() + g.store.getStorageCount(); k++) {
+            boolean mine = k < g.mines.getMineCount();
+            int ref = mine ? k : k - g.mines.getMineCount();
+            byte state = mine ? STATE_DROVE_MINE : STATE_DROVE_DEPOT;
+            byte item = sourceItem(g, state, ref);
+            if (item == RESOURCE_NONE) continue;
+            int amount = mine ? g.mines.getTotalReserveInMine(ref) : g.store.getStoredAmount(ref, item);
+            for (int j = 0; j < yuggCount; j++) if (j != i && states[j] == state && targetRef[j] == ref) amount -= Fauna.LIZARD_LOAD;
+            int dx = sourceX(g, state, ref) - (int) tilePosX[i], dy = sourceY(g, state, ref) - (int) tilePosY[i], d = dx * dx + dy * dy;
+            if (amount > best || amount == best && amount > 0 && d < bestDist) {
+                best = amount;
+                bestRef = ref;
+                bestState = state;
+                bestDist = d;
+            }
+        }
+        if (bestRef < 0) return false;
+        states[i] = bestState;
+        targetRef[i] = bestRef;
+        return true;
+    }
+
+    private static int sourceX(Game g, byte state, int ref) { return state == STATE_DROVE_MINE ? g.mines.getMineWorldX(ref) : g.store.getStorageWorldX(ref); }
+    private static int sourceY(Game g, byte state, int ref) { return state == STATE_DROVE_MINE ? g.mines.getMineWorldY(ref) : g.store.getStorageWorldY(ref); }
+
+    /** Kaynaktan alınacak ürün; yer kapalıysa, boşsa ya da ürünün gideceği izinli depo yoksa RESOURCE_NONE. */
+    private static byte sourceItem(Game g, byte state, int ref) {
+        if (state == STATE_DROVE_DEPOT) return ref >= 0 && ref < g.store.getStorageCount() ? g.store.caravanItem(ref) : RESOURCE_NONE;
+        if (state != STATE_DROVE_MINE || ref < 0 || ref >= g.mines.getMineCount() || !g.mines.isMineBuilt(ref) || !g.mines.allowsCaravan(ref)) return RESOURCE_NONE;
+        byte ore = g.nextOre(ref);
+        return ore != RESOURCE_NONE && g.store.caravanDrop(ore, -1, g.mines.getMineWorldX(ref), g.mines.getMineWorldY(ref)) >= 0 ? ore : RESOURCE_NONE;
+    }
+
+    /** Yapacak iş yoksa false döner. */
+    private boolean drive(Game g, int i) {
+        Fauna f = g.fauna;
+        StorageManager store = g.store;
+        int m = f.ledBy(i), wx = (int) tilePosX[i], wy = (int) tilePosY[i];
+        boolean roped = m >= 0 && f.isRoped(m);
+        if (m >= 0 && !roped) {
+            if (carriedItemAmount[i] > 0) return false;
+            boolean penned = f.isPenned(m);
+            states[i] = STATE_DROVE_FETCH;
+            targetTileX[i] = penned ? g.sites.x[f.barnOf(m)] : (int) Math.floor(f.mountX[m]);
+            targetTileY[i] = penned ? g.sites.y[f.barnOf(m)] : (int) Math.floor(f.mountY[m]);
+            if (moveTowardsTarget(i)) f.rope(g, m);
+            return true;
+        }
+        if (roped && f.distanceToLeader(g, m) > NEAR_ROPE + .5f) return true; // Geride kalan hayvanı bekler
+        byte load = roped ? f.getCargoType(m) : carriedItemAmount[i] > 0 ? carriedItemType[i] : RESOURCE_NONE;
+        if (load != RESOURCE_NONE) {
+            int from = states[i] == STATE_DROVE_UNLOAD ? targetRef[i] : -1;
+            int slot = store.caravanDrop(load, from, wx, wy);
+            if (slot < 0) slot = store.findDropSlot(wx, wy, load); // Yoldayken bütün izinli depolar kapandı veya doldu
+            states[i] = STATE_DROVE_UNLOAD;
+            if (slot < 0) return true;
+            targetTileX[i] = store.getStorageWorldX(slot);
+            targetTileY[i] = store.getStorageWorldY(slot);
+            if (!moveTowardsTarget(i) || roped && f.distanceToLeader(g, m) > NEAR_ROPE) return true;
+            int stored = store.deposit(slot, load, roped ? f.getCargoAmount(m) : carriedItemAmount[i]);
+            if (roped) f.unload(m, stored);
+            else carriedItemAmount[i] -= (short) stored;
+            if (!roped && carriedItemAmount[i] <= 0) carriedItemType[i] = RESOURCE_NONE;
+            if (stored > 0) g.emit(WorldEvents.EVT_DELIVERY, targetTileX[i] + .5f, targetTileY[i] + .5f, load, stored, 0);
+            return true;
+        }
+        if (roped && !f.isHarnessed(m)) { // Koşum bir kez takılır, eskimez
+            int slot = store.findNearestStorageWithItem(wx, wy, ITEM_HARNESS);
+            if (slot >= 0) {
+                states[i] = STATE_DROVE_FETCH;
+                targetTileX[i] = store.getStorageWorldX(slot);
+                targetTileY[i] = store.getStorageWorldY(slot);
+                if (moveTowardsTarget(i) && store.withdraw(slot, ITEM_HARNESS, 1) > 0) f.fitHarness(m);
+                return true;
+            }
+        }
+        if (sourceItem(g, states[i], targetRef[i]) == RESOURCE_NONE && !chooseSource(g, i)) {
+            targetRef[i] = -1;
+            if (!roped) return false;
+            if (f.barnOf(m) < 0) {
+                f.release(m);
+                return false;
+            }
+            states[i] = STATE_DROVE_RETURN;
+            targetTileX[i] = g.sites.x[f.barnOf(m)];
+            targetTileY[i] = g.sites.y[f.barnOf(m)];
+            if (moveTowardsTarget(i)) f.release(m);
+            return true;
+        }
+        if (!roped) {
+            int free = f.nearestFreePack(tilePosX[i], tilePosY[i]);
+            if (free >= 0) {
+                f.claim(free, i);
+                states[i] = STATE_DROVE_FETCH;
+                targetRef[i] = -1;
+                return true;
+            }
+        }
+        targetTileX[i] = sourceX(g, states[i], targetRef[i]);
+        targetTileY[i] = sourceY(g, states[i], targetRef[i]);
+        if (!moveTowardsTarget(i) || roped && f.distanceToLeader(g, m) > NEAR_ROPE) return true;
+        boolean mine = states[i] == STATE_DROVE_MINE;
+        byte item = sourceItem(g, states[i], targetRef[i]);
+        int want = Math.min(roped ? f.packCapacity(g, m) : capacity(i, g), store.getRemainingSpaceFor(item));
+        int taken = mine ? g.mines.withdrawReserve(targetRef[i], item, want) : store.withdraw(targetRef[i], item, want);
+        if (roped) {
+            f.load(m, item, taken);
+        } else if (taken > 0) {
+            carriedItemType[i] = item;
+            carriedItemAmount[i] = (short) taken;
+        }
+        if (mine || taken <= 0) targetRef[i] = -1;
+        states[i] = STATE_DROVE_UNLOAD;
+        return true;
+    }
+
     private static boolean isBarnWork(byte state) { return state >= STATE_FEED_PICKUP && state <= STATE_BARN_COLLECT; }
 
     private boolean barnClaimed(int b, byte from, byte to, int except) {
@@ -2096,6 +2225,12 @@ public final class YuggColonyManager implements java.io.Serializable {
 
                 if (role == JOB_FARMER && farm(game, i)) continue;
 
+                if (role == JOB_DROVER && (carriedItemAmount[i] == 0 || states[i] == STATE_DROVE_UNLOAD)) {
+                    if (drive(game, i) || tryStartConstructionTask(game, i) || tryStartSlagPickup(game, i, false)) continue;
+                    updateIdleWander(i, altar.worldX, altar.worldY, currentTick);
+                    continue;
+                }
+
                 if (role == JOB_CRAFTER && (station[i] >= 0 || carriedItemAmount[i] == 0)) {
                     if (station[i] >= 0) {
                         craft(game, i);
@@ -2511,6 +2646,7 @@ public final class YuggColonyManager implements java.io.Serializable {
     private boolean moveTowardsTarget(int i) {
         float speed = MOVE_SPEED_TILES_PER_TICK;
         if (speedMultiplier > 0f) speed *= speedMultiplier;
+        if (activeGame != null && states[i] >= STATE_DROVE_MINE && states[i] <= STATE_DROVE_RETURN && activeGame.demand.hasBlessing(Blessings.SWIFT_MOUNTS)) speed *= 1.35f;
         if (activeGame != null && activeGame.fauna.lairCount > 0 && jobRoles[i] != JOB_HUNTER
                 && activeGame.fauna.isInActiveLairTerritory(tilePosX[i], tilePosY[i])) {
             speed *= 0.75f;
