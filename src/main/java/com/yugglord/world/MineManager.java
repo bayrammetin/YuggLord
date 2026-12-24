@@ -801,6 +801,12 @@ public final class MineManager implements java.io.Serializable {
         return sum;
     }
 
+    /** Yalnızca testler: rezerve hazır cevher koyar. */
+    void addReserve(int mineSlot, byte itemType, int amount) {
+        internalReserves[mineSlot * MAX_ITEM_TYPES + itemType] += amount;
+        totalReserveStored[mineSlot] += amount;
+    }
+
     public int getReserveAmount(int mineSlot, byte itemType) {
         checkMineSlot(mineSlot);
         if (itemType <= RESOURCE_NONE || itemType >= MAX_ITEM_TYPES) {

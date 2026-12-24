@@ -14,6 +14,11 @@ public final class Fauna implements java.io.Serializable {
     public static final byte SPECIES_BEETLE = 0, SPECIES_LIZARD = 1;
     public static final byte POLICY_AUTO = 0, POLICY_HAUL = 1, POLICY_GATHER = 2, POLICY_PEN = 3;
     public static final String[] POLICY_NAMES = Lang.list("fauna.oto", "fauna.lojistik", "fauna.toplayici", "fauna.dinlen");
+    /** Kaya kertenkelesi binicisizdir; aynı alan onun görevini tutar. Eski kayıttaki Oto ve Toplayıcı maden görevine döner. */
+    public static final byte TASK_MINE = POLICY_AUTO, TASK_DEPOTS = POLICY_HAUL;
+    private static final String[] TASK_NAMES = Lang.list("fauna.maden", "fauna.depolarArasi", "fauna.maden", "fauna.dinlen");
+    public static final int BEETLE_LOAD = 40, LIZARD_LOAD = 25;
+    private static final float LIZARD_SPEED = 0.24f;
 
     // --- MAĞARA FAUNASI YUVALARI (Aşama 5.1) ---
     public static final int MAX_LAIRS = 64;
@@ -45,6 +50,10 @@ public final class Fauna implements java.io.Serializable {
             animalLair = new short[LIMIT];
             java.util.Arrays.fill(animalLair, (short) -1);
         }
+        if (cargoType == null || cargoType.length != MAX_MOUNTS || cargoAmount == null || cargoAmount.length != MAX_MOUNTS) {
+            cargoType = new byte[MAX_MOUNTS];
+            cargoAmount = new short[MAX_MOUNTS];
+        }
         if (lairX == null || lairX.length != MAX_LAIRS
                 || lairY == null || lairY.length != MAX_LAIRS
                 || lairKind == null || lairKind.length != MAX_LAIRS
@@ -67,6 +76,9 @@ public final class Fauna implements java.io.Serializable {
     public final byte[] mountPolicy = new byte[MAX_MOUNTS];
     public final int[] mountRider = new int[MAX_MOUNTS];
     public final boolean[] mountBoarded = new boolean[MAX_MOUNTS];
+    /** Yük hayvanının sırtındaki ürün. Eski kayıtlarda yoktur. */
+    private byte[] cargoType = new byte[MAX_MOUNTS];
+    private short[] cargoAmount = new short[MAX_MOUNTS];
     private final short[] mountWpX = new short[MAX_MOUNTS * MOUNT_PATH_STRIDE];
     private final short[] mountWpY = new short[MAX_MOUNTS * MOUNT_PATH_STRIDE];
     private final byte[] mountWpLen = new byte[MAX_MOUNTS];
@@ -78,6 +90,23 @@ public final class Fauna implements java.io.Serializable {
     public static String speciesName(byte species) { return species == SPECIES_BEETLE ? t("fauna.tasBocegi") : t("fauna.kayaKertenkelesi"); }
     public static String speciesTrait(byte species) { return species == SPECIES_BEETLE ? t("fauna.4Yuk40") : t("fauna.25Yuk25"); }
     public static String lairName(byte kind) { return kind == SPECIES_BEETLE ? t("fauna.tasBocegiYuvasi") : t("fauna.kayaKertenkelesiIni"); }
+
+    /** Kertenkele kendi başına yük taşır, böceğe binilir. */
+    public boolean isPackAnimal(int m) { return mountSpecies[m] == SPECIES_LIZARD; }
+    public byte getCargoType(int m) { return cargoAmount[m] > 0 ? cargoType[m] : RESOURCE_NONE; }
+    public int getCargoAmount(int m) { return cargoAmount[m]; }
+    public String policyName(int m) { return (isPackAnimal(m) ? TASK_NAMES : POLICY_NAMES)[mountPolicy[m]]; }
+
+    public int getPackAnimalCount() {
+        int n = 0;
+        for (int m = 0; m < mounts; m++) if (isPackAnimal(m)) n++;
+        return n;
+    }
+
+    public static int packCapacity(Game g) {
+        int load = LIZARD_LOAD + (g.demand.hasBlessing(Blessings.SWIFT_MOUNTS) ? 10 : 0);
+        return g.demand.hasBlessing(Blessings.STRONG_HAULERS) ? load * 8 / 5 : load;
+    }
 
     public byte animalSpecies(int i) {
         if (animalLair != null && i >= 0 && i < size) {
@@ -317,6 +346,8 @@ public final class Fauna implements java.io.Serializable {
         mountPolicy[m] = POLICY_AUTO;
         mountRider[m] = -1;
         mountBoarded[m] = false;
+        cargoType[m] = RESOURCE_NONE;
+        cargoAmount[m] = 0;
         mountWpLen[m] = 0;
         mountWpIdx[m] = 0;
         mountGoalX[m] = (int) wx;
@@ -339,6 +370,7 @@ public final class Fauna implements java.io.Serializable {
     public void cycleMountPolicy(Game g, int m) {
         if (m < 0 || m >= mounts) return;
         byte next = (byte) ((mountPolicy[m] + 1) % POLICY_NAMES.length);
+        if (isPackAnimal(m) && next == POLICY_GATHER) next = POLICY_PEN;
         setMountPolicy(g, m, next);
     }
 
@@ -352,7 +384,7 @@ public final class Fauna implements java.io.Serializable {
     }
 
     public boolean assignMountToYugg(Game g, int m, int yuggIdx) {
-        if (m < 0 || m >= mounts || yuggIdx < 0 || yuggIdx >= g.people.getYuggCount()) return false;
+        if (m < 0 || m >= mounts || isPackAnimal(m) || yuggIdx < 0 || yuggIdx >= g.people.getYuggCount()) return false;
         if (g.people.isYuggInsideMine(yuggIdx) || g.people.sleeping[yuggIdx]) return false;
         int prevMount = g.people.getAssignedMount(yuggIdx);
         if (prevMount >= 0 && prevMount != m) {
@@ -422,6 +454,11 @@ public final class Fauna implements java.io.Serializable {
         YuggColonyManager p = g.people;
         for (int m = 0; m < mounts; m++) {
             int r = mountRider[m];
+            if (isPackAnimal(m)) {
+                if (r >= 0) dismount(g, m); // Eski kayıtta üstünde binici kalmış olabilir
+                if (!updatePackAnimal(g, m)) moveToPasture(g, m);
+                continue;
+            }
             // 1) Mevcut binici uygunluğunu doğrula (Madene girdiyse, uyuyorsa veya rolü değiştiyse binekten iner)
             if (r >= 0) {
                 if (r >= p.getYuggCount() || p.getAssignedMount(r) != m
@@ -443,9 +480,8 @@ public final class Fauna implements java.io.Serializable {
                     float dx = p.getTilePosX(yIdx) - mountX[m];
                     float dy = p.getTilePosY(yIdx) - mountY[m];
                     float score = dx * dx + dy * dy;
-                    // Taş böcekleri ağır maden taşımacılarını, kaya kertenkeleleri yüzey/sunak taşıyıcılarını tercih eder
-                    if (mountSpecies[m] == SPECIES_BEETLE && role == JOB_MINE_HAULER) score *= 0.45f;
-                    else if (mountSpecies[m] == SPECIES_LIZARD && role != JOB_MINE_HAULER) score *= 0.55f;
+                    // Ağır yük taşıyan maden taşıyıcıları öncelikli
+                    if (role == JOB_MINE_HAULER) score *= 0.45f;
                     if (score < bestScore) {
                         bestScore = score;
                         bestYugg = yIdx;
@@ -472,32 +508,84 @@ public final class Fauna implements java.io.Serializable {
                         mountX[m] = rx;
                         mountY[m] = ry;
                     } else {
-                        float speed = mountSpecies[m] == SPECIES_LIZARD ? 0.24f : 0.19f;
-                        moveMountAlongPath(g.world, p.pathfinder(), m, (int) Math.floor(rx), (int) Math.floor(ry), speed);
+                        moveMountAlongPath(g.world, p.pathfinder(), m, (int) Math.floor(rx), (int) Math.floor(ry), 0.19f);
                     }
                 }
             } else {
-                // Boşta/dinlenen binek en yakın deponun yanındaki açık otlak alanına döner
-                int pastureX = 34 + (m % 3);
-                int pastureY = 34 + ((m / 3) % 2);
-                if (g.store.getBuiltStorageCount() > 0) {
-                    int sSlot = g.store.findNearestStorageWithSpace((int) mountX[m], (int) mountY[m]);
-                    if (sSlot < 0) sSlot = 0;
-                    int bx = g.store.getStorageWorldX(sSlot);
-                    int by = g.store.getStorageWorldY(sSlot);
-                    for (int dy = 1; dy <= 3; dy++) {
-                        int candX = bx + ((m % 3) - 1);
-                        int candY = by + dy;
-                        if (!Pathfinder.isHardObstacle(g.world, candX, candY)) {
-                            pastureX = candX;
-                            pastureY = candY;
-                            break;
-                        }
-                    }
-                }
-                moveMountAlongPath(g.world, p.pathfinder(), m, pastureX, pastureY, 0.12f);
+                moveToPasture(g, m);
             }
         }
+    }
+
+    /** Yükü varsa bırakır, yoksa görevine göre yeni yük alır. Yapacak iş yoksa false döner. */
+    private boolean updatePackAnimal(Game g, int m) {
+        StorageManager s = g.store;
+        int wx = (int) Math.floor(mountX[m]), wy = (int) Math.floor(mountY[m]);
+        if (cargoAmount[m] > 0) {
+            int slot = mountPolicy[m] == TASK_DEPOTS ? s.findEmptiestStorageFor(cargoType[m]) : -1;
+            if (slot < 0) slot = s.findDropSlot(wx, wy, cargoType[m]);
+            if (slot < 0) return false;
+            if (packWalk(g, m, s.getStorageWorldX(slot), s.getStorageWorldY(slot))) {
+                cargoAmount[m] -= (short) s.deposit(slot, cargoType[m], cargoAmount[m]);
+                if (cargoAmount[m] <= 0) cargoType[m] = RESOURCE_NONE;
+            }
+            return true;
+        }
+        if (mountPolicy[m] == POLICY_PEN) return false;
+        if (mountPolicy[m] != TASK_DEPOTS) {
+            int mine = g.mines.findNearestMineWithReserve(wx, wy, g);
+            if (mine >= 0) {
+                if (packWalk(g, m, g.mines.getMineWorldX(mine), g.mines.getMineWorldY(mine))) {
+                    byte ore = g.nextOre(mine);
+                    load(m, ore, g.mines.withdrawReserve(mine, ore, Math.min(packCapacity(g), s.getRemainingSpaceFor(ore))));
+                }
+                return true;
+            }
+        }
+        int from = s.findMisplacedSlot(wx, wy);
+        boolean misplaced = from >= 0;
+        if (!misplaced && mountPolicy[m] == TASK_DEPOTS) from = s.findCrowdedSlot(wx, wy);
+        if (from < 0) return false;
+        if (packWalk(g, m, s.getStorageWorldX(from), s.getStorageWorldY(from))) {
+            byte item = misplaced ? s.misplacedItem(from) : s.surplusItem(from);
+            load(m, item, s.withdraw(from, item, Math.min(packCapacity(g), s.getRemainingSpaceFor(item))));
+        }
+        return true;
+    }
+
+    private void load(int m, byte item, int amount) {
+        if (amount <= 0) return;
+        cargoType[m] = item;
+        cargoAmount[m] = (short) amount;
+    }
+
+    private boolean packWalk(Game g, int m, int gx, int gy) {
+        float speed = LIZARD_SPEED * (g.demand.hasBlessing(Blessings.SWIFT_MOUNTS) ? 1.35f : 1f);
+        moveMountAlongPath(g.world, g.people.pathfinder(), m, gx, gy, speed);
+        float dx = gx + 0.5f - mountX[m], dy = gy + 0.5f - mountY[m];
+        return dx * dx + dy * dy <= 0.5f * 0.5f;
+    }
+
+    private void moveToPasture(Game g, int m) {
+        // Boşta/dinlenen hayvan en yakın deponun yanındaki açık otlak alanına döner
+        int pastureX = 34 + (m % 3);
+        int pastureY = 34 + ((m / 3) % 2);
+        if (g.store.getBuiltStorageCount() > 0) {
+            int sSlot = g.store.findNearestStorageWithSpace((int) mountX[m], (int) mountY[m]);
+            if (sSlot < 0) sSlot = 0;
+            int bx = g.store.getStorageWorldX(sSlot);
+            int by = g.store.getStorageWorldY(sSlot);
+            for (int dy = 1; dy <= 3; dy++) {
+                int candX = bx + ((m % 3) - 1);
+                int candY = by + dy;
+                if (!Pathfinder.isHardObstacle(g.world, candX, candY)) {
+                    pastureX = candX;
+                    pastureY = candY;
+                    break;
+                }
+            }
+        }
+        moveMountAlongPath(g.world, g.people.pathfinder(), m, pastureX, pastureY, 0.12f);
     }
 
     private void moveMountAlongPath(WorldGrid world, Pathfinder pf, int m, int gx, int gy, float speed) {

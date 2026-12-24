@@ -196,23 +196,45 @@ public final class StorageManager implements java.io.Serializable {
         return RESOURCE_NONE;
     }
 
-    /** Depolar arası taşımada stok el değiştirmez; üretim ve tüketim sayılmaz. */
-    int moveOut(int slot, byte item, int amount) {
-        suppressFlowTracking = true;
-        try {
-            return withdraw(slot, item, amount);
-        } finally {
-            suppressFlowTracking = false;
+    /** Ürünü kabul eden, doluluk oranı en düşük depo (yer yoksa -1). */
+    public int findEmptiestStorageFor(byte item) {
+        int best = -1;
+        for (int s = 0; s < storageCount; s++) {
+            if (!built[s] || !accepts(s, item) || getRemainingSpace(s) <= 0) continue;
+            if (best < 0 || totalStored[s] * getCapacity(best) < totalStored[best] * getCapacity(s)) best = s;
         }
+        return best;
     }
 
-    int moveIn(int slot, byte item, int amount) {
-        suppressFlowTracking = true;
-        try {
-            return deposit(slot, item, amount);
-        } finally {
-            suppressFlowTracking = false;
+    /** En az %75 dolu olup yarısı boş başka bir depoya aktarılabilecek ürünü bulunan en yakın depo (yoksa -1). */
+    public int findCrowdedSlot(int fromWx, int fromWy) {
+        int best = -1, bestDistSq = Integer.MAX_VALUE;
+        for (int s = 0; s < storageCount; s++) {
+            if (surplusItem(s) == RESOURCE_NONE) continue;
+            int dx = worldX[s] - fromWx, dy = worldY[s] - fromWy, d2 = dx * dx + dy * dy;
+            if (d2 < bestDistSq) {
+                bestDistSq = d2;
+                best = s;
+            }
         }
+        return best;
+    }
+
+    /** Kalabalık depodan boş depoya taşınabilecek en bol ürün. */
+    public byte surplusItem(int slot) {
+        checkSlot(slot);
+        if (!built[slot] || totalStored[slot] * 4 < getCapacity(slot) * 3) return RESOURCE_NONE;
+        byte best = RESOURCE_NONE;
+        int bestAmount = 0;
+        for (byte k = 1; k <= LAST_ITEM; k++) {
+            int amount = getStoredAmount(slot, k);
+            if (amount <= bestAmount) continue;
+            int to = findEmptiestStorageFor(k);
+            if (to < 0 || to == slot || totalStored[to] * 2 > getCapacity(to)) continue;
+            bestAmount = amount;
+            best = k;
+        }
+        return best;
     }
 
     public void resetFlow() {

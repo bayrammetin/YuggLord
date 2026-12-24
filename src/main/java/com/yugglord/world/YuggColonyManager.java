@@ -329,7 +329,7 @@ public final class YuggColonyManager implements java.io.Serializable {
     }
 
     private short capacity(int i, Game g) {
-        int baseCap = !mounted[i] ? CARRY_CAPACITY_PER_YUGG : (ridingBeetle[i] ? 40 : 25);
+        int baseCap = !mounted[i] ? CARRY_CAPACITY_PER_YUGG : Fauna.BEETLE_LOAD;
         if (mounted[i] && g != null && g.demand.hasBlessing(Blessings.SWIFT_MOUNTS)) {
             baseCap += 10;
         }
@@ -2213,9 +2213,7 @@ public final class YuggColonyManager implements java.io.Serializable {
      * A* (Pathfinder) waypoint sistemini kullanarak Yugg'u hedef kareye ilerletir.
      */
     private boolean moveTowardsTarget(int i) {
-        float speed = (mounted[i] && !ridingBeetle[i])
-                ? (MOVE_SPEED_TILES_PER_TICK * 1.45f)
-                : MOVE_SPEED_TILES_PER_TICK;
+        float speed = MOVE_SPEED_TILES_PER_TICK;
         if (mounted[i] && swiftMountsActive) speed *= 1.35f;
         if (speedMultiplier > 0f) speed *= speedMultiplier;
         if (activeGame != null && activeGame.fauna.lairCount > 0 && jobRoles[i] != JOB_HUNTER

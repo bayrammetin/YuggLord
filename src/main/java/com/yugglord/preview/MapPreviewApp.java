@@ -64,7 +64,7 @@ public final class MapPreviewApp extends Playfield {
     private final int eventY=68;
     private String[] eventBodyLines={},eventEffectLines={};
     private boolean minimapCollapsed,minimapDragging,logExpanded=true;
-    private int lastSeenLogSerial,stockTab,stockPage;
+    private int lastSeenLogSerial,stockTab,stockPage,mountPage;
     private final int[] minimapBounds=new int[4];
     private final String[] bottleneckMsgs=new String[6];
     private final byte[] bottleneckTones=new byte[6];
@@ -636,6 +636,13 @@ public final class MapPreviewApp extends Playfield {
             }
             case 4 -> {tile=43;grid=false;mode=0;open(HELP);}
             case 5 -> {selected=0;stockTab=2;open(STOCK);}
+            case 6 -> {
+                g.mines.setTunnelResource(0,0,RESOURCE_MARBLE);
+                for(int j=0;j<3;j++)g.fauna.spawnTamedMount((byte)(j%2==0?1:0),31.5f+j,35.5f);
+                for(int j=0;j<400 && (j<60 || g.fauna.getCargoAmount(0)==0);j++)g.tick();
+                focus(32,34);
+                open(MOUNTS);
+            }
             default -> Gdx.app.exit();
         }
     }
@@ -771,7 +778,7 @@ public final class MapPreviewApp extends Playfield {
         skin.drawInsetSlot(batch,h,8,6,200,44);
         icon(art.yuggIcon,16,10,36);
         label(t("hud.yugg", p.getYuggCount(), g.beds()),58,7,BODY,TEXT);
-        label(t("hud.bostaBinek", p.getJobCount(JOB_IDLE), g.fauna.getActiveMountedCount(), g.fauna.mounts),58,30,SMALL,g.fauna.mounts>0?MINT:MUTED);
+        label(t("hud.bostaBinek", p.getJobCount(JOB_IDLE), g.fauna.mounts),58,30,SMALL,g.fauna.mounts>0?MINT:MUTED);
         if(hit(118,26,90,24))open(panel==MOUNTS?0:MOUNTS);
         // Obedience compartment
         skin.drawInsetSlot(batch,h,214,6,124,44);
@@ -1560,7 +1567,7 @@ public final class MapPreviewApp extends Playfield {
 
     private void mountsPanel(int x,int y){
         Fauna f=g.fauna;
-        label(t("hud.evcilAktifBinilenKisayol", f.mounts, f.getActiveMountedCount(), settings.keyName(Settings.MOUNTS)),x,y,SMALL,BLUE);
+        label(t("hud.evcilAktifBinilenKisayol", f.getPackAnimalCount(), f.mounts-f.getPackAnimalCount(), f.getActiveMountedCount(), settings.keyName(Settings.MOUNTS)),x,y,SMALL,BLUE);
         skin.drawDivider(batch,h,x,y+22,352);
         if(f.mounts==0){
             label(t("hud.henuzEvcillestirilmisBinekYok"),x,y+42,BODY,TEXT);
@@ -1570,22 +1577,29 @@ public final class MapPreviewApp extends Playfield {
             label(t("hud.kayaKertenkelesi25"),x,y+172,SMALL,MINT);
             return;
         }
-        int limit=Math.min(f.mounts,7);
-        for(int m=0;m<limit;m++){
-            int rowY=y+30+m*52;
+        int pages=(f.mounts+6)/7;
+        mountPage=Math.min(mountPage,pages-1);
+        for(int m=mountPage*7;m<Math.min(f.mounts,mountPage*7+7);m++){
+            int rowY=y+30+m%7*52;
             skin.drawInsetSlot(batch,h,x-4,rowY-2,360,46);
             byte sp=f.mountSpecies[m];
             int r=f.mountRider[m];
             icon((sp==Fauna.SPECIES_BEETLE?art.beetle:art.lizard)[0][0],x+2,rowY+2,36);
             label(Fauna.speciesName(sp)+" #"+(m+1),x+46,rowY,SMALL,TEXT);
-            String state=r<0?t("hud.otlaktaBosta"):(f.mountBoarded[m]?(t("hud.binici", JOBS[g.people.getJobRole(r)])):t("hud.biniciyeYuruyor"));
-            label(state,x+46,rowY+20,SMALL,f.mountBoarded[m]?MINT:MUTED);
+            boolean pack=f.isPackAnimal(m),busy=pack?f.getCargoAmount(m)>0:f.mountBoarded[m];
+            String state=pack?(busy?t("hud.tasiyor",f.getCargoAmount(m),getResourceDisplayName(f.getCargoType(m))):t("hud.yuksuz")):r<0?t("hud.otlaktaBosta"):(f.mountBoarded[m]?(t("hud.binici", JOBS[g.people.getJobRole(r)])):t("hud.biniciyeYuruyor"));
+            label(truncateToWidth(state,SMALL,152),x+46,rowY+20,SMALL,busy?MINT:MUTED);
             byte pol=f.mountPolicy[m];
-            if(button(Fauna.POLICY_NAMES[pol],x+202,rowY+6,74,28,pol==Fauna.POLICY_PEN?MUTED:GOLD))f.cycleMountPolicy(g,m);
+            if(button(f.policyName(m),x+202,rowY+6,pack?112:74,28,pol==Fauna.POLICY_PEN?MUTED:GOLD))f.cycleMountPolicy(g,m);
             if(r>=0 && button(t("hud.in"),x+280,rowY+6,34,28,RED))f.dismount(g,m);
             if(button(t("hud.git"),x+318,rowY+6,32,28,BLUE))focus((int)f.mountX[m],(int)f.mountY[m]);
         }
         label(t("hud.rolDugmesiyleOtoLojistik"),x,y+398,SMALL,MUTED);
+        if(pages>1){
+            if(button("<",x+258,y+394,26,26,TEXT))mountPage=(mountPage+pages-1)%pages;
+            center((mountPage+1)+" / "+pages,x+305,y+398,SMALL,GOLD);
+            if(button(">",x+326,y+394,26,26,TEXT))mountPage=(mountPage+1)%pages;
+        }
     }
 
     private void buildings(int x,int y){

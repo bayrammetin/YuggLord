@@ -97,10 +97,64 @@ public class Phase7Test {
         check(g.store.getStoredAmount(other, RESOURCE_MARBLE) > 0 && g.store.getStoredAmount(0, RESOURCE_MARBLE) <= before, "Toplayıcı filtreye uyar");
     }
 
+    private static int minedCave(Game g) {
+        for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
+            if (!g.world.hasFlagAt(x, y, FLAG_CAVE_ENTRANCE)) continue;
+            int m = g.mines.constructMineOnCave(g.world, x, y, null);
+            if (m < 0) continue;
+            g.mines.completeBuild(m);
+            return m;
+        }
+        throw new AssertionError("Mağara yok");
+    }
+
+    private static void packLizards() throws Exception {
+        Game g = new Game(0);
+        int m = minedCave(g);
+        g.mines.addReserve(m, RESOURCE_COAL, 30);
+        int coal = stock(g, RESOURCE_COAL);
+        int lizard = g.fauna.spawnTamedMount(Fauna.SPECIES_LIZARD, 34.5f, 34.5f);
+        check(g.fauna.isPackAnimal(lizard) && !g.fauna.assignMountToYugg(g, lizard, 0), "Kertenkeleye binilemez");
+        g.people.assignIdleWorkerToJob(JOB_GATHER_COPPER);
+        boolean carried = false, saved = false;
+        for (int i = 0; i < 4000 && stock(g, RESOURCE_COAL) < coal + 30; i++) {
+            g.tick();
+            check(g.fauna.mountRider[lizard] < 0, "Kertenkelenin binicisi olmaz");
+            int cargo = g.fauna.getCargoAmount(lizard);
+            check(stock(g, RESOURCE_COAL) + cargo + g.mines.getReserveAmount(m, RESOURCE_COAL) == coal + 30, "Kömür kaybolmaz");
+            if (cargo == 0) continue;
+            carried = true;
+            check(cargo <= Fauna.LIZARD_LOAD, "Yük sınırı");
+            if (saved) continue;
+            saved = true;
+            Game loaded = reload(g);
+            check(loaded.fauna.getCargoAmount(lizard) == cargo && loaded.fauna.getCargoType(lizard) == RESOURCE_COAL, "Yük kayda girer");
+        }
+        check(carried && stock(g, RESOURCE_COAL) == coal + 30, "Kertenkele madeni tek başına boşaltır");
+
+        g.fauna.cycleMountPolicy(g, lizard);
+        check(g.fauna.mountPolicy[lizard] == Fauna.TASK_DEPOTS, "Depolar arası görevi");
+        int other = depot(g, 6);
+        g.store.deposit(0, RESOURCE_BASALT, g.store.getRemainingSpace(0));
+        int basalt = stock(g, RESOURCE_BASALT);
+        run(g, 3000);
+        check(g.store.getStoredAmount(other, RESOURCE_BASALT) > 0
+                && g.store.getTotalStoredInSlot(0) * 4 < g.store.getCapacity(0) * 3 + 100, "Dolu depo boş depoya aktarılır");
+        check(stock(g, RESOURCE_BASALT) + (g.fauna.getCargoType(lizard) == RESOURCE_BASALT ? g.fauna.getCargoAmount(lizard) : 0) == basalt,
+                "Depolar arası taşımada stok korunur");
+        g.fauna.cycleMountPolicy(g, lizard);
+        check(g.fauna.mountPolicy[lizard] == Fauna.POLICY_PEN, "Dinlen görevi");
+        run(g, 400);
+        check(g.fauna.getCargoAmount(lizard) == 0, "Dinlenmeden önce yükünü bırakır");
+        g.fauna.cycleMountPolicy(g, lizard);
+        check(g.fauna.mountPolicy[lizard] == Fauna.TASK_MINE, "Görevler döner");
+    }
+
     public static void main(String[] args) throws Exception {
         filters();
         misplacedStockMoves();
         workersFollowFilter();
+        packLizards();
         System.out.println("Phase7Test: " + tests + " checks passed");
     }
 }

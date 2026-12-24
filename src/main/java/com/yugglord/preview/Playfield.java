@@ -337,6 +337,11 @@ class Playfield extends ApplicationAdapter {
         if(!back)drawCarried(carried,x+(view==1?0f:(left?-.19f:.19f)),foot-.25f-bob);
     }
 
+    private String packNote(int m){
+        byte item=g.fauna.getCargoType(m);
+        return item==0?"":"  •  "+g.fauna.getCargoAmount(m)+" "+getResourceDisplayName(item);
+    }
+
     private boolean hasKnownChunk(long key){
         for(int i=0;i<knownChunkCount;i++)if(knownChunks[i]==key)return true;
         return false;
@@ -688,7 +693,7 @@ class Playfield extends ApplicationAdapter {
             if(sx(mxPos)<-80 || sx(mxPos)>w+80 || sy(myPos)<-80 || sy(myPos)>h+80)continue;
             pushRender(RK_MOUNT,myPos+.25f,mxPos,m,0);
             if(Math.abs(sx(mxPos)-mx)<tile*.45 && Math.abs(sy(myPos)-my)<tile*.45){
-                inspection=t("map.evcil", Fauna.speciesName(g.fauna.mountSpecies[m]), (m+1), Fauna.POLICY_NAMES[g.fauna.mountPolicy[m]], (g.fauna.mountRider[m]>=0?t("map.biniciyeYuruyor"):t("map.bosta")));
+                inspection=t("map.evcil", Fauna.speciesName(g.fauna.mountSpecies[m]), (m+1), g.fauna.policyName(m), (g.fauna.isPackAnimal(m)?packNote(m):g.fauna.mountRider[m]>=0?t("map.biniciyeYuruyor"):t("map.bosta")));
                 details=t("map.yonetmekIcinTiklaVeya", Fauna.speciesTrait(g.fauna.mountSpecies[m]), settings.keyName(Settings.MOUNTS));
             }
         }
@@ -1036,7 +1041,9 @@ class Playfield extends ApplicationAdapter {
                 case RK_MOUNT -> {
                     int m=rA[idx];
                     UnitAnimator.Track t=units.mounts;
-                    drawAnimal(g.fauna.mountSpecies[m]==Fauna.SPECIES_BEETLE,t.facing[m],t.walking(m),t.frame(m),m,t.x[m],t.y[m]+.28f);
+                    boolean pack=g.fauna.isPackAnimal(m);
+                    drawAnimal(!pack,t.facing[m],t.walking(m),t.frame(m),m,t.x[m],t.y[m]+.28f);
+                    if(pack)drawCarried(g.fauna.getCargoType(m),t.x[m],t.y[m]-.12f);
                 }
                 case RK_YUGG -> {
                     int i=rA[idx];
@@ -1123,7 +1130,7 @@ class Playfield extends ApplicationAdapter {
                 case RK_MOUNT -> {
                     int m=rA[idx];
                     float mxPos=units.mounts.x[m],myPos=units.mounts.y[m];
-                    if(tile>22)tag(t("map.binek"),sx(mxPos),sy(myPos-.4f)-18,g.fauna.mountPolicy[m]==Fauna.POLICY_PEN?GOLD:MINT);
+                    if(tile>22)tag(t(g.fauna.isPackAnimal(m)?"map.yuk":"map.binek"),sx(mxPos),sy(myPos-.4f)-18,g.fauna.mountPolicy[m]==Fauna.POLICY_PEN?GOLD:MINT);
                 }
                 case RK_YUGG -> {
                     int i=rA[idx];
