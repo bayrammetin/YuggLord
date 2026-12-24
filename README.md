@@ -97,6 +97,8 @@ Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır
 | Sağ tık, Esc | Yerleştirmeyi iptal et veya paneli kapat. Panel kapalıyken Esc menüyü açar. |
 | F5 | Oynanan yuvaya kaydet (yeni oyunda yuva sorar) |
 
+Oyun açılırken GitHub'daki son sürümü sorar; daha yenisi varsa ana menüde **Yeni sürüm** düğmesi çıkar ve indirme sayfasını açar. Bu istek oyuncu veya kayıtlar hakkında bilgi göndermez, internet yoksa oyun aynen çalışır.
+
 Üç kayıt yuvası ve ayrı bir otomatik kayıt vardır. Yeni bir koloni otomatik kaydedilince önceki koloninin otomatik kaydı silinmez, yükleme ekranında ayrı bir satırda durur. Oyun 3 dakikada bir ve her sunudan sonra kendiliğinden kaydeder; kaydedilmemiş ilerleme varken pencere kapatılırsa, ana menüye dönülürse ya da yeni oyun başlatılırsa önce sorar. Esc duraklatma menüsünü açar; kaydetme ve yükleme ekranları oradadır, ana menüde ise **Devam Et** düğmesi kayıtları listeler. Dosyalar `saves` klasöründedir: `colony.dat` (1. yuva), `colony-2.dat`, `colony-3.dat`, `autosave.dat` ve `autosave-prev.dat`. Klasör kaynak sürümde proje kökünde, Windows paketinde `%APPDATA%\YuggLord\` altında, macOS paketinde `~/Library/Application Support/YuggLord/` altındadır.
 
 **Ayarlar** hem ana menüde hem duraklatma menüsündedir: ses, tam ekran, ızgara, arayüz ve yazı boyutu, renk körlüğü paleti, dil (Türkçe, İngilizce) ve tuş atama. İlk açılışta dil bilgisayarın diline göre seçilir. Seçimler `saves/settings.properties` dosyasında kalır. Yukarıdaki tablo varsayılan tuşları gösterir; Esc, F11, yön tuşları ve sol Shift sabittir.
@@ -107,7 +109,7 @@ Metinler `assets/lang/tr.properties` ve `assets/lang/en.properties` dosyalarınd
 
 | PowerShell komutu | Sonuç |
 |---|---|
-| `.\run_tests.bat ci` | Grafik penceresi açmadan on test sınıfını çalıştırır. LibGDX bağımlılıkları indirilmişse ekran sınıflarını da derler ve beş test sınıfını daha (animasyon, bina görselleri, ayarlar, dil, yazı tipleri) çalıştırır. JDK 21 yeterlidir. |
+| `.\run_tests.bat ci` | Grafik penceresi açmadan on test sınıfını çalıştırır. LibGDX bağımlılıkları indirilmişse ekran sınıflarını da derler ve altı test sınıfını daha (animasyon, bina görselleri, ayarlar, dil, yazı tipleri, güncelleme denetimi) çalıştırır. JDK 21 yeterlidir. |
 | `.\run_preview.bat --check` | LibGDX ile on bir oyun içi görüntü üretir (`build/view0.png` – `build/view10.png`). |
 | `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |
 | `.\package_windows.ps1` | JDK 21 içindeki `jpackage` ile `build/windows/YuggLord/YuggLord.exe` ve çalışma dosyalarını üretir. |

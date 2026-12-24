@@ -177,7 +177,7 @@ if [[ "$HOST_ARCH" == "x64" && "$ARCH" == "arm64" ]]; then
     ARM64_RUNTIME="$STAGE/runtime-arm64"
     jlink \
         --module-path "$ARM64_JDK_HOME/jmods" \
-        --add-modules java.base,java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets \
+        --add-modules java.base,java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets,jdk.crypto.ec \
         --strip-debug --no-man-pages --no-header-files --strip-native-commands \
         --output "$ARM64_RUNTIME"
 
@@ -229,7 +229,7 @@ else
         --mac-package-name "Yugg Lord" \
         --java-options "-XstartOnFirstThread" \
         --java-options "-Djava.awt.headless=true" \
-        --add-modules java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets
+        --add-modules java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets,jdk.crypto.ec
 fi
 
 codesign --force --deep --sign - "$APP_BUNDLE"

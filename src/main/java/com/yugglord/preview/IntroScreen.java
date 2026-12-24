@@ -40,7 +40,8 @@ public final class IntroScreen extends ScreenAdapter {
     private static final int[][] BUTTON_BOXES = {
         {390, 340, 220, 56}, // Yeni Oyun
         {390, 396, 220, 56}, // Devam Et
-        {390, 452, 220, 56}  // Ayarlar
+        {390, 452, 220, 56}, // Ayarlar
+        {340, 508, 320, 48}  // Yeni sürüm; yalnızca varsa görünür
     };
 
     private static final Polyline TRACK_MAIN = new Polyline(new int[][]{
@@ -74,7 +75,9 @@ public final class IntroScreen extends ScreenAdapter {
 
     interface Listener {
         void onTap();
+        /** Düğmenin metni; null ise düğme yoktur. */
         String button(int index);
+        void onUpdate();
         boolean isMuted();
         float getAmbientLevel();
     }
@@ -280,6 +283,7 @@ public final class IntroScreen extends ScreenAdapter {
         int found = -1;
         for (int i = 0; i < BUTTON_BOXES.length; i++) {
             int[] b = BUTTON_BOXES[i];
+            if (listener.button(i) == null) continue;
             if (mx >= b[0] + 8 && mx <= b[0] + b[2] - 8 && my >= b[1] + 4 && my <= b[1] + b[3] - 4) {
                 found = i;
                 break;
@@ -296,6 +300,7 @@ public final class IntroScreen extends ScreenAdapter {
                 case 0 -> pendingAction = ACTION_NEW_GAME;
                 case 1 -> pendingAction = ACTION_CONTINUE;
                 case 2 -> pendingAction = ACTION_SETTINGS;
+                case 3 -> listener.onUpdate();
             }
         }
     }
@@ -623,13 +628,13 @@ public final class IntroScreen extends ScreenAdapter {
         // 2. Three centered bronze-framed obsidian buttons; the text comes from the language files
         for (int i = 0; i < BUTTON_BOXES.length; i++) {
             float btnAppear = smoothstep(12.9f + i * 0.22f, 13.7f + i * 0.22f, t);
-            if (btnAppear <= 0.01f) continue;
+            String text = listener.button(i);
+            if (btnAppear <= 0.01f || text == null) continue;
             int[] b = BUTTON_BOXES[i];
             float slideY = snap2((1f - btnAppear) * 8f);
             int bx = b[0], by = Math.round(b[1] + slideY);
             boolean hover = hoverBtn == i && btnAppear > 0.95f;
             skin.drawMenuButton(batch, H, bx, by, b[2], b[3], hover, btnAppear);
-            String text = listener.button(i);
             int tx = bx + b[2] / 2 - textWidth(text) / 2, ty = by + b[3] / 2 - 15;
             text(text, tx + 1, ty + 2, 0x06080b, 0.9f * btnAppear);
             text(text, tx, ty, hover ? 0xfff5dc : 0xe8ba70, btnAppear);

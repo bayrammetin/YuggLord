@@ -74,6 +74,7 @@ public final class MapPreviewApp extends Playfield {
     private String notice="";
     private float lifetime;
     private int capture=-1;
+    private final UpdateCheck updates=new UpdateCheck();
     private boolean checkIntro,checkBlessing,introActive;
     private int introCapture,blessingCapture;
     private IntroScreen intro;
@@ -162,12 +163,20 @@ public final class MapPreviewApp extends Playfield {
         if(capture<0 && !checkBlessing && !checkMenu){
             intro=new IntroScreen(art,skin,batch,!checkIntro,new IntroScreen.Listener(){
                 @Override public void onTap(){audio.playUi(SoundSystem.SFX_TAP);}
-                @Override public String button(int i){return t(i==0?"menu.yeniOyun":i==1?"menu.devamEt":"menu.ayarlar");}
+                @Override public String button(int i){
+                    if(i==3){
+                        String v=checkIntro?UpdateCheck.VERSION:updates.newer();
+                        return v==null?null:t("menu.yeniSurum",v);
+                    }
+                    return t(i==0?"menu.yeniOyun":i==1?"menu.devamEt":"menu.ayarlar");
+                }
+                @Override public void onUpdate(){Gdx.net.openURI(UpdateCheck.LATEST);}
                 @Override public boolean isMuted(){return audio.isAllMuted();}
                 @Override public float getAmbientLevel(){return audio.isAmbientMuted()?0f:audio.getAmbientLevel();}
             });
             introActive=true;
             intro.show();
+            if(interactive())updates.start();
         }
         if(checkMenu)prepareMenuCheck();
         if(checkBlessing){

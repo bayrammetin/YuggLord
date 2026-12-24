@@ -33,6 +33,18 @@ jobs:
           java-version: '21'
           cache: maven
 
+      - name: Check that the tag matches the game version
+        shell: bash
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
+        run: |
+          VERSION="$(sed -nE 's/.*VERSION = "([0-9.]+)".*/\1/p' src/main/java/com/yugglord/preview/UpdateCheck.java)"
+          CLEAN="$(echo "$TAG" | sed -E 's/^v//; s/-.*$//')"
+          if [[ -n "$TAG" && "$CLEAN" != "$VERSION" ]]; then
+            echo "::error::Tag $TAG does not match UpdateCheck.VERSION $VERSION"
+            exit 1
+          fi
+
       - name: Run tests
         shell: pwsh
         run: |
@@ -78,7 +90,7 @@ jobs:
           javac -encoding UTF-8 --release 21 -cp "build/classes:build/lib/*" -d build/classes \
             src/main/java/com/yugglord/preview/*.java \
             src/test/java/com/yugglord/preview/*.java
-          for T in world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest world.Phase7Test preview.UnitAnimatorTest preview.BuildingArtTest preview.SettingsTest preview.LangTest preview.FontsTest; do
+          for T in world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest world.Phase7Test preview.UnitAnimatorTest preview.BuildingArtTest preview.SettingsTest preview.LangTest preview.FontsTest preview.UpdateCheckTest; do
             java -cp "build/classes:build/lib/*" "com.yugglord.$T"
           done
 
@@ -145,6 +157,7 @@ jobs:
             grep -q "java.desktop" "$RUNTIME_HOME/release"
             grep -q "jdk.unsupported" "$RUNTIME_HOME/release"
             grep -q "jdk.charsets" "$RUNTIME_HOME/release"
+            grep -q "jdk.crypto.ec" "$RUNTIME_HOME/release"
             grep -q -- "-XstartOnFirstThread" "$CFG_FILE"
             grep -q -- "-Djava.awt.headless=true" "$CFG_FILE"
 
@@ -208,7 +221,7 @@ jobs:
               rm -rf "$TMP_VERIFY"
               exit 1
             fi
-            if ! java --limit-modules java.base,java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets \
+            if ! java --limit-modules java.base,java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets,jdk.crypto.ec \
               -XstartOnFirstThread -Djava.awt.headless=true \
               -Djpackage.app-path=/Applications/YuggLord.app/Contents/MacOS/YuggLord \
               -cp "$TMP_VERIFY:$APP_DIR/*" com.yugglord.preview.MacBundleVerify 2>&1 | tee "build/verify-$ARCH.log"; then
@@ -328,8 +341,16 @@ jobs:
           fi
 
           : > notes.md
-          if [[ "$TAG" == v0.6* ]]; then
+          if [[ "$TAG" == v0.6.1* ]]; then
           cat > notes.md <<'EOF'
+          ## v0.6.1: Güncelleme uyarısı
+
+          - Yeni bir sürüm çıktığında ana menüde bir düğme görünür ve indirme sayfasını açar.
+
+          EOF
+          fi
+          if [[ "$TAG" == v0.6* ]]; then
+          cat >> notes.md <<'EOF'
           ## v0.6: Atölyeler ve Gelişmiş Üretim
 
           - **Atölye:** Alet takımı, koşum, çelik kiriş, oyma anıt taşı, mantar özütü ve rünlü çekirdek üretir. Her ürünün oyunda bir kullanımı var; lordlar son sunularda bunlardan bazılarını istiyor.

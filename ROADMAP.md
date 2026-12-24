@@ -135,6 +135,8 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **7.4 — Ürünlerin Yeri:** Alet, koşum, çelik kiriş, tapınak yükseltmesi, sakinleştirici özüt ve yeni sunu kotaları.
 - [x] **7.5 — Denge ve Belgeler:** Üç lordla baştan sona otomatik oynanış, eski kayıt denemesi, İngilizce metinler ve belgeler.
 
+- [x] **7.6 — Güncelleme Uyarısı (v0.6.1):** Yeni sürüm çıkınca ana menüde indirme sayfasını açan düğme. Yeni sürüm yayımlarken önce `UpdateCheck.VERSION` artırılır; etiket uyuşmazsa derleme durur.
+
 ### Sonraki sürüm için düşünülenler
 - **Savaş donanımı:** Kılıç, kalkan ve zırh. Bugün savaş yalnızca avcılık, in temizleme ve kargaşadan ibaret olduğu için bu eşyalar, onları gerektiren bir tehditle (baskın, savunma, asker rolü) birlikte ele alınmalı.
 
