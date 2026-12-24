@@ -66,9 +66,19 @@ Bir Lord seç. Her yeni oyunun haritası farklıdır. **Tab** ile İşçiler pan
 1. **Yiyecek ve yapı malzemesi topla.** Mantar, mermer, bazalt ve bakır toplayıcıları ata. Acil ihtiyaç için yüzey kaynağına tıklayarak en fazla beş birim toplayabilirsin.
 2. **İlk sunudan sonra üretime başla.** **B** ile yapıyı seçip boş bir kareye yerleştir. Üretim işçisi ata. Dökümhanede dört birim cüruf birikirse atık sahası kur. Morya’nın istediği kurban için boşta bir Yugg ayırıp sunu panelindeki düğmeyi kullan.
 3. **Madeni geliştir.** **C** ile ilk mağaraya git. 15 mermer ve 15 bazalt harcayarak maden kur. Tüneldeki cevheri seç, tünele madenci ata ve İşçiler panelinden bir maden taşıyıcısı görevlendir.
-4. **Taşımayı hızlandır.** Cevheri maden taşıyıcıları ve kaya kertenkeleleri depoya götürür. Mağara hayvanlarını 6 mantarla evcilleştir. Kaya kertenkelesi binicisiz yük hayvanıdır: madenden cevher çeker veya dolu depodan boş depoya ürün taşır. Taş böceği binektir, uygun işçiye kendiliğinden gider. Görevlerini **P** ile açılan panelden değiştirebilirsin. **Güçlü Taşıyıcılar** ve **Hızlı Hayvanlar** lütufları taşıma kapasitesini ve hızını artırır. Madene yakın ikinci bir depo yolu kısaltır. İmbiğe tıklayarak ürettiği ürünü değiştirebilirsin.
-5. **Koloniyi besle.** Mantar bağını kayalığa veya mağara yakınına kur. Mağara çevresindeki hayvanlara tıklayıp avlanabilir ya da onları yük taşımak için evcilleştirebilirsin. Konutlar yatak sayısını, tapınaklar itaati artırır.
-6. **Atölye kur.** Külçe, blok ve iksirlerden gelişmiş ürün yapar:
+4. **Taşımayı hızlandır.** Cevheri maden taşıyıcıları ve kervancılar depoya götürür. Kervancı ahırdan bir kaya kertenkelesi alır, iple peşinden götürür ve yükü ona taşıtır. Önce en çok malzemenin biriktiği yerden başlar; maden ve depo panellerindeki **Kervan** düğmesiyle nerelere uğrayacağını seçersin. Hayvan yetmezse kervancı elde taşır. **Güçlü Taşıyıcılar** ve **Hızlı Hayvanlar** lütufları taşıma kapasitesini ve hızını artırır. Madene yakın ikinci bir depo yolu kısaltır.
+5. **Bahçe aç.** İnşa menüsünden **Mantar bahçesi** seçip haritada istediğin boyda bir alan çiz (2 × 2 ile 8 × 8 arası). Bahçıvan ata: eker, hasat eder ve depoya taşır.
+
+   | Mantar | Ne işe yarar |
+   |---|---|
+   | Mantar | Yiyecek; imbikte likör, merhem ve biyoyakıt olur |
+   | Lif mantarı | Dokuma tezgâhında life, lif de kumaşa dönüşür. Artan posa hayvan yemidir |
+   | Sakin mantar | Korkmuş Yugg'ı sakinleştirir |
+
+   Kumaş, konutu ve ahırı yükseltir. Konutlar yatak sayısını, tapınaklar itaati artırır.
+6. **Hayvan yetiştir.** Mağara hayvanlarını 6 mantarla evcilleştir ve 4 × 4 karelik bir ahır kur; her ahır tek türe ayrılır. Bakıcı yem taşır: bir mantar iki posanın yerini tutar, ama posa bedavaya çıkar. Tok hayvanlar büyür ve ürer. Taş böceği sürüsü seçtiğin sayıya ulaşınca kesilir, iki damızlık kalır; et ve kitin verir. Kertenkele ahırı kervancılara yük hayvanı yetiştirir. Ahır büyüdükçe 6, 12 ve 18 hayvan alır.
+7. **İri av.** Kaya boğası ve mağara ayısı evcilleşmez, yalnızca avlanır; çok et ve post verir. Avı birkaç seferde taşınır. Atölyede kitin ve posttan yapılan av takımı avı kısaltır ve avcıyı korur.
+8. **Atölye kur.** Külçe, blok ve iksirlerden gelişmiş ürün yapar:
 
    | Ürün | Ne işe yarar |
    |---|---|
@@ -78,8 +88,11 @@ Bir Lord seç. Her yeni oyunun haritası farklıdır. **Tab** ile İşçiler pan
    | Oyma anıt taşı | Tapınağı yükseltir; Taşata sunuda da ister |
    | Mantar özütü | Korkmuş Yugg'ı bir kerede sakinleştirir; Morya sunuda da ister |
    | Rünlü çekirdek | Korhan'ın son sunusu |
+   | Av takımı | Kaya boğası ve mağara ayısı avında harcanır |
 
-7. **Depoları ve üretimi ayarla.** **I** ile depo panelini aç. **Filtre** sekmesinde her deponun hangi ürünleri kabul edeceğini seçersin. **Zincir** sekmesi bir ürünün hangi adımda tıkandığını gösterir. Üretim yapısına tıklayınca stok hedefi ve öncelik verebilirsin; stok hedefe ulaşınca yapı durur.
+   İmbiğe tıklayarak ürettiği ürünü değiştirebilirsin.
+
+9. **Depoları ve üretimi ayarla.** **I** ile depo panelini aç. **Filtre** sekmesinde her deponun hangi ürünleri kabul edeceğini seçersin. **Zincir** sekmesi bir ürünün hangi adımda tıkandığını gösterir. Üretim yapısına tıklayınca stok hedefi ve öncelik verebilirsin; stok hedefe ulaşınca yapı durur.
 
 Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır (ilk sunudan sonra işleme ve 1 lütuf kartı, sonraki sunularda 3 karttan 1 lütuf seçimi). Altıncı sunuda yükselişe ulaştıktan sonra aynı dünyada oynamayı sürdürebilirsin.
 
@@ -109,8 +122,8 @@ Metinler `assets/lang/tr.properties` ve `assets/lang/en.properties` dosyalarınd
 
 | PowerShell komutu | Sonuç |
 |---|---|
-| `.\run_tests.bat ci` | Grafik penceresi açmadan on test sınıfını çalıştırır. LibGDX bağımlılıkları indirilmişse ekran sınıflarını da derler ve altı test sınıfını daha (animasyon, bina görselleri, ayarlar, dil, yazı tipleri, güncelleme denetimi) çalıştırır. JDK 21 yeterlidir. |
-| `.\run_preview.bat --check` | LibGDX ile on bir oyun içi görüntü üretir (`build/view0.png` – `build/view10.png`). |
+| `.\run_tests.bat ci` | Grafik penceresi açmadan on bir test sınıfını çalıştırır. LibGDX bağımlılıkları indirilmişse ekran sınıflarını da derler ve altı test sınıfını daha (animasyon, bina görselleri, ayarlar, dil, yazı tipleri, güncelleme denetimi) çalıştırır. JDK 21 yeterlidir. |
+| `.\run_preview.bat --check` | LibGDX ile on altı oyun içi görüntü üretir (`build/view0.png` – `build/view15.png`). |
 | `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |
 | `.\package_windows.ps1` | JDK 21 içindeki `jpackage` ile `build/windows/YuggLord/YuggLord.exe` ve çalışma dosyalarını üretir. |
 | `./package_macos.sh` | macOS üzerinde `jpackage`, `codesign` ve `hdiutil` ile `YuggLord.app` ve `YuggLord-macOS-<arch>.dmg` üretir (`--arch arm64` veya `--arch x64`). |

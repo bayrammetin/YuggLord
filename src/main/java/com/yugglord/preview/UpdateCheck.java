@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  */
 final class UpdateCheck {
     /** Her sürümde artırılır; release.yml, etiket bu sayıyla uyuşmazsa derlemeyi durdurur. */
-    static final String VERSION = "0.6.1";
+    static final String VERSION = "0.7";
     static final String LATEST = "https://github.com/bayrammetin/YuggLord/releases/latest";
     private static final int TIMEOUT_MS = 6000;
     private static final Pattern TAG = Pattern.compile("/releases/tag/v(\\d{1,4}(?:\\.\\d{1,4}){0,3})(?:-[A-Za-z0-9.]{1,20})?$");

@@ -341,6 +341,19 @@ jobs:
           fi
 
           : > notes.md
+          if [[ "$TAG" == v0.7* ]]; then
+          cat > notes.md <<'EOF'
+          ## v0.7: Tarım ve Hayvancılık
+
+          - **Bahçeler:** Mantar bağı kalktı. İstediğin boyda bahçe çiz, bahçıvan ata; eker, hasat eder ve depoya taşır.
+          - **Üç mantar türü:** Yemeklik mantar, lif veren mantar ve korkuyu yatıştıran sakin mantar. Dokuma tezgâhı liften kumaş yapar, artan posa hayvan yemi olur.
+          - **Ahırlar:** 4 × 4 ahırda hayvanlar beslenir, ürer ve büyür. Böcek sürüsü seçtiğin sayıya ulaşınca et ve kitin verir. Ahır büyüdükçe daha çok hayvan alır.
+          - **Kervancı:** Kertenkeleyi iple götürüp yük taşıtır. En çok malzemesi olan yerden başlar; uğrayacağı maden ve depoları sen seçersin.
+          - **İri av:** Kaya boğası ve mağara ayısı evcilleşmez; bol et ve post verir. Atölyede yapılan av takımı avı güvenli kılar.
+          - Eski kayıtlar açılır: mantar bağları bahçeye dönüşür. Taş böceğine artık binilmez, kertenkelelerin yük taşıması için kervancı ata.
+
+          EOF
+          fi
           if [[ "$TAG" == v0.6.1* ]]; then
           cat > notes.md <<'EOF'
           ## v0.6.1: Güncelleme uyarısı

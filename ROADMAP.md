@@ -137,6 +137,17 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 
 - [x] **7.6 — Güncelleme Uyarısı (v0.6.1):** Yeni sürüm çıkınca ana menüde indirme sayfasını açan düğme. Yeni sürüm yayımlarken önce `UpdateCheck.VERSION` artırılır; etiket uyuşmazsa derleme durur.
 
+---
+
+## Aşama 8: Tarım ve Hayvancılık (v0.7)
+*Amaç: Yiyeceği ve yük hayvanını koloninin kendi yetiştirdiği bir düzene çevirmek.*
+
+- [x] **8.1 — Bahçeler ve Dokuma:** Mantar bağının yerine istenen boyda bahçe, bahçıvan, üç mantar türü, dokuma tezgâhı, lif, posa ve kumaş. Eski bağlar 3 × 3 bahçeye dönüşür.
+- [x] **8.2 — Ahırlar:** 4 × 4 ahır, posa ve mantarla besleme, üreme, eşikte kesim, et ve kitin; kumaşla konut ve ahır yükseltmesi.
+- [x] **8.3 — Kervan:** Kervancı işçisi kertenkeleyi iple götürür, en çok malzemesi olan izinli yerden başlar.
+- [x] **8.4 — İri Av:** Evcilleşmeyen kaya boğası ve mağara ayısı, post, av takımı.
+- [x] **8.5 — Belgeler ve Sürüm:** Oyun içi rehber, belgeler ve sürüm notu.
+
 ### Sonraki sürüm için düşünülenler
 - **Savaş donanımı:** Kılıç, kalkan ve zırh. Bugün savaş yalnızca avcılık, in temizleme ve kargaşadan ibaret olduğu için bu eşyalar, onları gerektiren bir tehditle (baskın, savunma, asker rolü) birlikte ele alınmalı.
 
