@@ -1,5 +1,22 @@
 # Yugg Lord
 
+**Yugg Lord** is a dark fantasy colony and logistics game in 2D pixel art, set in a mountain world. You serve one of three ancient Lords, start with twelve Yuggs and feed the golden altar with what your colony produces.
+
+- **Build a supply chain:** gather, smelt, cut stone, brew and craft advanced goods, then keep it all moving between mines, depots and workshops.
+- **Dig deeper:** push a six-level mine down to the deepest seam to find Ramtin.
+- **Farm, ranch and hunt:** grow three kinds of mushrooms, raise stone beetles and rock lizards, and hunt the beasts that cannot be tamed.
+- **Earn your ascension:** each tribute opens a new region and grants a boon. Every new game has a different map.
+
+**Download:** [Windows (x64)](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-Windows-x64.zip) · [macOS (Apple Silicon)](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-macOS-arm64.dmg) · [macOS (Intel)](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-macOS-x64.dmg)
+
+The game is playable in English and Turkish, and you do not need to install Java. The builds are unsigned, so Windows or macOS may warn you on first launch. Built with Java and LibGDX.
+
+*The rest of this page is in Turkish.*
+
+---
+
+## Türkçe
+
 Yugg Lord, dağlık bir dünyada geçen karanlık fantezi temalı 2D izometrik/üstten piksel sanatlı bir koloni ve lojistik oyunudur. On iki Yugg ile başlarsın; yosunlu ve kuru otlu vadi topraklarından kademeli dağ kayalıklarına uzanan haritada ilk sunuyu depodaki malzemelerle tamamlayabilirsin. Altıncı sunu içinse 6 kademeli madeni en derin seviyeye indirip Ramtin çıkarman gerekir.
 
 ![Yugg Lord ana menüsü: dağlık vadi, raylar, dökümhaneler ve altın sunak](docs/menu.png)
