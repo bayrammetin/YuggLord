@@ -114,12 +114,11 @@ public class Phase7Test {
         g.mines.addReserve(m, RESOURCE_COAL, 30);
         int coal = stock(g, RESOURCE_COAL);
         int lizard = g.fauna.spawnTamedMount(Fauna.SPECIES_LIZARD, 34.5f, 34.5f);
-        check(g.fauna.isPackAnimal(lizard) && !g.fauna.assignMountToYugg(g, lizard, 0), "Kertenkeleye binilemez");
+        check(g.fauna.isPackAnimal(lizard), "Kertenkele yük hayvanıdır");
         g.people.assignIdleWorkerToJob(JOB_GATHER_COPPER);
         boolean carried = false, saved = false;
         for (int i = 0; i < 4000 && stock(g, RESOURCE_COAL) < coal + 30; i++) {
             g.tick();
-            check(g.fauna.mountRider[lizard] < 0, "Kertenkelenin binicisi olmaz");
             int cargo = g.fauna.getCargoAmount(lizard);
             check(stock(g, RESOURCE_COAL) + cargo + g.mines.getReserveAmount(m, RESOURCE_COAL) == coal + 30, "Kömür kaybolmaz");
             if (cargo == 0) continue;
@@ -354,18 +353,15 @@ public class Phase7Test {
         int home = site(g, Sites.HOME);
         int lizard = g.fauna.spawnTamedMount(Fauna.SPECIES_LIZARD, 34.5f, 34.5f);
         g.sites.count = java.util.Arrays.copyOf(g.sites.count, 7);
-        for (Object[] f : new Object[][]{{g.sites, "target"}, {g.sites, "priority"}, {g.store, "closedItems"}, {g.fauna, "cargoType"}, {g.fauna, "cargoAmount"}, {g.fauna, "harnessed"}, {g.people, "toolLife"}}) {
+        for (Object[] f : new Object[][]{{g.sites, "target"}, {g.sites, "priority"}, {g.store, "closedItems"}, {g.fauna, "cargoType"}, {g.fauna, "cargoAmount"}, {g.fauna, "harnessed"}, {g.fauna, "barn"}, {g.sites, "breed"}, {g.sites, "culling"}, {g.sites, "pulp"}, {g.people, "garden"}, {g, "gardens"}, {g.people, "toolLife"}}) {
             java.lang.reflect.Field field = f[0].getClass().getDeclaredField((String) f[1]);
             field.setAccessible(true);
             field.set(f[0], null);
         }
-        g.fauna.mountRider[lizard] = 0;
-        g.fauna.mountBoarded[lizard] = true;
-        g.people.setAssignedMount(0, lizard);
         Game loaded = reload(g);
         check(loaded.sites.count.length == Sites.NAMES.length && loaded.sites.count[Sites.HOME] == 1 && loaded.sites.built[home], "Yapı sayacı büyür");
         run(loaded, 40);
-        check(loaded.fauna.mountRider[lizard] < 0 && loaded.people.getAssignedMount(0) < 0 && !loaded.people.mounted[0], "Binici kertenkeleden iner");
+        check(loaded.fauna.barnOf(lizard) < 0 && loaded.fauna.isAdult(lizard), "Eski kayıttaki hayvan yetişkin ve ahırsızdır");
         check(loaded.store.accepts(0, ITEM_RUNE_CORE), "Eski depo her şeyi kabul eder");
         site(loaded, Sites.WORKSHOP);
         check(loaded.sites.count[Sites.WORKSHOP] == 1, "Eski kayıtta Atölye kurulur");

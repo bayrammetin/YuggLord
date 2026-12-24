@@ -44,6 +44,10 @@ public final class YuggColonyManager implements java.io.Serializable {
 
     public static final byte STATE_GARDEN_WORK = 22;         // Bahçıvan yatağa yürüyor, ekiyor veya topluyor
 
+    // Bakıcının ahır işleri; targetRef ahırın yapı numarasıdır
+    public static final byte STATE_FEED_PICKUP = 23, STATE_FEED_DROP = 24, STATE_SLAUGHTER = 25, STATE_BARN_COLLECT = 26;
+    public static final int SLAUGHTER_TICKS = 60;
+
     private static final byte BUILD_NONE = 0, BUILD_SITE = 1, BUILD_STORAGE = 2, BUILD_MINE = 3;
     private static final int PATH_STRIDE = 24;
 
@@ -51,9 +55,7 @@ public final class YuggColonyManager implements java.io.Serializable {
     public final byte[] hunger = new byte[MAX_YUGGS], energy = new byte[MAX_YUGGS],
             obedience = new byte[MAX_YUGGS], fear = new byte[MAX_YUGGS],
             satisfaction = new byte[MAX_YUGGS], mood = new byte[MAX_YUGGS];
-    public final boolean[] sleeping = new boolean[MAX_YUGGS], mounted = new boolean[MAX_YUGGS];
-    public final boolean[] ridingBeetle = new boolean[MAX_YUGGS];
-    private final int[] assignedMount = new int[MAX_YUGGS];
+    public final boolean[] sleeping = new boolean[MAX_YUGGS];
     private final int[] station = new int[MAX_YUGGS];
     private final byte[] buildKind = new byte[MAX_YUGGS];
     private final int[] buildSlot = new int[MAX_YUGGS];
@@ -66,7 +68,6 @@ public final class YuggColonyManager implements java.io.Serializable {
     private transient WorldGrid activeWorld;
     private transient Game activeGame;
     private transient float speedMultiplier = 1f;
-    private transient boolean swiftMountsActive;
     private final short[] wpX = new short[MAX_YUGGS * PATH_STRIDE];
     private final short[] wpY = new short[MAX_YUGGS * PATH_STRIDE];
     private final byte[] wpLen = new byte[MAX_YUGGS];
@@ -287,14 +288,6 @@ public final class YuggColonyManager implements java.io.Serializable {
             g.mines.onWorkerUnassignedFromTunnel(assignedMineSlot[i], assignedTunnelIdx[i], isYuggInsideMine(i));
         if ((states[i] == STATE_HUNT_WALK || states[i] == STATE_TAME_WALK) && targetRef[i] >= 0 && targetRef[i] < g.fauna.size)
             g.fauna.engaged[targetRef[i]] = false;
-        if (assignedMount[i] >= 0 && assignedMount[i] < g.fauna.mounts) {
-            int m = assignedMount[i];
-            g.fauna.mountX[m] = tilePosX[i];
-            g.fauna.mountY[m] = tilePosY[i];
-            g.fauna.mountRider[m] = -1;
-            g.fauna.mountBoarded[m] = false;
-            assignedMount[i] = -1;
-        }
         if (carriedItemAmount[i] > 0) {
             if (carriedItemType[i] == ITEM_SLAG) {
                 if (g.sites.count[Sites.DUMP] > 0) g.sites.waste += carriedItemAmount[i];
@@ -329,9 +322,6 @@ public final class YuggColonyManager implements java.io.Serializable {
         satisfaction[i] = satisfaction[last];
         mood[i] = mood[last];
         sleeping[i] = sleeping[last];
-        mounted[i] = mounted[last];
-        ridingBeetle[i] = ridingBeetle[last];
-        assignedMount[i] = assignedMount[last];
         toolLife[i] = toolLife[last];
         toolLife[last] = 0;
         garden[i] = garden[last];
@@ -343,11 +333,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         if (i < last) {
             System.arraycopy(wpX, last * PATH_STRIDE, wpX, i * PATH_STRIDE, PATH_STRIDE);
             System.arraycopy(wpY, last * PATH_STRIDE, wpY, i * PATH_STRIDE, PATH_STRIDE);
-            if (assignedMount[i] >= 0 && assignedMount[i] < g.fauna.mounts) {
-                g.fauna.mountRider[assignedMount[i]] = i;
-            }
         }
-        assignedMount[last] = -1;
         wpLen[last] = 0;
     }
 
@@ -513,52 +499,14 @@ public final class YuggColonyManager implements java.io.Serializable {
     }
 
     void updateGame(Game g) {
-        for (int i = 0; i < yuggCount; i++) {
-            int m = assignedMount[i];
-            if (m >= 0 && m < g.fauna.mounts && g.fauna.mountRider[m] == i && g.fauna.mountBoarded[m]) {
-                mounted[i] = true;
-                ridingBeetle[i] = g.fauna.mountSpecies[m] == Fauna.SPECIES_BEETLE;
-            } else {
-                mounted[i] = false;
-                ridingBeetle[i] = false;
-            }
-        }
         this.speedMultiplier = (g.isMiracleActive() ? 1.5f : 1.0f)
                 * (g.demand.hasBlessing(Blessings.STRONG_HAULERS) ? 1.15f : 1.0f);
-        this.swiftMountsActive = g.demand.hasBlessing(Blessings.SWIFT_MOUNTS);
         update(g.world, g.store, g.mines, g.time, g);
         this.speedMultiplier = 1.0f;
-        this.swiftMountsActive = false;
-        for (int i = 0; i < yuggCount; i++) {
-            int m = assignedMount[i];
-            if (m >= 0 && m < g.fauna.mounts && g.fauna.mountRider[m] == i && g.fauna.mountBoarded[m]) {
-                g.fauna.mountX[m] = tilePosX[i];
-                g.fauna.mountY[m] = tilePosY[i];
-            }
-        }
     }
 
     private short capacity(int i, Game g) {
-        int baseCap = !mounted[i] ? CARRY_CAPACITY_PER_YUGG : Fauna.BEETLE_LOAD;
-        if (mounted[i] && g != null && g.demand.hasBlessing(Blessings.SWIFT_MOUNTS)) {
-            baseCap += 10;
-        }
-        return (g != null && g.demand.hasBlessing(Blessings.STRONG_HAULERS))
-                ? (short) (baseCap * 8 / 5) : (short) baseCap;
-    }
-
-    public int getAssignedMount(int id) {
-        return assignedMount[id];
-    }
-
-    void setAssignedMount(int id, int mountIdx) {
-        assignedMount[id] = mountIdx;
-    }
-
-    void onMountReleased(int id) {
-        assignedMount[id] = -1;
-        mounted[id] = false;
-        ridingBeetle[id] = false;
+        return (short) (g != null && g.demand.hasBlessing(Blessings.STRONG_HAULERS) ? CARRY_CAPACITY_PER_YUGG * 8 / 5 : CARRY_CAPACITY_PER_YUGG);
     }
 
     private boolean craft(Game g, int i) {
@@ -1319,6 +1267,111 @@ public final class YuggColonyManager implements java.io.Serializable {
         return true;
     }
 
+    private static boolean isBarnWork(byte state) { return state >= STATE_FEED_PICKUP && state <= STATE_BARN_COLLECT; }
+
+    private boolean barnClaimed(int b, byte from, byte to, int except) {
+        for (int j = 0; j < yuggCount; j++) if (j != except && targetRef[j] == b && states[j] >= from && states[j] <= to) return true;
+        return false;
+    }
+
+    /** Yemlik mantar, sofra ve sunu payından artıyorsa verilir. */
+    private byte feedItem(Game g) {
+        if (g.store.getTotalStoredAcrossAll(ITEM_PULP) > 0) return ITEM_PULP;
+        int spare = g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM) - 2 * yuggCount - g.demand.remaining(RESOURCE_WILD_MUSHROOM);
+        return spare >= CARRY_CAPACITY_PER_YUGG ? RESOURCE_WILD_MUSHROOM : RESOURCE_NONE;
+    }
+
+    /** Önce aç ahır, sonra kesim, sonra ahırda bekleyen et ve kitin. */
+    private boolean tryStartBarnTask(Game g, int i) {
+        Sites s = g.sites;
+        if (s.count[Sites.BARN] == 0) return false;
+        byte best = 0;
+        int bestBarn = -1, bestDist = Integer.MAX_VALUE;
+        byte feed = feedItem(g);
+        for (int b = 0; b < s.size; b++) {
+            if (s.type[b] != Sites.BARN || !s.built[b]) continue;
+            int herd = g.fauna.herd(b);
+            byte work = 0;
+            if (herd > 0 && s.inA[b] * 2 <= Sites.feedCapacity(s.level[b]) && feed != RESOURCE_NONE
+                    && !barnClaimed(b, STATE_FEED_PICKUP, STATE_FEED_DROP, i)) work = STATE_FEED_PICKUP;
+            else if (s.culling[b] && s.outBuf[b] < 3 * Fauna.SLAUGHTER_MEAT && !barnClaimed(b, STATE_SLAUGHTER, STATE_SLAUGHTER, i)) work = STATE_SLAUGHTER;
+            else if (barnProduct(g, b) != RESOURCE_NONE && !barnClaimed(b, STATE_BARN_COLLECT, STATE_BARN_COLLECT, i)) work = STATE_BARN_COLLECT;
+            if (work == 0) continue;
+            int dx = s.x[b] - (int) tilePosX[i], dy = s.y[b] - (int) tilePosY[i], d = dx * dx + dy * dy;
+            if (best == 0 || work < best || work == best && d < bestDist) {
+                best = work;
+                bestBarn = b;
+                bestDist = d;
+            }
+        }
+        if (bestBarn < 0) return false;
+        targetRef[i] = bestBarn;
+        states[i] = best;
+        timerTicks[i] = SLAUGHTER_TICKS;
+        return true;
+    }
+
+    /** Ahırda taşınmayı bekleyen ve depoda yeri olan ürün. */
+    private static byte barnProduct(Game g, int b) {
+        if (g.sites.outBuf[b] > 0 && g.store.getRemainingSpaceFor(ITEM_MEAT) > 0) return ITEM_MEAT;
+        return g.sites.inB[b] > 0 && g.store.getRemainingSpaceFor(ITEM_CHITIN) > 0 ? ITEM_CHITIN : RESOURCE_NONE;
+    }
+
+    private void updateBarnTask(Game g, int i) {
+        Sites s = g.sites;
+        int b = targetRef[i];
+        boolean done = b < 0 || b >= s.size || s.type[b] != Sites.BARN;
+        if (!done && states[i] == STATE_FEED_PICKUP) {
+            byte feed = feedItem(g);
+            int slot = feed == RESOURCE_NONE ? -1 : g.store.findNearestStorageWithItem((int) tilePosX[i], (int) tilePosY[i], feed);
+            if (slot < 0) {
+                done = true;
+            } else {
+                targetStorageSlot[i] = slot;
+                targetTileX[i] = g.store.getStorageWorldX(slot);
+                targetTileY[i] = g.store.getStorageWorldY(slot);
+                if (moveTowardsTarget(i)) {
+                    int taken = g.store.withdraw(slot, feed, capacity(i, g));
+                    carriedItemType[i] = feed;
+                    carriedItemAmount[i] = (short) taken;
+                    states[i] = STATE_FEED_DROP;
+                    done = taken <= 0;
+                }
+            }
+        } else if (!done) {
+            targetTileX[i] = s.x[b];
+            targetTileY[i] = s.y[b];
+            if (!moveTowardsTarget(i)) return;
+            if (states[i] == STATE_FEED_DROP) {
+                // Bir mantar iki posanın yerini tutar
+                int worth = carriedItemType[i] == ITEM_PULP ? 1 : 2, room = Sites.feedCapacity(s.level[b]) - s.inA[b];
+                int used = Math.min(carriedItemAmount[i], (room + worth - 1) / worth);
+                s.inA[b] += (short) (used * worth);
+                carriedItemAmount[i] -= (short) used;
+                g.emit(WorldEvents.EVT_SPEND, s.x[b] + .5f, s.y[b] + .5f, carriedItemType[i], used, 0);
+                if (carriedItemAmount[i] == 0) carriedItemType[i] = RESOURCE_NONE;
+            } else if (states[i] == STATE_SLAUGHTER) {
+                if (!s.culling[b]) done = true;
+                else if (--timerTicks[i] > 0) return;
+                else g.fauna.slaughter(g, b);
+            } else {
+                byte item = barnProduct(g, b);
+                if (item != RESOURCE_NONE) {
+                    int left = item == ITEM_MEAT ? s.outBuf[b] : s.inB[b], take = Math.min(left, capacity(i, g));
+                    if (item == ITEM_MEAT) s.outBuf[b] -= (short) take;
+                    else s.inB[b] -= (short) take;
+                    carriedItemType[i] = item;
+                    carriedItemAmount[i] = (short) take;
+                }
+            }
+            done = true;
+        }
+        if (!done) return;
+        targetRef[i] = -1;
+        if (carriedItemAmount[i] <= 0) carriedItemType[i] = RESOURCE_NONE;
+        states[i] = carriedItemAmount[i] > 0 ? STATE_WALK_TO_STORAGE_DROP : STATE_IDLE_WANDER;
+    }
+
     private void updateLairTask(Game g, int i) {
         int l = targetRef[i];
         if (l < 0 || l >= g.fauna.lairCount || g.fauna.lairState[l] != Fauna.LAIR_ACTIVE
@@ -1646,11 +1699,12 @@ public final class YuggColonyManager implements java.io.Serializable {
                     buildSlot[i] = removedIdx;
                 }
             }
-            if ((states[i] == STATE_SLAG_PICKUP || states[i] == STATE_NEED_SLEEP || states[i] == STATE_NEED_CALM)
+            if ((states[i] == STATE_SLAG_PICKUP || states[i] == STATE_NEED_SLEEP || states[i] == STATE_NEED_CALM || isBarnWork(states[i]))
                     && targetRef[i] >= 0) {
                 if (targetRef[i] == removedIdx) {
                     targetRef[i] = -1;
                     if (states[i] == STATE_SLAG_PICKUP) states[i] = STATE_IDLE_WANDER;
+                    if (isBarnWork(states[i])) states[i] = carriedItemAmount[i] > 0 ? STATE_WALK_TO_STORAGE_DROP : STATE_IDLE_WANDER;
                 } else if (targetRef[i] == lastIdx) {
                     targetRef[i] = removedIdx;
                 }
@@ -1771,9 +1825,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         timerTicks[id] = (short) ((id * 17) & 31);
         hunger[id] = mood[id] = fear[id] = 0;
         energy[id] = satisfaction[id] = obedience[id] = 100;
-        sleeping[id] = mounted[id] = false;
-        ridingBeetle[id] = false;
-        assignedMount[id] = -1;
+        sleeping[id] = false;
         station[id] = -1;
         buildKind[id] = BUILD_NONE;
         buildSlot[id] = -1;
@@ -2024,13 +2076,18 @@ public final class YuggColonyManager implements java.io.Serializable {
                     continue;
                 }
 
+                if (isBarnWork(states[i])) {
+                    updateBarnTask(game, i);
+                    continue;
+                }
+
                 // Fiziksel ihtiyaç döngüsü (Yemek için Depo, Uyku için Konut, Korku için Tapınak/Merhem)
                 if (updatePhysicalNeeds(game, i)) {
                     continue;
                 }
 
                 if (role == JOB_HUNTER && carriedItemAmount[i] == 0) {
-                    if (tryStartFaunaTask(game, i, true) || tryStartConstructionTask(game, i) || tryStartSlagPickup(game, i, false)) {
+                    if (tryStartBarnTask(game, i) || tryStartFaunaTask(game, i, true) || tryStartConstructionTask(game, i) || tryStartSlagPickup(game, i, false)) {
                         continue;
                     }
                     updateIdleWander(i, altar.worldX, altar.worldY, currentTick);
@@ -2453,7 +2510,6 @@ public final class YuggColonyManager implements java.io.Serializable {
      */
     private boolean moveTowardsTarget(int i) {
         float speed = MOVE_SPEED_TILES_PER_TICK;
-        if (mounted[i] && swiftMountsActive) speed *= 1.35f;
         if (speedMultiplier > 0f) speed *= speedMultiplier;
         if (activeGame != null && activeGame.fauna.lairCount > 0 && jobRoles[i] != JOB_HUNTER
                 && activeGame.fauna.isInActiveLairTerritory(tilePosX[i], tilePosY[i])) {

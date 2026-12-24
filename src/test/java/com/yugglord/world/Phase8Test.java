@@ -56,9 +56,7 @@ public class Phase8Test {
             g.store.deposit(0, RESOURCE_BASALT, 40);
             check(g.sites.build(g, type, x, y), "Yapı kurulur");
             int s = g.sites.at(x, y);
-            g.sites.built[s] = true;
-            g.sites.marbleNeed[s] = g.sites.basaltNeed[s] = 0;
-            g.sites.workNeed[s] = 0;
+            g.sites.completeBuild(s);
             return s;
         }
         throw new AssertionError("Yapı yeri yok: " + type);
@@ -151,12 +149,130 @@ public class Phase8Test {
         check(reload(back).gardens.size == 1, "Bahçe yeniden açılmaz");
     }
 
+    private static Game advanced(int lord) {
+        Game g = new Game(lord);
+        g.world.getCentralAltar().completeCurrentCycle();
+        return g;
+    }
+
+    private static void barnShape() throws Exception {
+        Game g = advanced(0);
+        g.store.withdrawAcrossAll(RESOURCE_COPPER, stock(g, RESOURCE_COPPER));
+        int home = finishedSite(g, Sites.HOME);
+        int b = finishedSite(g, Sites.BARN), x = g.sites.x[b], y = g.sites.y[b];
+        for (int j = -3; j <= 0; j++) for (int i = -1; i <= 2; i++) {
+            check(g.sites.at(x + i, y + j) == b && g.world.hasFlagAt(x + i, y + j, FLAG_HAS_BUILDING), "Ahır 4 × 4 kare kaplar");
+        }
+        check(g.sites.at(x + 3, y) != b && g.sites.at(x, y + 1) != b, "Ahır dört kareden taşmaz");
+        check(!g.sites.valid(g, Sites.HOME, x, y + 1) && !g.store.canBuildStorage(g, x, y + 1), "Kapının önü açık kalır");
+        check(!g.sites.valid(g, Sites.BARN, x + 2, y + 2), "Ahırlar üst üste binmez");
+        check(g.sites.demolish(g, home) && g.sites.at(x + 2, y - 3) == 0 && g.world.getChunk(x >> 6, y >> 6).getBuildingEntity(x & 63, y & 63) == 3000, "Taşınan ahırın bütün kareleri yeni numarasını alır");
+        int m = g.fauna.spawnTamedMount(Fauna.SPECIES_BEETLE, x + .5f, y + 2.5f);
+        calmRun(g, 300);
+        check(g.fauna.isPenned(m) && g.fauna.barnOf(m) == 0, "Böcek ahıra yürür");
+        check(g.sites.demolish(g, 0), "Ahır yıkılır");
+        check(g.fauna.barnOf(m) < 0 && !g.fauna.isPenned(m), "Ahır yıkılınca hayvan serbest kalır");
+        check(!g.world.hasFlagAt(x + 2, y - 3, FLAG_HAS_BUILDING), "Yıkılan ahırın yeri açılır");
+    }
+
+    private static void herding() throws Exception {
+        Game g = advanced(0);
+        int b = finishedSite(g, Sites.BARN);
+        float gx = g.sites.x[b] + .5f, gy = g.sites.y[b] + 1.5f;
+        for (int k = 0; k < 8; k++) g.fauna.spawnTamedMount(Fauna.SPECIES_BEETLE, gx, gy);
+        int lizard = g.fauna.spawnTamedMount(Fauna.SPECIES_LIZARD, gx, gy);
+        g.sites.setCullAt(b, 0);
+        calmRun(g, 200);
+        check(g.fauna.herd(b) == 6 && g.fauna.adults(b) == 6 && g.fauna.homeless() == 3, "Birinci seviye ahır altı hayvan alır, kertenkele böcek ahırına girmez");
+        for (int t = 0; t < 1500; t++) {
+            g.tick();
+            for (int m = 0; m < g.fauna.mounts; m++) if (g.fauna.isPenned(m)) {
+                int dx = (int) Math.floor(g.fauna.mountX[m]) - g.sites.x[b] + 1, dy = (int) Math.floor(g.fauna.mountY[m]) - g.sites.y[b] + 3;
+                check(dx >= 0 && dx <= 3 && dy >= 0 && dy <= 3 && !(dx > 0 && dx < 3 && dy > 0 && dy < 3), "Hayvan çit ile ahır arasında gezer: " + dx + "," + dy);
+            }
+        }
+        int kept = 0;
+        while (g.fauna.barnOf(kept) != b) kept++;
+        check(g.fauna.isHungry(kept), "Yemsiz hayvan acıkır");
+
+        // Yem değeri: bir mantar iki posanın yerini tutar
+        check(g.people.assignIdleWorkerToJob(JOB_HUNTER), "Bakıcı");
+        g.store.withdrawAcrossAll(RESOURCE_WILD_MUSHROOM, stock(g, RESOURCE_WILD_MUSHROOM));
+        g.store.deposit(0, ITEM_PULP, 10);
+        int fed = 0;
+        for (int t = 0; t < 1500 && fed == 0; t++) {
+            calmRun(g, 1);
+            fed = g.sites.getFeed(b);
+        }
+        check(fed == 10 && stock(g, ITEM_PULP) == 0, "On posa on yem eder: " + fed);
+        Game rich = reload(g);
+        rich.sites.inA[b] = 0;
+        rich.store.deposit(0, RESOURCE_WILD_MUSHROOM, 100);
+        fed = 0;
+        for (int t = 0; t < 1500 && fed == 0; t++) {
+            calmRun(rich, 1);
+            fed = rich.sites.getFeed(b);
+        }
+        check(fed == 20, "On mantar yirmi yem eder: " + fed);
+
+        // Seviye atlayınca sığan sürü büyür, tok sürü yavrular ve yavrular büyür
+        g.store.deposit(0, RESOURCE_MARBLE, 20);
+        g.store.deposit(0, RESOURCE_BASALT, 20);
+        check(!g.sites.upgrade(g, b), "Kumaşsız yükselmez");
+        g.store.deposit(0, ITEM_CLOTH, 4);
+        check(g.sites.upgrade(g, b) && g.sites.level[b] == 2, "Kumaşla yükselir");
+        for (int t = 0; t < 4500; t++) {
+            if (g.sites.inA[b] < 10) g.sites.inA[b] = 40;
+            if (t % 20 == 0) content(g);
+            g.tick();
+        }
+        int born = g.fauna.herd(b) - 8, young = 0;
+        for (int m = 0; m < g.fauna.mounts; m++) if (g.fauna.barnOf(m) == b && !g.fauna.isAdult(m)) young++;
+        check(born >= 2 && young > 0, "Sürü yavrular: " + born + " / " + young);
+        check(g.fauna.barnOf(lizard) < 0, "Kertenkelenin ahırı yok");
+        Game back = reload(g);
+        check(back.fauna.herd(b) == g.fauna.herd(b) && back.sites.level[b] == 2, "Sürü kayda girer");
+        check(!g.sites.setBarnSpecies(g, b, Fauna.SPECIES_LIZARD), "Dolu ahırın türü değişmez");
+    }
+
+    private static void slaughtering() {
+        Game g = advanced(0);
+        int b = finishedSite(g, Sites.BARN);
+        for (int k = 0; k < 5; k++) g.fauna.spawnTamedMount(Fauna.SPECIES_BEETLE, g.sites.x[b] + .5f, g.sites.y[b] + 1.5f);
+        g.sites.inA[b] = 20;
+        for (int k = 0; k < 2; k++) g.people.assignIdleWorkerToJob(JOB_HUNTER);
+        for (int a = 0; a < g.fauna.size; a++) g.fauna.respawn[a] = 100000; // Et yalnızca ahırdan gelsin
+        calmRun(g, 700);
+        check(g.fauna.adults(b) == 5 && !g.sites.isCulling(b) && stock(g, ITEM_CHITIN) == 0, "Eşiğin altında kesim olmaz");
+        g.sites.setCullAt(b, 5);
+        calmRun(g, 2500);
+        check(g.fauna.adults(b) == Fauna.KEEP && !g.sites.isCulling(b), "Eşikte kesim başlar, damızlık kalır: " + g.fauna.adults(b));
+        check(stock(g, ITEM_CHITIN) == 3 * Fauna.SLAUGHTER_CHITIN && stock(g, ITEM_MEAT) == 3 * Fauna.SLAUGHTER_MEAT,
+                "Et ve kitin depoya taşınır: " + stock(g, ITEM_MEAT) + " / " + stock(g, ITEM_CHITIN));
+        g.sites.setCullAt(b, 1);
+        check(g.sites.getTarget(b) == 0, "Damızlık sınırının altı kesimi kapatır");
+        g.sites.setCullAt(b, 50);
+        check(g.sites.getTarget(b) == Sites.herdCapacity((byte) 1), "Eşik kapasiteyi aşmaz");
+    }
+
+    private static void homeUpgrade() {
+        Game g = new Game(0);
+        int s = finishedSite(g, Sites.HOME), beds = g.beds();
+        check(!g.sites.upgrade(g, s), "Kumaş yoksa konut yükselmez");
+        g.store.deposit(0, ITEM_CLOTH, 8);
+        check(g.sites.upgrade(g, s) && g.beds() == beds + 6 && stock(g, ITEM_CLOTH) == 0, "Kumaş konuta yatak ekler");
+    }
+
     public static void main(String[] args) throws Exception {
         Files.createDirectories(Path.of("build"));
         shapes();
         growing();
         weaving();
         oldFarm();
+        barnShape();
+        herding();
+        slaughtering();
+        homeUpgrade();
         System.out.println("Phase8Test: " + tests + " kontrol geçti.");
     }
 }

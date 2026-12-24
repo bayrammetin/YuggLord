@@ -706,6 +706,9 @@ public final class Game implements Serializable {
             }
         }
         if (item == ITEM_PULP) return isProduced(ITEM_FIBER);
+        if ((item == ITEM_MEAT || item == ITEM_CHITIN) && people.getJobCount(JOB_HUNTER) > 0) {
+            for (int i = 0; i < sites.size; i++) if (sites.type[i] == Sites.BARN && sites.product[i] == ITEM_MEAT && sites.getTarget(i) > 0 && fauna.herd(i) > 1) return true;
+        }
         for (int i = 0; i < gardens.size; i++) if (gardens.crop[i] == item && people.getFarmerCount(i) > 0) return true;
         return item == ITEM_MEAT && people.getJobCount(JOB_HUNTER) > 0;
     }
@@ -713,8 +716,8 @@ public final class Game implements Serializable {
     public int beds() {
         int extraPerHome = demand.hasBlessing(Blessings.SANCTUARY_HYMN) ? 6 : 0;
         return demand.lord == DivineDemand.LORD_TASATA
-                ? (18 + sites.count[Sites.HOME] * (18 + extraPerHome))
-                : (14 + sites.count[Sites.HOME] * (12 + extraPerHome));
+                ? (18 + sites.count[Sites.HOME] * (18 + extraPerHome) + 9 * sites.homeUpgrades())
+                : (14 + sites.count[Sites.HOME] * (12 + extraPerHome) + 6 * sites.homeUpgrades());
     }
 
     /**

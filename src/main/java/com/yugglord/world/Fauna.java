@@ -13,11 +13,15 @@ public final class Fauna implements java.io.Serializable {
     public static final byte ORDER_NONE = 0, ORDER_HUNT = 1, ORDER_TAME = 2;
     public static final byte SPECIES_BEETLE = 0, SPECIES_LIZARD = 1;
     public static final byte POLICY_AUTO = 0, POLICY_HAUL = 1, POLICY_GATHER = 2, POLICY_PEN = 3;
-    public static final String[] POLICY_NAMES = Lang.list("fauna.oto", "fauna.lojistik", "fauna.toplayici", "fauna.dinlen");
+    /** Büyüme, bir öğün yemin yettiği süre ve bir çiftin yavrulama süresi (adım). Kesimde KEEP damızlık kalır. */
+    public static final int GROWN = 2400, MEAL_TICKS = 600, BREED_TICKS = 3600, KEEP = 2;
+    public static final int SLAUGHTER_MEAT = 10, SLAUGHTER_CHITIN = 4;
+    /** Ahırın çit içindeki halkası, kapıdan başlayarak; sol üst köşeye göre. */
+    private static final int[] RING_X = {1, 0, 0, 0, 0, 1, 2, 3, 3, 3, 3, 2}, RING_Y = {3, 3, 2, 1, 0, 0, 0, 0, 1, 2, 3, 3};
     /** Kaya kertenkelesi binicisizdir; aynı alan onun görevini tutar. Eski kayıttaki Oto ve Toplayıcı maden görevine döner. */
     public static final byte TASK_MINE = POLICY_AUTO, TASK_DEPOTS = POLICY_HAUL;
     private static final String[] TASK_NAMES = Lang.list("fauna.maden", "fauna.depolarArasi", "fauna.maden", "fauna.dinlen");
-    public static final int BEETLE_LOAD = 40, LIZARD_LOAD = 25, HARNESS_LOAD = 15;
+    public static final int LIZARD_LOAD = 25, HARNESS_LOAD = 15;
     private static final float LIZARD_SPEED = 0.24f;
 
     // --- MAĞARA FAUNASI YUVALARI (Aşama 5.1) ---
@@ -34,7 +38,7 @@ public final class Fauna implements java.io.Serializable {
     public final boolean[] engaged = new boolean[LIMIT];
     private final int[] homeX = new int[LIMIT], homeY = new int[LIMIT];
     public short[] animalLair = new short[LIMIT];
-    public int size, mounts, beetles;
+    public int size, mounts;
 
     public int lairCount;
     public int[] lairX = new int[MAX_LAIRS], lairY = new int[MAX_LAIRS];
@@ -49,6 +53,16 @@ public final class Fauna implements java.io.Serializable {
         if (animalLair == null || animalLair.length != LIMIT) {
             animalLair = new short[LIMIT];
             java.util.Arrays.fill(animalLair, (short) -1);
+        }
+        if (barn == null || barn.length != MAX_MOUNTS) { // v0.6 kaydı: böceklere artık binilmez, hepsi yetişkindir
+            barn = new int[MAX_MOUNTS];
+            java.util.Arrays.fill(barn, -1);
+            penned = new boolean[MAX_MOUNTS];
+            hungry = new boolean[MAX_MOUNTS];
+            growth = new short[MAX_MOUNTS];
+            java.util.Arrays.fill(growth, (short) GROWN);
+            tag = new int[MAX_MOUNTS];
+            for (int m = 0; m < mounts; m++) tag[m] = ++lastTag;
         }
         if (harnessed == null || harnessed.length != MAX_MOUNTS) harnessed = new boolean[MAX_MOUNTS];
         if (cargoType == null || cargoType.length != MAX_MOUNTS || cargoAmount == null || cargoAmount.length != MAX_MOUNTS) {
@@ -75,8 +89,13 @@ public final class Fauna implements java.io.Serializable {
     public final float[] mountX = new float[MAX_MOUNTS], mountY = new float[MAX_MOUNTS];
     public final byte[] mountSpecies = new byte[MAX_MOUNTS];
     public final byte[] mountPolicy = new byte[MAX_MOUNTS];
-    public final int[] mountRider = new int[MAX_MOUNTS];
-    public final boolean[] mountBoarded = new boolean[MAX_MOUNTS];
+    /** Hayvanın ahırı (yapı numarası), yoksa -1. penned: çitin içinde; değilse yolda veya işte. */
+    private int[] barn = new int[MAX_MOUNTS];
+    private boolean[] penned = new boolean[MAX_MOUNTS], hungry = new boolean[MAX_MOUNTS];
+    private short[] growth = new short[MAX_MOUNTS];
+    /** Hayvanın değişmeyen kimliği; dizideki yeri kesimde değişebilir. */
+    private int[] tag = new int[MAX_MOUNTS];
+    private int lastTag;
     /** Yük hayvanının sırtındaki ürün. Eski kayıtlarda yoktur. */
     private byte[] cargoType = new byte[MAX_MOUNTS];
     private short[] cargoAmount = new short[MAX_MOUNTS];
@@ -93,11 +112,38 @@ public final class Fauna implements java.io.Serializable {
     public static String speciesTrait(byte species) { return species == SPECIES_BEETLE ? t("fauna.4Yuk40") : t("fauna.25Yuk25"); }
     public static String lairName(byte kind) { return kind == SPECIES_BEETLE ? t("fauna.tasBocegiYuvasi") : t("fauna.kayaKertenkelesiIni"); }
 
-    /** Kertenkele kendi başına yük taşır, böceğe binilir. */
+    public int barnOf(int m) { return barn[m]; }
+    public boolean isPenned(int m) { return penned[m]; }
+    public boolean isHungry(int m) { return hungry[m]; }
+    public boolean isAdult(int m) { return growth[m] >= GROWN; }
+    public float grown(int m) { return Math.min(1f, growth[m] / (float) GROWN); }
+    public int tagOf(int m) { return tag[m]; }
+
+    /** Ahıra kayıtlı hayvan sayısı; yolda ve işte olanlar dahil. */
+    public int herd(int site) {
+        int n = 0;
+        for (int m = 0; m < mounts; m++) if (barn[m] == site) n++;
+        return n;
+    }
+
+    /** Ahırın içindeki yetişkinler. */
+    public int adults(int site) {
+        int n = 0;
+        for (int m = 0; m < mounts; m++) if (barn[m] == site && penned[m] && isAdult(m)) n++;
+        return n;
+    }
+
+    public int homeless() {
+        int n = 0;
+        for (int m = 0; m < mounts; m++) if (barn[m] < 0) n++;
+        return n;
+    }
+
+    /** Kaya kertenkelesi yük taşır, taş böceği besi hayvanıdır. */
     public boolean isPackAnimal(int m) { return mountSpecies[m] == SPECIES_LIZARD; }
     public byte getCargoType(int m) { return cargoAmount[m] > 0 ? cargoType[m] : RESOURCE_NONE; }
     public int getCargoAmount(int m) { return cargoAmount[m]; }
-    public String policyName(int m) { return (isPackAnimal(m) ? TASK_NAMES : POLICY_NAMES)[mountPolicy[m]]; }
+    public String policyName(int m) { return TASK_NAMES[mountPolicy[m]]; }
 
     public int getPackAnimalCount() {
         int n = 0;
@@ -277,24 +323,15 @@ public final class Fauna implements java.io.Serializable {
     }
 
     /**
-     * Harita üzerinde şu an binilmemiş (serbest yürüyen / dinlenen) evcil bineği koordinata göre bulur.
+     * Evcil hayvanı koordinata göre bulur.
      */
     public int tamedAt(int tx, int ty) {
         for (int m = 0; m < mounts; m++) {
-            if (mountBoarded[m]) continue;
             if ((int) Math.floor(mountX[m]) == tx && (int) Math.floor(mountY[m]) == ty) {
                 return m;
             }
         }
         return -1;
-    }
-
-    public int getActiveMountedCount() {
-        int n = 0;
-        for (int m = 0; m < mounts; m++) {
-            if (mountBoarded[m]) n++;
-        }
-        return n;
     }
 
     /**
@@ -339,7 +376,7 @@ public final class Fauna implements java.io.Serializable {
     }
 
     /**
-     * Haritada belirtilen dünya konumuna gerçek bir evcil binek/yük hayvanı varlığı ekler.
+     * Haritada belirtilen dünya konumuna evcil bir hayvan ekler.
      */
     public int spawnTamedMount(byte species, float wx, float wy) {
         if (mounts >= MAX_MOUNTS) return -1;
@@ -348,8 +385,11 @@ public final class Fauna implements java.io.Serializable {
         mountY[m] = wy;
         mountSpecies[m] = species;
         mountPolicy[m] = POLICY_AUTO;
-        mountRider[m] = -1;
-        mountBoarded[m] = false;
+        barn[m] = -1;
+        penned[m] = false;
+        hungry[m] = false;
+        growth[m] = GROWN;
+        tag[m] = ++lastTag;
         cargoType[m] = RESOURCE_NONE;
         cargoAmount[m] = 0;
         harnessed[m] = false;
@@ -357,69 +397,19 @@ public final class Fauna implements java.io.Serializable {
         mountWpIdx[m] = 0;
         mountGoalX[m] = (int) wx;
         mountGoalY[m] = (int) wy;
-        if (species == SPECIES_BEETLE) beetles++;
         return m;
-    }
-
-    public static boolean matchesPolicy(byte policy, byte jobRole) {
-        return switch (policy) {
-            case POLICY_HAUL -> jobRole == JOB_MINE_HAULER || jobRole == JOB_HAUL_TO_ALTAR || jobRole == JOB_CRAFTER;
-            case POLICY_GATHER -> jobRole >= JOB_GATHER_COPPER && jobRole <= JOB_GATHER_MUSHROOM;
-            case POLICY_AUTO -> jobRole == JOB_MINE_HAULER
-                    || (jobRole >= JOB_GATHER_COPPER && jobRole <= JOB_GATHER_MUSHROOM)
-                    || jobRole == JOB_HAUL_TO_ALTAR;
-            default -> false; // POLICY_PEN
-        };
     }
 
     public void cycleMountPolicy(Game g, int m) {
         if (m < 0 || m >= mounts) return;
-        byte next = (byte) ((mountPolicy[m] + 1) % POLICY_NAMES.length);
-        if (isPackAnimal(m) && next == POLICY_GATHER) next = POLICY_PEN;
+        byte next = (byte) ((mountPolicy[m] + 1) % TASK_NAMES.length);
+        if (next == POLICY_GATHER) next = POLICY_PEN;
         setMountPolicy(g, m, next);
     }
 
     public void setMountPolicy(Game g, int m, byte newPolicy) {
-        if (m < 0 || m >= mounts || newPolicy < 0 || newPolicy >= POLICY_NAMES.length) return;
+        if (m < 0 || m >= mounts || newPolicy < 0 || newPolicy >= TASK_NAMES.length) return;
         mountPolicy[m] = newPolicy;
-        int r = mountRider[m];
-        if (r >= 0 && (r >= g.people.getYuggCount() || !matchesPolicy(newPolicy, g.people.getJobRole(r)))) {
-            dismount(g, m);
-        }
-    }
-
-    public boolean assignMountToYugg(Game g, int m, int yuggIdx) {
-        if (m < 0 || m >= mounts || isPackAnimal(m) || yuggIdx < 0 || yuggIdx >= g.people.getYuggCount()) return false;
-        if (g.people.isYuggInsideMine(yuggIdx) || g.people.sleeping[yuggIdx]) return false;
-        int prevMount = g.people.getAssignedMount(yuggIdx);
-        if (prevMount >= 0 && prevMount != m) {
-            dismount(g, prevMount);
-        }
-        if (mountRider[m] >= 0 && mountRider[m] != yuggIdx) {
-            dismount(g, m);
-        }
-        mountRider[m] = yuggIdx;
-        g.people.setAssignedMount(yuggIdx, m);
-        float dx = mountX[m] - g.people.getTilePosX(yuggIdx);
-        float dy = mountY[m] - g.people.getTilePosY(yuggIdx);
-        mountBoarded[m] = (dx * dx + dy * dy) <= 0.7f * 0.7f;
-        mountWpLen[m] = 0;
-        return true;
-    }
-
-    public void dismount(Game g, int m) {
-        if (m < 0 || m >= mounts) return;
-        int r = mountRider[m];
-        if (r >= 0 && r < g.people.getYuggCount()) {
-            if (mountBoarded[m]) {
-                mountX[m] = g.people.getTilePosX(r);
-                mountY[m] = g.people.getTilePosY(r);
-            }
-            g.people.onMountReleased(r);
-        }
-        mountRider[m] = -1;
-        mountBoarded[m] = false;
-        mountWpLen[m] = 0;
     }
 
     void tick(Game g) {
@@ -452,74 +442,172 @@ public final class Fauna implements java.io.Serializable {
                     && at(a,b) < 0) { x[i] = a; y[i] = b; }
         }
 
-        updatePhysicalMounts(g);
+        updateHerd(g);
     }
 
-    private void updatePhysicalMounts(Game g) {
-        YuggColonyManager p = g.people;
+    // --- AHIR ---
+
+    private void updateHerd(Game g) {
         for (int m = 0; m < mounts; m++) {
-            int r = mountRider[m];
-            if (isPackAnimal(m)) {
-                if (r >= 0) dismount(g, m); // Eski kayıtta üstünde binici kalmış olabilir
-                if (!updatePackAnimal(g, m)) moveToPasture(g, m);
-                continue;
-            }
-            // 1) Mevcut binici uygunluğunu doğrula (Madene girdiyse, uyuyorsa veya rolü değiştiyse binekten iner)
-            if (r >= 0) {
-                if (r >= p.getYuggCount() || p.getAssignedMount(r) != m
-                        || p.isYuggInsideMine(r) || p.sleeping[r]
-                        || !matchesPolicy(mountPolicy[m], p.getJobRole(r))) {
-                    dismount(g, m);
-                    r = -1;
+            if (barn[m] < 0) {
+                if ((g.time + m) % 20 == 0) barn[m] = chooseBarn(g, m);
+            } else {
+                if ((g.time + m * 37L) % MEAL_TICKS == 0) {
+                    hungry[m] = g.sites.inA[barn[m]] <= 0;
+                    if (!hungry[m]) g.sites.inA[barn[m]]--;
                 }
+                if (!hungry[m] && growth[m] < GROWN) growth[m]++;
             }
-
-            // 2) Boşta ve politikası Dinlen (POLICY_PEN) olmayan binek için en uygun biniciyi bul
-            if (r < 0 && mountPolicy[m] != POLICY_PEN) {
-                int bestYugg = -1;
-                float bestScore = Float.MAX_VALUE;
-                for (int yIdx = 0; yIdx < p.getYuggCount(); yIdx++) {
-                    if (p.getAssignedMount(yIdx) >= 0 || p.isYuggInsideMine(yIdx) || p.sleeping[yIdx]) continue;
-                    byte role = p.getJobRole(yIdx);
-                    if (!matchesPolicy(mountPolicy[m], role)) continue;
-                    float dx = p.getTilePosX(yIdx) - mountX[m];
-                    float dy = p.getTilePosY(yIdx) - mountY[m];
-                    float score = dx * dx + dy * dy;
-                    // Ağır yük taşıyan maden taşıyıcıları öncelikli
-                    if (role == JOB_MINE_HAULER) score *= 0.45f;
-                    if (score < bestScore) {
-                        bestScore = score;
-                        bestYugg = yIdx;
-                    }
-                }
-                if (bestYugg >= 0) {
-                    assignMountToYugg(g, m, bestYugg);
-                    r = bestYugg;
-                }
-            }
-
-            // 3) Binek hareketini fiziksel olarak ilerlet (Işınlanma yok; A* ile engellerin etrafından binicisine yürür!)
-            if (r >= 0) {
-                if (mountBoarded[m]) {
-                    mountX[m] = p.getTilePosX(r);
-                    mountY[m] = p.getTilePosY(r);
+            if (isPackAnimal(m) && isAdult(m) && hasPackWork(g, m)) {
+                if (penned[m]) {
+                    if (ringWalk(g, m, 0, LIZARD_SPEED)) penned[m] = false;
                 } else {
-                    float rx = p.getTilePosX(r);
-                    float ry = p.getTilePosY(r);
-                    float dx = rx - mountX[m];
-                    float dy = ry - mountY[m];
-                    if (dx * dx + dy * dy <= 0.7f * 0.7f) {
-                        mountBoarded[m] = true;
-                        mountX[m] = rx;
-                        mountY[m] = ry;
-                    } else {
-                        moveMountAlongPath(g.world, p.pathfinder(), m, (int) Math.floor(rx), (int) Math.floor(ry), 0.19f);
-                    }
+                    updatePackAnimal(g, m);
+                }
+            } else if (penned[m]) {
+                roam(g, m);
+            } else if (barn[m] >= 0) {
+                if (packWalk(g, m, g.sites.x[barn[m]], g.sites.y[barn[m]])) {
+                    penned[m] = true;
+                    mountGoalX[m] = 0;
                 }
             } else {
                 moveToPasture(g, m);
             }
         }
+        for (int b = 0; b < g.sites.size; b++) if (g.sites.type[b] == Sites.BARN && g.sites.built[b]) breed(g, b);
+    }
+
+    /** Aynı türün boş yeri olan en yakın ahırı. */
+    private int chooseBarn(Game g, int m) {
+        int best = -1;
+        float bestDist = Float.MAX_VALUE;
+        for (int b = 0; b < g.sites.size; b++) {
+            if (g.sites.type[b] != Sites.BARN || !g.sites.built[b] || g.sites.barnSpecies(b) != mountSpecies[m]
+                    || herd(b) >= Sites.herdCapacity(g.sites.level[b])) continue;
+            float dx = g.sites.x[b] - mountX[m], dy = g.sites.y[b] - mountY[m], d = dx * dx + dy * dy;
+            if (d < bestDist) {
+                bestDist = d;
+                best = b;
+            }
+        }
+        return best;
+    }
+
+    /** Karnı tok her çift doğum sayacını ilerletir. Sürü eşiğe varınca kesim başlar, damızlık kalınca biter. */
+    private void breed(Game g, int b) {
+        int pairs = 0;
+        for (int m = 0; m < mounts; m++) if (barn[m] == b && penned[m] && isAdult(m) && !hungry[m]) pairs++;
+        pairs /= 2;
+        Sites s = g.sites;
+        if (pairs > 0 && herd(b) < Sites.herdCapacity(s.level[b]) && mounts < MAX_MOUNTS) {
+            s.breed[b] += (short) Math.min(3, pairs);
+            if (s.breed[b] >= BREED_TICKS) {
+                s.breed[b] = 0;
+                int m = spawnTamedMount(s.barnSpecies(b), s.x[b] + .5f, s.y[b] - 2.5f);
+                barn[m] = b;
+                penned[m] = true;
+                growth[m] = 0;
+                mountGoalX[m] = 6;
+            }
+        }
+        int adults = adults(b);
+        if (s.product[b] != ITEM_MEAT || adults <= KEEP) s.culling[b] = false;
+        else if (s.getTarget(b) > 0 && adults >= s.getTarget(b)) s.culling[b] = true;
+    }
+
+    /** Ahırdan bir yetişkin böceği eksiltir; et ve kitin ahırda taşınmayı bekler. */
+    boolean slaughter(Game g, int b) {
+        if (adults(b) <= KEEP) return false;
+        for (int m = 0; m < mounts; m++) {
+            if (barn[m] != b || !penned[m] || !isAdult(m)) continue;
+            removeTamed(m);
+            g.sites.outBuf[b] += (short) (g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES) ? SLAUGHTER_MEAT * 3 / 2 : SLAUGHTER_MEAT);
+            g.sites.inB[b] += SLAUGHTER_CHITIN;
+            g.emit(WorldEvents.EVT_HARVEST, g.sites.x[b] + .5f, g.sites.y[b] + .5f, ITEM_MEAT, SLAUGHTER_MEAT, 1);
+            return true;
+        }
+        return false;
+    }
+
+    private void removeTamed(int m) {
+        int last = --mounts;
+        if (m == last) return;
+        mountX[m] = mountX[last];
+        mountY[m] = mountY[last];
+        mountSpecies[m] = mountSpecies[last];
+        mountPolicy[m] = mountPolicy[last];
+        barn[m] = barn[last];
+        penned[m] = penned[last];
+        hungry[m] = hungry[last];
+        growth[m] = growth[last];
+        tag[m] = tag[last];
+        cargoType[m] = cargoType[last];
+        cargoAmount[m] = cargoAmount[last];
+        harnessed[m] = harnessed[last];
+        mountGoalX[m] = mountGoalX[last];
+        mountGoalY[m] = mountGoalY[last];
+        mountWpLen[m] = 0;
+    }
+
+    void onSiteDemolished(int removed, int last) {
+        for (int m = 0; m < mounts; m++) {
+            if (barn[m] == removed) {
+                barn[m] = -1;
+                penned[m] = hungry[m] = false;
+                mountWpLen[m] = 0;
+            } else if (barn[m] == last) {
+                barn[m] = removed;
+            }
+        }
+    }
+
+    /** Yeni ahırın yerinde duran hayvanları kapının önüne çıkarır. */
+    void clearFootprint(Sites s, int b) {
+        for (int i = 0; i < size; i++) if (s.covers(b, x[i], y[i])) {
+            x[i] = s.x[b];
+            y[i] = s.y[b] + 1;
+        }
+        for (int m = 0; m < mounts; m++) if (!penned[m] && s.covers(b, (int) Math.floor(mountX[m]), (int) Math.floor(mountY[m]))) {
+            mountX[m] = s.x[b] + .5f;
+            mountY[m] = s.y[b] + 1.5f;
+            mountWpLen[m] = 0;
+        }
+    }
+
+    /** Çitin içinde aheste dolaşır; hedef halkadaki sıra numarasıdır. */
+    private void roam(Game g, int m) {
+        long beat = g.time + tag[m] * 53L;
+        if (beat % 170 == 0) mountGoalX[m] = (int) ((beat / 170 * 7 + tag[m] * 5L) % RING_X.length);
+        ringWalk(g, m, mountGoalX[m] % RING_X.length, .035f);
+    }
+
+    /** Ortadaki ahırın çevresindeki halkada kısa yönden yürür; hedef karenin ortasına varınca true. */
+    private boolean ringWalk(Game g, int m, int goal, float speed) {
+        int left = g.sites.x[barn[m]] - 1, top = g.sites.y[barn[m]] - 3, at = -1, n = RING_X.length;
+        int tx = (int) Math.floor(mountX[m]) - left, ty = (int) Math.floor(mountY[m]) - top;
+        for (int k = 0; k < n; k++) if (RING_X[k] == tx && RING_Y[k] == ty) at = k;
+        int next = at < 0 ? goal : at == goal ? goal : (goal - at + n) % n <= n / 2 ? (at + 1) % n : (at + n - 1) % n;
+        float dx = left + RING_X[next] + .5f - mountX[m], dy = top + RING_Y[next] + .5f - mountY[m], d = (float) Math.hypot(dx, dy);
+        if (d <= speed) {
+            mountX[m] += dx;
+            mountY[m] += dy;
+            return next == goal;
+        }
+        mountX[m] += dx / d * speed;
+        mountY[m] += dy / d * speed;
+        return false;
+    }
+
+    /** Kertenkelenin şu an taşıyacak bir şeyi var mı? */
+    private boolean hasPackWork(Game g, int m) {
+        StorageManager s = g.store;
+        int wx = (int) Math.floor(mountX[m]), wy = (int) Math.floor(mountY[m]);
+        if (cargoAmount[m] > 0) return s.findDropSlot(wx, wy, cargoType[m]) >= 0;
+        if (mountPolicy[m] == POLICY_PEN) return false;
+        if (!harnessed[m] && s.getTotalStoredAcrossAll(ITEM_HARNESS) > 0) return true;
+        if (mountPolicy[m] != TASK_DEPOTS && g.mines.findNearestMineWithReserve(wx, wy, g) >= 0) return true;
+        return s.findMisplacedSlot(wx, wy) >= 0 || mountPolicy[m] == TASK_DEPOTS && s.findCrowdedSlot(wx, wy) >= 0;
     }
 
     /** Yükü varsa bırakır, yoksa görevine göre yeni yük alır. Yapacak iş yoksa false döner. */

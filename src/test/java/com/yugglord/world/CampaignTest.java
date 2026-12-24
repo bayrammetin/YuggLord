@@ -583,31 +583,12 @@ public class CampaignTest {
         int beetle = g.fauna.spawnTamedMount(Fauna.SPECIES_BEETLE, 20.5f, 20.5f);
         int lizard = g.fauna.spawnTamedMount(Fauna.SPECIES_LIZARD, 44.5f, 20.5f);
         check(beetle == 0 && lizard == 1 && g.fauna.mounts == 2, "Two physical tamed mounts spawned");
-        check(!g.fauna.mountBoarded[beetle] && g.fauna.getActiveMountedCount() == 0,
-                "Newly tamed mount starts unboarded at its world position");
-
-        // Binek politikasını POLICY_PEN (Dinlen) yapınca hiçbir işçiye atanmamalı
-        g.fauna.setMountPolicy(g, lizard, Fauna.POLICY_PEN);
-        assign(g, JOB_GATHER_COPPER);
+        float fromX = g.fauna.mountX[beetle];
         g.tick();
-        check(g.fauna.mountRider[beetle] >= 0 && !g.fauna.mountBoarded[beetle],
-                "Beetle paired with gatherer but NOT teleported on first tick");
-        check(g.fauna.mountRider[lizard] < 0, "Resting (POLICY_PEN) lizard is not auto-assigned");
-
-        // Yeterli süre çalıştırınca taş böceği fiziksel olarak yürüyüp işçiye ulaşmalı ve binilmeli
-        run(g, 140);
-        check(g.fauna.mountBoarded[beetle] && g.fauna.getActiveMountedCount() == 1,
-                "Beetle physically walked to rider and boarded");
-        int rider = g.fauna.mountRider[beetle];
-        check(g.people.mounted[rider] && g.people.ridingBeetle[rider], "Rider mounted on Stone Beetle");
-
-        // Politika yalnızca Lojistik (POLICY_HAUL) yapılınca Toplayıcı Yugg binekten fiziksel olarak inmeli
-        float riderX = g.people.getTilePosX(rider), riderY = g.people.getTilePosY(rider);
-        g.fauna.setMountPolicy(g, beetle, Fauna.POLICY_HAUL);
-        check(!g.fauna.mountBoarded[beetle] && g.fauna.mountRider[beetle] < 0,
-                "Policy change physically dismounted incompatible gatherer");
-        check(Math.hypot(g.fauna.mountX[beetle] - riderX, g.fauna.mountY[beetle] - riderY) < 0.1,
-                "Dismounted beetle remained at rider's physical map coordinates");
+        check(Math.abs(g.fauna.mountX[beetle] - fromX) < 1, "Taş böceği ışınlanmaz");
+        run(g, 300);
+        check(Math.hypot(g.fauna.mountX[beetle] - 35, g.fauna.mountY[beetle] - 34) < 4 && g.fauna.barnOf(beetle) < 0,
+                "Ahırsız böcek deponun yanında bekler");
     }
 
     private static void foundryFuelAndAlloys() throws Exception {

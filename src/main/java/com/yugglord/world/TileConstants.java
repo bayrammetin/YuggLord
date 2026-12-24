@@ -57,8 +57,8 @@ public final class TileConstants {
     // Atölye ürünleri (Aşama 7)
     public static final byte ITEM_TOOLS = 21, ITEM_HARNESS = 22, ITEM_STEEL_BEAM = 23, ITEM_MONUMENT_STONE = 24, ITEM_RUNE_CORE = 25;
     // Tarım ve hayvancılık ürünleri (Aşama 8)
-    public static final byte ITEM_FIBER_MUSHROOM = 26, ITEM_CALM_MUSHROOM = 27, ITEM_FIBER = 28, ITEM_PULP = 29, ITEM_CLOTH = 30;
-    public static final byte LAST_ITEM = ITEM_CLOTH; // Tanımlı son ürün
+    public static final byte ITEM_FIBER_MUSHROOM = 26, ITEM_CALM_MUSHROOM = 27, ITEM_FIBER = 28, ITEM_PULP = 29, ITEM_CLOTH = 30, ITEM_CHITIN = 31;
+    public static final byte LAST_ITEM = ITEM_CHITIN; // Tanımlı son ürün
     public static final int MAX_ITEM_TYPES = 40;             // İlkel dizi boyutu için üst sınır
 
     // --- MAĞARA (CAVE) VE 6 SEVİYELİ TÜNELLİ MADEN (MINE) KURALLARI ---
@@ -157,6 +157,7 @@ public final class TileConstants {
             case ITEM_FIBER -> t("item.lif");
             case ITEM_PULP -> t("item.posa");
             case ITEM_CLOTH -> t("item.kumas");
+            case ITEM_CHITIN -> t("item.kitin");
             default -> t("item.yok");
         };
     }

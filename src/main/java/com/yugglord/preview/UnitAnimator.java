@@ -112,6 +112,7 @@ final class UnitAnimator {
     final Track yuggs = new Track(YuggColonyManager.MAX_YUGGS);
     final Track fauna = new Track(Fauna.LIMIT);
     final Track mounts = new Track(Fauna.MAX_MOUNTS);
+    private final int[] mountTag = new int[Fauna.MAX_MOUNTS];
     final boolean[] working = new boolean[YuggColonyManager.MAX_YUGGS];
     final float[] workShift = new float[YuggColonyManager.MAX_YUGGS];
     final byte[] workKind = new byte[YuggColonyManager.MAX_YUGGS];
@@ -168,6 +169,10 @@ final class UnitAnimator {
 
         n = g.fauna.mounts;
         for (int i = 0; i < n; i++) {
+            if (mountTag[i] != g.fauna.tagOf(i)) { // Kesilen hayvanın yerine dizinin sonundaki geçti
+                mountTag[i] = g.fauna.tagOf(i);
+                mounts.place(i, g.fauna.mountX[i], g.fauna.mountY[i], i % 2 == 0 ? RIGHT : LEFT);
+            }
             move(mounts, i, g.fauna.mountX[i], g.fauna.mountY[i], dt, Float.MAX_VALUE, follow, i % 2 == 0 ? RIGHT : LEFT);
         }
         mounts.count = n;
@@ -222,7 +227,7 @@ final class UnitAnimator {
     /** Yugg'un şu an yaptığı iş; çalışmıyorsa -1. */
     private static byte workKind(Game g, int i) {
         YuggColonyManager p = g.people;
-        if (p.sleeping[i] || p.mounted[i]) return -1;
+        if (p.sleeping[i]) return -1;
         byte role = p.getJobRole(i);
         switch (p.getState(i)) {
             case YuggColonyManager.STATE_HARVESTING -> {
@@ -233,6 +238,9 @@ final class UnitAnimator {
             }
             case YuggColonyManager.STATE_BUILD_WORK -> {
                 return WORK_HAMMER;
+            }
+            case YuggColonyManager.STATE_SLAUGHTER -> {
+                return p.getWorkTicksLeft(i) < YuggColonyManager.SLAUGHTER_TICKS ? WORK_SPEAR : -1;
             }
             case YuggColonyManager.STATE_LAIR_WORK -> {
                 return p.getCarriedItemAmount(i) > 0 ? WORK_GATHER : WORK_SPEAR; // Yemle yatıştırma veya temizleme

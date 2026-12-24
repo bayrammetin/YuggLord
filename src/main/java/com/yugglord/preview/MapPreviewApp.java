@@ -679,7 +679,30 @@ public final class MapPreviewApp extends Playfield {
                 selected=0;
                 open(GARDEN);
             }
-            case 11 -> {open(0);placing=PLACE_GARDEN;gardenDrag=true;gardenX=36;gardenY=40;mx=0;}
+            case 11 -> {
+                for(byte k=1;k<=LAST_ITEM;k++)g.store.withdrawAcrossAll(k,g.store.getTotalStoredAcrossAll(k));
+                g.store.deposit(0,ITEM_PULP,60);
+                g.store.deposit(0,ITEM_CLOTH,20);
+                g.store.deposit(0,ITEM_CHITIN,20);
+                g.store.deposit(0,RESOURCE_MARBLE,180);
+                g.store.deposit(0,RESOURCE_BASALT,180);
+                for(int k=0;k<2;k++)g.people.assignIdleWorkerToJob(JOB_HUNTER);
+                int made=0;
+                for(int yy=38;yy<56 && made<3;yy++)for(int xx=8;xx<56 && made<3;xx++){
+                    if(!g.sites.build(g,Sites.BARN,xx,yy))continue;
+                    if(made++==0){focusX=xx;focusY=yy;}
+                }
+                for(int j=0;j<2600;j++)g.tick();
+                int b=g.sites.at(focusX,focusY);
+                for(int k=0;k<7;k++)g.fauna.spawnTamedMount((byte)0,focusX+.5f,focusY+1.5f);
+                for(int k=0;k<2;k++)g.sites.upgrade(g,b);
+                for(int j=0;j<900;j++)g.tick();
+                focus(focusX+3,focusY-1);
+                selected=b;
+                open(SITE);
+                px=20;
+            }
+            case 12 -> {open(0);placing=PLACE_GARDEN;gardenDrag=true;gardenX=36;gardenY=40;mx=0;}
             default -> Gdx.app.exit();
         }
     }
@@ -732,7 +755,7 @@ public final class MapPreviewApp extends Playfield {
             case Blessings.BLAST_FURNACE, Blessings.CLEAN_SMELTING -> art.sites[Sites.FOUNDRY];
             case Blessings.STRONG_HAULERS -> art.yuggIcon;
             case Blessings.PREFAB_MASONRY -> art.sites[Sites.CUTTER];
-            case Blessings.SWIFT_MOUNTS -> art.beetle[0][0];
+            case Blessings.SWIFT_MOUNTS -> art.lizard[0][0];
             case Blessings.DEEP_VAULTS -> art.stores[2];
             case Blessings.BOUNTIFUL_SPORES -> art.crops[0][2];
             case Blessings.SANCTUARY_HYMN -> art.sites[Sites.SHRINE];
@@ -1403,7 +1426,7 @@ public final class MapPreviewApp extends Playfield {
             return;
         }
         if(placing>=0){
-            if(g.sites.build(g,placing,tx,ty)){
+            if(g.sites.build(g,placing,tx,placing==Sites.BARN?ty+1:ty)){
                 audio.playUi(SoundSystem.SFX_BUILD);
                 selected=g.sites.size-1;
                 open(SITE);
@@ -1413,7 +1436,7 @@ public final class MapPreviewApp extends Playfield {
         int animal=animalUnderMouse(),tamed=g.fauna.tamedAt(tx,ty),site=g.sites.at(tx,ty),storeSlot=g.store.getStorageSlotAt(tx,ty);
         int lair=g.fauna.lairAt(tx,ty),ruinSlot=g.world.getRuinSlotAt(tx,ty);
         if(animal>=0){selected=animal;open(ANIMAL);}
-        else if(tamed>=0){selected=tamed;open(MOUNTS);}
+        else if(tamed>=0 && !g.fauna.isPenned(tamed)){selected=tamed;open(MOUNTS);}
         else if(lair>=0){selected=lair;focusX=tx;focusY=ty;open(LAIR);}
         else if(ruinSlot>=0){selected=ruinSlot;focusX=tx;focusY=ty;open(RUIN);}
         else if(g.world.hasFlagAt(tx,ty,FLAG_CAVE_ENTRANCE)){
@@ -1442,7 +1465,7 @@ public final class MapPreviewApp extends Playfield {
             case WORK -> 442+37;
             case GARDEN -> 336;
             case HELP -> 498;
-            case SITE -> (selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.FOUNDRY)?472
+            case SITE -> selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.BARN?412:(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.FOUNDRY)?472
                     :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WORKSHOP?440:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WEAVER?382
                     :selected>=0 && selected<g.sites.size && g.sites.built[selected] && Sites.works(g.sites.type[selected])?358:322);
             case ANIMAL -> 228;
@@ -1631,7 +1654,7 @@ public final class MapPreviewApp extends Playfield {
 
     private void mountsPanel(int x,int y){
         Fauna f=g.fauna;
-        label(t("hud.evcilAktifBinilenKisayol", f.getPackAnimalCount(), f.mounts-f.getPackAnimalCount(), f.getActiveMountedCount(), settings.keyName(Settings.MOUNTS)),x,y,SMALL,BLUE);
+        label(t("hud.evcilAktifBinilenKisayol", f.mounts-f.getPackAnimalCount(), f.getPackAnimalCount(), f.homeless(), settings.keyName(Settings.MOUNTS)),x,y,SMALL,BLUE);
         skin.drawDivider(batch,h,x,y+22,352);
         if(f.mounts==0){
             label(t("hud.henuzEvcillestirilmisBinekYok"),x,y+42,BODY,TEXT);
@@ -1647,15 +1670,13 @@ public final class MapPreviewApp extends Playfield {
             int rowY=y+30+m%7*52;
             skin.drawInsetSlot(batch,h,x-4,rowY-2,360,46);
             byte sp=f.mountSpecies[m];
-            int r=f.mountRider[m];
             icon((sp==Fauna.SPECIES_BEETLE?art.beetle:art.lizard)[0][0],x+2,rowY+2,36);
-            label(Fauna.speciesName(sp)+" #"+(m+1)+(f.isHarnessed(m)?" +":""),x+46,rowY,SMALL,f.isHarnessed(m)?GOLD:TEXT);
-            boolean pack=f.isPackAnimal(m),busy=pack?f.getCargoAmount(m)>0:f.mountBoarded[m];
-            String state=pack?(busy?t("hud.tasiyor",f.getCargoAmount(m),getResourceDisplayName(f.getCargoType(m))):t("hud.yuksuz")):r<0?t("hud.otlaktaBosta"):(f.mountBoarded[m]?(t("hud.binici", JOBS[g.people.getJobRole(r)])):t("hud.biniciyeYuruyor"));
-            label(truncateToWidth(state,SMALL,152),x+46,rowY+20,SMALL,busy?MINT:MUTED);
+            label(Fauna.speciesName(sp)+" #"+f.tagOf(m)+(f.isHarnessed(m)?" +":""),x+46,rowY,SMALL,f.isHarnessed(m)?GOLD:TEXT);
+            boolean pack=f.isPackAnimal(m),busy=f.getCargoAmount(m)>0;
+            String state=busy?t("hud.tasiyor",f.getCargoAmount(m),getResourceDisplayName(f.getCargoType(m))):herdNote(m);
+            label(truncateToWidth(state,SMALL,pack?152:266),x+46,rowY+20,SMALL,busy?MINT:MUTED);
             byte pol=f.mountPolicy[m];
-            if(button(f.policyName(m),x+202,rowY+6,pack?112:74,28,pol==Fauna.POLICY_PEN?MUTED:GOLD))f.cycleMountPolicy(g,m);
-            if(r>=0 && button(t("hud.in"),x+280,rowY+6,34,28,RED))f.dismount(g,m);
+            if(pack && button(f.policyName(m),x+202,rowY+6,112,28,pol==Fauna.POLICY_PEN?MUTED:GOLD))f.cycleMountPolicy(g,m);
             if(button(t("hud.git"),x+318,rowY+6,32,28,BLUE))focus((int)f.mountX[m],(int)f.mountY[m]);
         }
         label(t("hud.rolDugmesiyleOtoLojistik"),x,y+398,SMALL,MUTED);
@@ -1706,7 +1727,7 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private static final int BUILD_STEP=45;
-    private static final int[] BUILD_ORDER={Sites.HOME,Sites.SHRINE,Sites.FOUNDRY,Sites.CUTTER,Sites.DUMP,Sites.STILL,Sites.WORKSHOP,Sites.WEAVER};
+    private static final int[] BUILD_ORDER={Sites.HOME,Sites.SHRINE,Sites.FOUNDRY,Sites.CUTTER,Sites.DUMP,Sites.STILL,Sites.WORKSHOP,Sites.WEAVER,Sites.BARN};
 
     private void garden(int x,int y){
         Gardens f=g.gardens;
@@ -1995,9 +2016,9 @@ public final class MapPreviewApp extends Playfield {
         Sites s=g.sites;
         if(selected<0 || selected>=s.size){open(0);return;}
         int t=s.type[selected];
-        skin.drawPortraitFrame(batch,h,x+4,y+4,56,art.sites[t]);
+        skin.drawPortraitFrame(batch,h,x+4,y+4,56,t==Sites.BARN?art.barn[Math.clamp(s.level[selected],1,3)]:art.sites[t]);
         byte prod=s.product[selected];
-        label(t==Sites.FOUNDRY || t==Sites.SHRINE?(t("hud.s3", Sites.NAMES[t], s.level[selected])):Sites.NAMES[t],x+74,y+4,BODY,GOLD);
+        label(t==Sites.FOUNDRY || t==Sites.SHRINE || t==Sites.HOME || t==Sites.BARN?(t("hud.s3", Sites.NAMES[t], s.level[selected])):Sites.NAMES[t],x+74,y+4,BODY,GOLD);
         label(t==Sites.FOUNDRY || t==Sites.WORKSHOP || t==Sites.WEAVER?Sites.recipeSummary(t,prod):Sites.INFO[t],x+74,y+30,SMALL,MUTED);
         skin.drawDivider(batch,h,x,y+68,352);
         if(!s.built[selected]){
@@ -2014,6 +2035,7 @@ public final class MapPreviewApp extends Playfield {
             }
             return;
         }
+        if(t==Sites.BARN){barn(x,y);return;}
         int demolishY=y+208;
         if(Sites.works(t)){
             if(button(s.paused[selected]?t("hud.baslat"):t("hud.durdur"),x+243,y+76,109,32,GOLD,s.paused[selected]))s.paused[selected]=!s.paused[selected];
@@ -2085,7 +2107,58 @@ public final class MapPreviewApp extends Playfield {
                 }
             }else label(t("hud.maksimumSeviyeS", Sites.FOUNDRY_MAX_LEVEL),x,y+130,SMALL,MINT);
         }
-        int refund=s.demolishRefund(g,selected);
+        if(t==Sites.HOME)upgradeButton(x,y+124);
+        demolishButton(x,demolishY);
+    }
+
+    /** Kumaş ve kitin isteyen yükseltmeler: bedeli yapının kendisi söyler. */
+    private void upgradeButton(int x,int y){
+        Sites s=g.sites;
+        int[] cost=Sites.upgradeItems(s.type[selected],s.level[selected]);
+        if(cost.length==0){label(t("hud.maksimumSeviyeS", Sites.FOUNDRY_MAX_LEVEL),x,y+6,SMALL,MINT);return;}
+        StringBuilder need=new StringBuilder();
+        boolean enough=true;
+        for(int k=0;k<cost.length;k+=2){
+            if(k>0)need.append(", ");
+            need.append(cost[k+1]).append(' ').append(getResourceDisplayName((byte)cost[k]));
+            enough&=g.store.hasEnoughAcrossAll((byte)cost[k],cost[k+1]);
+        }
+        if(button(t("hud.yukseltBedel",s.level[selected]+1,need),x,y,352,32,enough?GOLD:MUTED)){
+            if(s.upgrade(g,selected))audio.playUi(SoundSystem.SFX_BUILD);
+            else flash(t("hud.gerekli",need));
+        }
+    }
+
+    private void barn(int x,int y){
+        Sites s=g.sites;
+        Fauna f=g.fauna;
+        int b=selected,herd=f.herd(b),cap=Sites.herdCapacity(s.level[b]),feedCap=Sites.feedCapacity(s.level[b]),young=0;
+        for(int m=0;m<f.mounts;m++)if(f.barnOf(m)==b && !f.isAdult(m))young++;
+        label(t("hud.suru",herd,cap,herd-young,young),x,y+78,BODY,TEXT);
+        label(t("hud.yem",s.getFeed(b),feedCap),x,y+106,SMALL,s.getFeed(b)>0?MINT:RED);
+        bar(x+110,y+112,242,s.getFeed(b),feedCap,s.getFeed(b)*4>feedCap?MINT:RED);
+        label(t("hud.yemBilgi"),x,y+126,SMALL,MUTED);
+        for(byte k=0;k<2;k++){
+            boolean on=s.barnSpecies(b)==k;
+            if(button(Fauna.speciesName(k),x+k*179,y+150,173,30,on?GOLD:MUTED,on) && !on && !s.setBarnSpecies(g,b,k))flash(t("hud.ahirDolu"));
+        }
+        if(s.barnSpecies(b)==Fauna.SPECIES_BEETLE){
+            int at=s.getTarget(b);
+            label(t(s.isCulling(b)?"hud.kesiliyor":"hud.kesimEsigi"),x,y+194,SMALL,s.isCulling(b)?RED:TEXT);
+            if(button("–",x+226,y+188,32,28,TEXT))s.setCullAt(b,at==0?0:at-1);
+            skin.drawCounterWell(batch,h,x+260,y+188,58,28);
+            center(at==0?t("hud.hedefYok"):""+at,x+289,y+193,SMALL,at==0?MUTED:GOLD);
+            if(button("+",x+320,y+188,32,28,TEXT))s.setCullAt(b,at==0?Fauna.KEEP+1:at+1);
+        }else label(t("hud.yukAhiri"),x,y+194,SMALL,MUTED);
+        label(t("hud.avciBakiciYugg", g.people.getJobCount(JOB_HUNTER)),x,y+230,SMALL,BLUE);
+        if(button(t("hud.bakiciAta"),x+226,y+224,126,28,MINT) && !g.people.assignIdleWorkerToJob(JOB_HUNTER))flash(t("hud.bostaYuggYok"));
+        upgradeButton(x,y+260);
+        demolishButton(x,y+298);
+    }
+
+    private void demolishButton(int x,int demolishY){
+        Sites s=g.sites;
+        int t=s.type[selected],refund=s.demolishRefund(g,selected);
         if(button(t("hud.yapiyiYikMermerBazalt", refund),x,demolishY,352,34,RED)){
             if(!noRoom(s.demolishSpaceNeeded(g,selected)) && s.demolish(g,selected)){
                 audio.playUi(SoundSystem.SFX_STONE);

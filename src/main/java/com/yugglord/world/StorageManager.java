@@ -343,7 +343,7 @@ public final class StorageManager implements java.io.Serializable {
                 && !g.world.hasFlagAt(wx, wy, FLAG_CAVE_ENTRANCE)
                 && !g.world.hasFlagAt(wx, wy, FLAG_CENTRAL_ALTAR)
                 && !g.world.hasFlagAt(wx, wy, FLAG_ANCIENT_RUIN)
-                && !g.world.hasFlagAt(wx, wy, FLAG_FAUNA_LAIR) && !g.world.hasFlagAt(wx, wy, FLAG_RESERVED)
+                && !g.world.hasFlagAt(wx, wy, FLAG_FAUNA_LAIR) && !g.world.hasFlagAt(wx, wy, FLAG_RESERVED) && !g.sites.isGateFront(wx, wy)
                 && !g.fauna.isBuildingBlockedByLair(wx, wy)
                 && g.world.getSurfaceResourceTypeAt(wx, wy) == RESOURCE_NONE;
     }

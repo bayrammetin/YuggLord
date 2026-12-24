@@ -43,7 +43,7 @@ public class BuildingArtTest {
         }
         check(BuildingArt.stage(0) == 0 && BuildingArt.stage(50) == 1 && BuildingArt.stage(99) == 2, "Üç aşama da görülmeli");
 
-        String[] names = {"house", "temple", "smelter", "mason", "dump", null, "still", "workshop", "weaver", "storage_lvl1", "mine_lvl1"};
+        String[] names = {"house", "temple", "smelter", "mason", "dump", null, "still", "workshop", "weaver", null, "storage_lvl1", "mine_lvl1"};
         for (String name : names) {
             if (name == null) continue; // Eski mantar bağı
             BufferedImage full = load(name);

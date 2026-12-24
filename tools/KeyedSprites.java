@@ -15,6 +15,7 @@ class KeyedSprites {
         convert("goods_farm_raw", 4, 2, 40, 38, 20, "fibershroom_24", "calmshroom_24", "fiber_24", "pulp_24", "cloth_24", "chitin_24", "hide_24", "huntgear_24");
         convert("weaver_raw", 1, 1, 80, 78, 78, "weaver");
         sheet("crops_raw", 3, 3, 48, 46, 46, "crops");
+        sheet("barn_raw", 3, 1, 144, 136, 140, "barn");
         sheet("bull_raw", 4, 2, 96, 86, 92, "bull");
         sheet("bear_raw", 4, 2, 96, 84, 92, "bear");
     }
