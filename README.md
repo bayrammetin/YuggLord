@@ -67,7 +67,7 @@ Bir Lord seç. Her yeni oyunun haritası farklıdır. **Tab** ile İşçiler pan
 2. **İlk sunudan sonra üretime başla.** **B** ile yapıyı seçip boş bir kareye yerleştir. Üretim işçisi ata. Dökümhanede dört birim cüruf birikirse atık sahası kur. Morya’nın istediği kurban için boşta bir Yugg ayırıp sunu panelindeki düğmeyi kullan.
 3. **Madeni geliştir.** **C** ile ilk mağaraya git. 15 mermer ve 15 bazalt harcayarak maden kur. Tüneldeki cevheri seç, tünele madenci ata ve İşçiler panelinden bir maden taşıyıcısı görevlendir.
 4. **Taşımayı hızlandır.** Cevheri maden taşıyıcıları ve kervancılar depoya götürür. Kervancı ahırdan bir kaya kertenkelesi alır, iple peşinden götürür ve yükü ona taşıtır. Önce en çok malzemenin biriktiği yerden başlar; maden ve depo panellerindeki **Kervan** düğmesiyle nerelere uğrayacağını seçersin. Hayvan yetmezse kervancı elde taşır. **Güçlü Taşıyıcılar** ve **Hızlı Hayvanlar** lütufları taşıma kapasitesini ve hızını artırır. Madene yakın ikinci bir depo yolu kısaltır.
-5. **Bahçe aç.** İnşa menüsünden **Mantar bahçesi** seçip haritada istediğin boyda bir alan çiz (2 × 2 ile 8 × 8 arası). Bahçıvan ata: eker, hasat eder ve depoya taşır.
+5. **Bahçe aç.** İnşa menüsünden **Mantar bahçesi** seçip haritada istediğin boyda bir alan çiz (2 × 2 ile 8 × 8 arası). Bahçıvan ata: eker, hasat eder ve depoya taşır. Bahçeye tıklayıp çitinin kenarından veya köşesinden sürükleyerek sonradan genişletip daraltabilirsin; dışarıda kalan yatakların ekini gider.
 
    | Mantar | Ne işe yarar |
    |---|---|
@@ -76,7 +76,7 @@ Bir Lord seç. Her yeni oyunun haritası farklıdır. **Tab** ile İşçiler pan
    | Sakin mantar | Korkmuş Yugg'ı sakinleştirir |
 
    Kumaş, konutu ve ahırı yükseltir. Konutlar yatak sayısını, tapınaklar itaati artırır.
-6. **Hayvan yetiştir.** Mağara hayvanlarını 6 mantarla evcilleştir ve 4 × 4 karelik bir ahır kur; her ahır tek türe ayrılır. Bakıcı yem taşır: bir mantar iki posanın yerini tutar, ama posa bedavaya çıkar. Tok hayvanlar büyür ve ürer. Taş böceği sürüsü seçtiğin sayıya ulaşınca kesilir, iki damızlık kalır; et ve kitin verir. Kertenkele ahırı kervancılara yük hayvanı yetiştirir. Ahır büyüdükçe 6, 12 ve 18 hayvan alır.
+6. **Hayvan yetiştir.** Mağara hayvanlarını 6 mantarla evcilleştir ve 4 × 4 karelik bir ahır kur (altında, arkasında ve kapısının önünde kaynak olmamalı); her ahır tek türe ayrılır. Bakıcı yem taşır: bir mantar iki posanın yerini tutar, ama posa bedavaya çıkar. Tok hayvanlar büyür ve ürer. Taş böceği sürüsü seçtiğin sayıya ulaşınca kesilir, iki damızlık kalır; et ve kitin verir. Kertenkele ahırı kervancılara yük hayvanı yetiştirir. Ahır büyüdükçe 6, 12 ve 18 hayvan alır.
 7. **İri av.** Kaya boğası ve mağara ayısı evcilleşmez, yalnızca avlanır; çok et ve post verir. Avı birkaç seferde taşınır. Atölyede kitin ve posttan yapılan av takımı avı kısaltır ve avcıyı korur.
 8. **Atölye kur.** Külçe, blok ve iksirlerden gelişmiş ürün yapar:
 

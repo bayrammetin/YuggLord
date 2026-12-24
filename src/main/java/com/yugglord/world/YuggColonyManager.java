@@ -136,6 +136,14 @@ public final class YuggColonyManager implements java.io.Serializable {
         timerTicks[i] = 0;
     }
 
+    /** Yatak numaraları değiştiği için çalışan bahçıvanlar yatağını yeniden seçer. */
+    void onGardenResized(int gd) {
+        for (int i = 0; i < yuggCount; i++) if (garden[i] == gd && states[i] == STATE_GARDEN_WORK) {
+            targetRef[i] = -1;
+            states[i] = STATE_IDLE_WANDER;
+        }
+    }
+
     void onGardenRemoved(int removed, int last) {
         for (int i = 0; i < yuggCount; i++) {
             if (garden[i] != removed && garden[i] != last) continue;

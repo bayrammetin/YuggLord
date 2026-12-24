@@ -492,8 +492,18 @@ public final class Sites implements java.io.Serializable {
     }
 
     private boolean barnFits(Game g, int wx, int wy) {
-        for (int j = -3; j <= 0; j++) for (int i = -1; i <= 2; i++) if (!open(g, wx + i, wy + j)) return false;
-        return !Pathfinder.isHardObstacle(g.world, wx, wy + 1);
+        for (int j = -4; j <= 1; j++) for (int i = -1; i <= 2; i++) if (barnBlocked(g, wx, wy, i, j)) return false;
+        return true;
+    }
+
+    /**
+     * Kapısı wx, wy olacak ahıra bu kare engel mi? Ahırın 16 karesi boş olmalıdır. Arka çit bir üst sıraya taştığı için
+     * o sırada, hayvanlar geçtiği için kapının önünde de kaynak bulunamaz.
+     */
+    public boolean barnBlocked(Game g, int wx, int wy, int i, int j) {
+        int x = wx + i, y = wy + j;
+        if (j == 1) return i == 0 && (Pathfinder.isHardObstacle(g.world, x, y) || g.world.getSurfaceResourceTypeAt(x, y) != RESOURCE_NONE);
+        return j == -4 ? g.world.getSurfaceResourceTypeAt(x, y) != RESOURCE_NONE : !open(g, x, y);
     }
 
     private boolean open(Game g, int wx, int wy) {

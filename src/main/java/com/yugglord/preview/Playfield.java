@@ -29,6 +29,12 @@ class Playfield extends ApplicationAdapter {
     /** Bahçe çizilirken farenin bastığı kare. */
     int gardenX, gardenY;
     boolean gardenDrag;
+    /** Paneli açık bahçe veya -1; kenarındaki tutamaklardan boyutu değişir. */
+    int gardenOpen = -1;
+    static final int GRIP_LEFT = 1, GRIP_RIGHT = 2, GRIP_TOP = 4, GRIP_BOTTOM = 8;
+    /** Sürüklenen kenarlar; 0 ise sürükleme yok. */
+    int gardenGrip;
+    private float mouseX, mouseY;
     static final String[] MODES=Lang.list("map.dogal","map.isi","map.lojistik","map.tehlike","map.verim");
     static final int[] TINT={0,0xff7427,0x24def9,0xff3450,0x43e99c};
     static final String[] MOODS=Lang.list("map.sakin","map.panik","map.kavga","map.kriz");
@@ -133,8 +139,10 @@ class Playfield extends ApplicationAdapter {
         float fy=Gdx.input.getY()/ui;
         mx=Math.round(fx);
         my=Math.round(fy);
-        tx=(int)Math.floor(cx+(fx-w*.5f)/tile);
-        ty=(int)Math.floor(cy+(fy-h*.5f)/tile);
+        mouseX=cx+(fx-w*.5f)/tile;
+        mouseY=cy+(fy-h*.5f)/tile;
+        tx=(int)Math.floor(mouseX);
+        ty=(int)Math.floor(mouseY);
     }
 
     void sprite(TextureRegion r,float x,float y,float width,float height,int color,float alpha){
@@ -287,12 +295,17 @@ class Playfield extends ApplicationAdapter {
         int x0=gateX-1,y0=gateY-3;
         for(int j=0;j<4;j+=2)for(int i=0;i<4;i+=2)
             sprite(art.penFloor,sx(x0+i),sy(y0+j),sx(x0+i+2)-sx(x0+i),sy(y0+j+2)-sy(y0+j),0xffffff,1f);
-        for(int i=0;i<4;i++)drawFence(art.fence,x0+i,y0+.12f);
-        for(int j=0;j<4;j++)for(int side=0;side<2;side++)
-            sprite(art.fenceSide,sx(x0+side*4)-tile*.08f,sy(y0+j),tile*.16f,sy(y0+j+1)-sy(y0+j),0xffffff,1f);
+        for(int i=0;i<4;i++)drawFence(art.fence,x0+i,y0+.12f,1f);
+        for(int j=0;j<4;j++)drawFenceSides(x0,x0+4,y0+j);
     }
-    private void drawFence(TextureRegion r,int x,float footY){
-        float hi=tile*22f/48f;
+    private void drawFenceSides(int leftX,int rightX,int y){
+        for(int side=0;side<2;side++)
+            sprite(art.fenceSide,sx(side==0?leftX:rightX)-tile*.08f,sy(y),tile*.16f,sy(y+1)-sy(y),0xffffff,1f);
+    }
+    /** Bahçe çiti alçaktır; öndeki sıranın mantarlarını örtmez. */
+    private static final float GARDEN_FENCE=.72f;
+    private void drawFence(TextureRegion r,int x,float footY,float height){
+        float hi=tile*22f/48f*height;
         sprite(r,sx(x),sy(footY)-hi,sx(x+1)-sx(x),hi,0xffffff,1f);
     }
     private static final float BARN_SCALE=3f;
@@ -569,6 +582,48 @@ class Playfield extends ApplicationAdapter {
     int gardenWide(){return Math.abs(gardenEndX()-gardenX)+1;}
     int gardenHigh(){return Math.abs(gardenEndY()-gardenY)+1;}
 
+    /** Farenin altındaki bahçe kenarı; köşede iki kenar birden, uzaktaysa 0. */
+    int gripAt(int i){
+        Gardens f=g.gardens;
+        if(i<0 || i>=f.size)return 0;
+        float reach=Math.max(.3f,9f/tile),l=mouseX-f.x[i],r=mouseX-f.x[i]-f.w[i],t=mouseY-f.y[i],b=mouseY-f.y[i]-f.h[i];
+        if(l<-reach || r>reach || t<-reach || b>reach)return 0;
+        return (Math.abs(l)<=reach?GRIP_LEFT:Math.abs(r)<=reach?GRIP_RIGHT:0)|(Math.abs(t)<=reach?GRIP_TOP:Math.abs(b)<=reach?GRIP_BOTTOM:0);
+    }
+    /** Sürüklenen bahçenin yeni alanı: sol, üst, en, boy. Karşı kenar yerinde kalır. */
+    int[] gripArea(){
+        Gardens f=g.gardens;
+        int i=gardenOpen,x0=f.x[i],y0=f.y[i],x1=x0+f.w[i],y1=y0+f.h[i],ex=Math.round(mouseX),ey=Math.round(mouseY);
+        if((gardenGrip&GRIP_LEFT)!=0)x0=Math.clamp(ex,x1-Gardens.MAX_SIDE,x1-Gardens.MIN_SIDE);
+        if((gardenGrip&GRIP_RIGHT)!=0)x1=Math.clamp(ex,x0+Gardens.MIN_SIDE,x0+Gardens.MAX_SIDE);
+        if((gardenGrip&GRIP_TOP)!=0)y0=Math.clamp(ey,y1-Gardens.MAX_SIDE,y1-Gardens.MIN_SIDE);
+        if((gardenGrip&GRIP_BOTTOM)!=0)y1=Math.clamp(ey,y0+Gardens.MIN_SIDE,y0+Gardens.MAX_SIDE);
+        return new int[]{x0,y0,x1-x0,y1-y0};
+    }
+    private void drawGrips(){
+        Gardens f=g.gardens;
+        if(gardenOpen<0 || gardenOpen>=f.size)return;
+        int gx=f.x[gardenOpen],gy=f.y[gardenOpen],gw=f.w[gardenOpen],gh=f.h[gardenOpen],hot=gardenGrip!=0?gardenGrip:mx>0?gripAt(gardenOpen):0;
+        if(gardenGrip!=0){
+            int[] a=gripArea();
+            gx=a[0];gy=a[1];gw=a[2];gh=a[3];
+        }
+        int x0=sx(gx),y0=sy(gy),bw=sx(gx+gw)-x0,bh=sy(gy+gh)-y0;
+        int color=gardenGrip==0 || g.gardens.canResize(g,gardenOpen,gx,gy,gw,gh)?MINT:RED;
+        if(gardenGrip!=0){
+            fill(x0,y0,bw,bh,color,.22f);
+            tag(gw+" × "+gh,x0+bw/2,y0+bh/2-10,color);
+        }
+        frame(x0,y0,bw,bh,color);
+        for(int v=0;v<3;v++)for(int u=0;u<3;u++){
+            if(u==1 && v==1)continue;
+            int grip=(u==0?GRIP_LEFT:u==2?GRIP_RIGHT:0)|(v==0?GRIP_TOP:v==2?GRIP_BOTTOM:0),half=grip==hot?6:4;
+            int px=x0+bw*u/2,py=y0+bh*v/2;
+            box(px-half-1,py-half-1,2*half+3,2*half+3,INK);
+            box(px-half,py-half,2*half+1,2*half+1,grip==hot?GOLD:color);
+        }
+    }
+
     /** Yataklar ve üstlerindeki mantarlar; Yugg'lar üstünden yürüdüğü için zemin katmanındadır. */
     private void renderGardens(int left,int top,int endX,int endY){
         Gardens f=g.gardens;
@@ -586,7 +641,11 @@ class Playfield extends ApplicationAdapter {
                 if(x==tx && y==ty)inspection=t("map.bahce",getResourceDisplayName(s==Gardens.EMPTY?f.crop[i]:f.planted(i,p)),
                         s==Gardens.EMPTY?t("map.ekilecek"):s==Gardens.RIPE?t("map.olgun"):t("hud.text",Math.round(f.ripeness(i,p)*100f)));
             }
-            for(int k=0;k<2;k++)frame(x0-k,y0-k,x1-x0+2*k,y1-y0+2*k,k==0?0x7a5a36:INK);
+            if(tile<14)for(int k=0;k<2;k++)frame(x0-k,y0-k,x1-x0+2*k,y1-y0+2*k,k==0?0x7a5a36:INK);
+            else {
+                for(int k=0;k<gw;k++)drawFence(art.fence,gx+k,gy+.1f,GARDEN_FENCE);
+                for(int k=0;k<gh;k++)drawFenceSides(gx,gx+gw,gy+k);
+            }
         }
     }
     /** Mantarlar komşu yatağın toprağının altında kalmasın diye bütün topraklardan sonra çizilir. */
@@ -738,6 +797,10 @@ class Playfield extends ApplicationAdapter {
                 pushRender(RK_SITE,y-.3f,x+.5f,i,0);
                 pushRender(RK_FENCE,y+1f,x+.5f,i,0);
             }else pushRender(RK_SITE,y+.5f,x+.5f,i,0);
+        }
+        for(int i=0;i<g.gardens.size;i++){
+            int gx=g.gardens.x[i],gy=g.gardens.y[i]+g.gardens.h[i];
+            if(gx<=endX && gx+g.gardens.w[i]>=left && gy>=top && gy<=endY+1)pushRender(RK_FENCE,gy,gx,i,1);
         }
         for(int i=0;i<g.store.getStorageCount();i++){
             int sxPos=g.store.getStorageWorldX(i),syPos=g.store.getStorageWorldY(i);
@@ -1111,8 +1174,12 @@ class Playfield extends ApplicationAdapter {
                     }
                 }
                 case RK_FENCE -> {
-                    int i=rA[idx],x=sites.x[i],y=sites.y[i];
-                    if(tile>=14)for(int part=-1;part<=2;part++)drawFence(part==0?art.gate:art.fence,x+part,y+1f);
+                    int i=rA[idx];
+                    if(tile<14)break;
+                    if(rB[idx]==1){
+                        Gardens f=g.gardens;
+                        for(int part=0;part<f.w[i];part++)drawFence(part==f.w[i]/2?art.gate:art.fence,f.x[i]+part,f.y[i]+f.h[i]+.1f,GARDEN_FENCE);
+                    }else for(int part=-1;part<=2;part++)drawFence(part==0?art.gate:art.fence,sites.x[i]+part,sites.y[i]+1f,1f);
                 }
                 case RK_STORAGE -> {
                     int i=rA[idx],sxPos=g.store.getStorageWorldX(i),syPos=g.store.getStorageWorldY(i);
@@ -1271,12 +1338,21 @@ class Playfield extends ApplicationAdapter {
             int gy=ty+1,x0=sx(tx-1),y0=sy(gy-3);
             drawPen(tx,gy);
             unit(art.barn[1],tx+1f,gy-1.6f,BARN_SCALE);
-            for(int k=-1;k<=2;k++)drawFence(k==0?art.gate:art.fence,tx+k,gy+1f);
+            for(int k=-1;k<=2;k++)drawFence(k==0?art.gate:art.fence,tx+k,gy+1f,1f);
+            // Önizleme alttaki kaynağı örtmesin: engel olan kareler kırmızı, üstündeki kaynak görünür
+            for(int j=-4;j<=1;j++)for(int i=-1;i<=2;i++){
+                if(!g.sites.barnBlocked(g,tx,gy,i,j))continue;
+                int qx=sx(tx+i),qy=sy(gy+j);
+                fill(qx,qy,sx(tx+i+1)-qx,sy(gy+j+1)-qy,RED,.45f);
+                byte k=world.getSurfaceResourceTypeAt(tx+i,gy+j);
+                if(k!=0)unit(art.goods[k],tx+i+.5f,gy+j+.5f,.73f);
+            }
             frame(x0,y0,sx(tx+3)-x0,sy(gy+1)-y0,g.sites.valid(g,placing,tx,gy)?MINT:RED);
         } else if(placing>=0) {
             unit(art.sites[placing],tx+.5f,ty+SITE_OFFSET_Y,SITE_SCALE);
             frame(fpx,fpy,ftw,fth,g.sites.valid(g,placing,tx,ty)?MINT:RED);
-        } else if(tile>18 && mx>0 && my>0 && g.mines.getMineSlotAt(tx,ty)<0)frame(fpx,fpy,ftw,fth,TEXT);
+        } else if(gardenOpen<0 && tile>18 && mx>0 && my>0 && g.mines.getMineSlotAt(tx,ty)<0)frame(fpx,fpy,ftw,fth,TEXT);
+        if(placing<0)drawGrips();
     }
 
     private void renderDarkClouds(WorldGrid world,int left,int top,int endX,int endY){

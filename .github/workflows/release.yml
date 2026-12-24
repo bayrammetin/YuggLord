@@ -354,6 +354,17 @@ jobs:
 
           EOF
           fi
+          if [[ "$TAG" == v0.7.1* ]]; then
+          cat > notes.md <<'EOF'
+          ## v0.7.1: Bahçe çiti ve boyutu
+
+          - **Bahçe boyutu:** Bahçeye tıkla, çitinin kenarından veya köşesinden sürükleyerek genişlet ya da daralt. İçeride kalan mantarlar büyümeye devam eder; dışarıda kalan yatakların ekini gider.
+          - **Bahçe çiti:** Her bahçenin çevresinde ahşap çit ve kapı var.
+          - **Ahır yeri:** Altında, hemen arkasında veya kapısının önünde kaynak olan yere ahır kurulmaz. Kurarken engel olan kareler kırmızı görünür.
+          - Eski kayıtlar açılır, kurulmuş ahırlar yerinde kalır. v0.7 ile gelen bahçe, ahır, kervan ve iri av bu sürümde de var.
+
+          EOF
+          fi
           if [[ "$TAG" == v0.6.1* ]]; then
           cat > notes.md <<'EOF'
           ## v0.6.1: Güncelleme uyarısı

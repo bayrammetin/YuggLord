@@ -447,6 +447,7 @@ public final class MapPreviewApp extends Playfield {
         panel=tab;
         placing=dropdown=-1;
         gardenDrag=false;
+        gardenGrip=0;
         int panelW=tab==STOCK?416:392;
         px=HudLayout.defaultPanelX(Math.max(HudLayout.MIN_VIRTUAL_W,w),panelW,logExpanded || Guide.active(g));
         py=68;
@@ -577,6 +578,7 @@ public final class MapPreviewApp extends Playfield {
         Gdx.gl.glViewport(0,0,Gdx.graphics.getBackBufferWidth(),Gdx.graphics.getBackBufferHeight());
         ScreenUtils.clear(.033f,.047f,.078f,1f);
         batch.begin();
+        gardenOpen=!halted() && panel==GARDEN?selected:-1;
         renderWorld(halted()?-1:placing);
         boolean overlayOpen=overlay.isOpen(),overlayClick=clicked;
         if(overlayOpen)clicked=false; // Üstteki ekran açıkken alttaki arayüz tıklama ve tuş almaz
@@ -725,6 +727,30 @@ public final class MapPreviewApp extends Playfield {
                 open(0);
             }
             case 14 -> {open(0);placing=PLACE_GARDEN;gardenDrag=true;gardenX=36;gardenY=40;mx=0;}
+            case 15 -> {
+                open(0);
+                placing=Sites.BARN;
+                for(int yy=36;yy<60 && focusX>=0;yy++)for(int xx=8;xx<56 && focusX>=0;xx++){
+                    int hits=0;
+                    for(int j=-3;j<=0;j++)for(int i=-1;i<=2;i++)if(g.world.getSurfaceResourceTypeAt(xx+i,yy+j)!=0)hits++;
+                    if(hits<3 || g.world.getSurfaceResourceTypeAt(xx,yy-4)==0)continue;
+                    focus(xx,yy);
+                    focusX=-1;
+                }
+                Gdx.input.setCursorPosition(640,350);
+            }
+            case 16 -> {
+                selected=0;
+                open(GARDEN);
+                px=20;
+                focus(g.gardens.x[0]+3,g.gardens.y[0]+2);
+                Gdx.input.setCursorPosition(640,380);
+            }
+            case 17 -> {
+                gardenGrip=GRIP_LEFT|GRIP_TOP; // Fare basılı olmadığı için aynı karede bırakılır
+                Gdx.input.setCursorPosition(576,314);
+            }
+            case 18 -> {}
             default -> Gdx.app.exit();
         }
     }
@@ -938,6 +964,7 @@ public final class MapPreviewApp extends Playfield {
         if(audioPopup)audioPopupCard();
         if(clicked)worldClick();
         if(gardenDrag && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))layGarden();
+        if(gardenGrip!=0 && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))resizeGarden();
         if(g.collapseTicks>0)tag(t("hud.itaatCokuyorKoloniDagilmak"),w/2,h-134,RED);
         else if(g.demand.wrath>0)tag(t("hud.lordOfkeliSunuyuAcilen", g.demand.wrath),w/2,h-134,RED);
         else if(g.store.getTotalRemainingSpaceAcrossAll()==0)tag(t("hud.depolarDoluIleYukselt", settings.keyName(Settings.STOCK)),w/2,h-134,RED);
@@ -1431,7 +1458,18 @@ public final class MapPreviewApp extends Playfield {
         open(GARDEN);
     }
 
+    /** Fare bırakılınca bahçeyi sürüklenen kenara kadar genişletir veya daraltır. */
+    private void resizeGarden(){
+        int[] a=gripArea();
+        gardenGrip=0;
+        Gardens f=g.gardens;
+        if(a[0]==f.x[selected] && a[1]==f.y[selected] && a[2]==f.w[selected] && a[3]==f.h[selected])return;
+        if(f.resize(g,selected,a[0],a[1],a[2],a[3]))audio.playUi(SoundSystem.SFX_BUILD);
+        else flash(t("hud.bahceBuyumez"));
+    }
+
     private void worldClick(){
+        if(gardenOpen>=0 && (gardenGrip=gripAt(gardenOpen))!=0)return;
         if(placing==PLACE_GARDEN){
             gardenDrag=true;
             gardenX=tx;
@@ -1452,7 +1490,7 @@ public final class MapPreviewApp extends Playfield {
                 audio.playUi(SoundSystem.SFX_BUILD);
                 selected=g.sites.size-1;
                 open(SITE);
-            }else flash(t("hud.bosAraziyiVeInsa"));
+            }else flash(t(placing==Sites.BARN && !g.sites.valid(g,placing,tx,ty+1)?"hud.ahirOlmaz":"hud.bosAraziyiVeInsa"));
             return;
         }
         int animal=animalUnderMouse(),tamed=g.fauna.tamedAt(tx,ty),site=g.sites.at(tx,ty),storeSlot=g.store.getStorageSlotAt(tx,ty);
@@ -1485,7 +1523,7 @@ public final class MapPreviewApp extends Playfield {
             case STOCK -> stockTab==2?580:516;
             case BUILD -> 98+BUILD_STEP*(BUILD_ORDER.length+2);
             case WORK -> 442+74;
-            case GARDEN -> 336;
+            case GARDEN -> 362;
             case HELP -> 498;
             case SITE -> selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.BARN?412:(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.FOUNDRY)?472
                     :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WORKSHOP?476:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WEAVER?382
@@ -1776,7 +1814,8 @@ public final class MapPreviewApp extends Playfield {
         skin.drawCounterWell(batch,h,x+260,y+180,58,28);
         center(""+g.people.getFarmerCount(i),x+289,y+184,BODY,TEXT);
         if(button("+",x+320,y+180,32,28,TEXT) && !g.people.assignFarmer(g,i))flash(t("hud.bostaYuggYok"));
-        if(button(t("hud.bahceyiKaldir"),x,y+222,352,32,RED) && f.remove(g,i)){
+        label(t("hud.bahceBoyutla"),x,y+220,SMALL,MUTED);
+        if(button(t("hud.bahceyiKaldir"),x,y+248,352,32,RED) && f.remove(g,i)){
             audio.playUi(SoundSystem.SFX_STONE);
             open(0);
         }

@@ -77,14 +77,22 @@ public final class Gardens implements java.io.Serializable {
     }
 
     public boolean valid(Game g, int wx, int wy, int width, int height) {
-        return width >= MIN_SIDE && height >= MIN_SIDE && free(g, wx, wy, width, height);
+        return size < LIMIT && width >= MIN_SIDE && height >= MIN_SIDE && free(g, wx, wy, width, height, -1);
     }
 
-    private boolean free(Game g, int wx, int wy, int width, int height) {
-        if (size >= LIMIT || width > MAX_SIDE || height > MAX_SIDE) return false;
+    /** Bahçe bu dikdörtgene genişletilip daraltılabilir mi; yeni alan eskisiyle en az bir kare paylaşmalıdır. */
+    public boolean canResize(Game g, int n, int wx, int wy, int width, int height) {
+        return n >= 0 && n < size && width >= MIN_SIDE && height >= MIN_SIDE
+                && wx < x[n] + w[n] && wx + width > x[n] && wy < y[n] + h[n] && wy + height > y[n]
+                && free(g, wx, wy, width, height, n);
+    }
+
+    /** self numaralı bahçenin kendi kareleri dolu sayılmaz; yeni bahçede -1'dir. */
+    private boolean free(Game g, int wx, int wy, int width, int height, int self) {
+        if (width > MAX_SIDE || height > MAX_SIDE) return false;
         int soil = 0;
         for (int j = 0; j < height; j++) for (int i = 0; i < width; i++) {
-            if (!freeTile(g, wx + i, wy + j)) return false;
+            if ((self < 0 || at(wx + i, wy + j) != self) && !freeTile(g, wx + i, wy + j)) return false;
             if (!Pathfinder.isSurfaceBoulder(g.world, wx + i, wy + j)) soil++;
         }
         return soil > 0;
@@ -102,33 +110,67 @@ public final class Gardens implements java.io.Serializable {
         w[n] = width;
         h[n] = height;
         crop[n] = kind;
-        for (int p = 0; p < PLOTS; p++) {
-            int k = n * PLOTS + p;
-            state[k] = ROCK;
-            planted[k] = RESOURCE_NONE;
-            growth[k] = 0;
-            rich[k] = false;
-            if (!inside(n, p)) continue;
-            int px = plotX(n, p), py = plotY(n, p);
-            Chunk c = g.world.getChunk(px >> CHUNK_SHIFT, py >> CHUNK_SHIFT);
-            c.addFlag(px & CHUNK_MASK, py & CHUNK_MASK, FLAG_RESERVED);
-            if (Pathfinder.isSurfaceBoulder(g.world, px, py)) continue;
-            rich[k] = Sites.fertile(g.world, px, py);
-            if (g.world.getSurfaceResourceTypeAt(px, py) == RESOURCE_WILD_MUSHROOM) {
-                c.setSurfaceResource(px & CHUNK_MASK, py & CHUNK_MASK, RESOURCE_NONE, (short) 0);
-                state[k] = RIPE;
-                planted[k] = RESOURCE_WILD_MUSHROOM;
-            } else {
-                state[k] = EMPTY;
-            }
-        }
+        for (int p = 0; p < PLOTS; p++) openPlot(g, n, p);
         return n;
+    }
+
+    private void openPlot(Game g, int n, int p) {
+        int k = n * PLOTS + p;
+        state[k] = ROCK;
+        planted[k] = RESOURCE_NONE;
+        growth[k] = 0;
+        rich[k] = false;
+        if (!inside(n, p)) return;
+        int px = plotX(n, p), py = plotY(n, p);
+        Chunk c = g.world.getChunk(px >> CHUNK_SHIFT, py >> CHUNK_SHIFT);
+        c.addFlag(px & CHUNK_MASK, py & CHUNK_MASK, FLAG_RESERVED);
+        if (Pathfinder.isSurfaceBoulder(g.world, px, py)) return;
+        rich[k] = Sites.fertile(g.world, px, py);
+        if (g.world.getSurfaceResourceTypeAt(px, py) == RESOURCE_WILD_MUSHROOM) {
+            c.setSurfaceResource(px & CHUNK_MASK, py & CHUNK_MASK, RESOURCE_NONE, (short) 0);
+            state[k] = RIPE;
+            planted[k] = RESOURCE_WILD_MUSHROOM;
+        } else {
+            state[k] = EMPTY;
+        }
+    }
+
+    /** Bahçeyi genişletir veya daraltır. Kalan yataklar ekinini korur, dışarıda kalanlar ekiniyle birlikte kapanır. */
+    public boolean resize(Game g, int n, int wx, int wy, int width, int height) {
+        if (!canResize(g, n, wx, wy, width, height)) return false;
+        int ox = x[n], oy = y[n], ow = w[n], oh = h[n], from = n * PLOTS;
+        byte[] oldState = java.util.Arrays.copyOfRange(state, from, from + PLOTS), oldPlanted = java.util.Arrays.copyOfRange(planted, from, from + PLOTS);
+        short[] oldGrowth = java.util.Arrays.copyOfRange(growth, from, from + PLOTS);
+        boolean[] oldRich = java.util.Arrays.copyOfRange(rich, from, from + PLOTS);
+        x[n] = wx;
+        y[n] = wy;
+        w[n] = width;
+        h[n] = height;
+        for (int j = oy; j < oy + oh; j++) for (int i = ox; i < ox + ow; i++) if (at(i, j) != n) release(g, i, j);
+        for (int p = 0; p < PLOTS; p++) {
+            int i = plotX(n, p) - ox, j = plotY(n, p) - oy;
+            if (!inside(n, p) || i < 0 || j < 0 || i >= ow || j >= oh) {
+                openPlot(g, n, p);
+                continue;
+            }
+            int old = j * MAX_SIDE + i;
+            state[from + p] = oldState[old];
+            planted[from + p] = oldPlanted[old];
+            growth[from + p] = oldGrowth[old];
+            rich[from + p] = oldRich[old];
+        }
+        g.people.onGardenResized(n);
+        return true;
+    }
+
+    private static void release(Game g, int px, int py) {
+        g.world.getChunk(px >> CHUNK_SHIFT, py >> CHUNK_SHIFT).removeFlag(px & CHUNK_MASK, py & CHUNK_MASK, FLAG_RESERVED);
     }
 
     /** v0.6'daki mantar bağının yerine en çok 3 × 3 bahçe açar. */
     int replaceFarm(Game g, int wx, int wy) {
         for (int side = 3; side >= 1; side--) for (int j = 0; j < side; j++) for (int i = 0; i < side; i++) {
-            if (free(g, wx - i, wy - j, side, side)) return lay(g, wx - i, wy - j, side, side, RESOURCE_WILD_MUSHROOM);
+            if (size < LIMIT && free(g, wx - i, wy - j, side, side, -1)) return lay(g, wx - i, wy - j, side, side, RESOURCE_WILD_MUSHROOM);
         }
         return -1;
     }
@@ -139,10 +181,7 @@ public final class Gardens implements java.io.Serializable {
 
     public boolean remove(Game g, int i) {
         if (i < 0 || i >= size) return false;
-        for (int p = 0; p < PLOTS; p++) if (inside(i, p)) {
-            int px = plotX(i, p), py = plotY(i, p);
-            g.world.getChunk(px >> CHUNK_SHIFT, py >> CHUNK_SHIFT).removeFlag(px & CHUNK_MASK, py & CHUNK_MASK, FLAG_RESERVED);
-        }
+        for (int p = 0; p < PLOTS; p++) if (inside(i, p)) release(g, plotX(i, p), plotY(i, p));
         int last = --size;
         if (i < last) {
             x[i] = x[last];

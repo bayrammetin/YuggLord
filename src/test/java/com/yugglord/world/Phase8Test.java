@@ -84,6 +84,58 @@ public class Phase8Test {
         check(g.people.unassignFarmer(0) && g.people.getJobCount(JOB_FARMER) == 0 && !g.people.unassignFarmer(0), "Bahçıvan boşa çıkar");
     }
 
+    private static void resizing() throws Exception {
+        Game g = new Game(0);
+        Gardens f = g.gardens;
+        int i = -1, x = 0, y = 0;
+        for (y = 36; y < 56 && i < 0; y++) for (x = 6; x < 50 && i < 0; x++) {
+            boolean clear = f.valid(g, x, y, 8, 5);
+            for (int b = 0; b < 5 && clear; b++) for (int a = 0; a < 8; a++) if (g.world.getSurfaceResourceTypeAt(x + a, y + b) != RESOURCE_NONE) clear = false;
+            if (clear) i = f.create(g, x + 2, y + 1, 3, 3, ITEM_FIBER_MUSHROOM);
+        }
+        check(i == 0, "Boş alan bulunur");
+        x = f.x[0] - 2;
+        y = f.y[0] - 1;
+        g.people.assignFarmer(g, 0);
+        calmRun(g, 400);
+        check(f.count(0, Gardens.GROWING) == 9, "Dokuz yatak ekilir");
+        byte[] kept = new byte[9];
+        float[] ripe = new float[9];
+        for (int k = 0; k < 9; k++) {
+            int p = f.plotAt(0, x + 2 + k % 3, y + 1 + k / 3);
+            kept[k] = f.planted(0, p);
+            ripe[k] = f.ripeness(0, p);
+        }
+        check(!f.resize(g, 0, x, y, 9, 5) && !f.resize(g, 0, x + 2, y + 1, 1, 3) && !f.resize(g, 0, x + 5, y + 1, 3, 3), "Sınır dışı boy ve ayrık alan reddedilir");
+        check(f.resize(g, 0, x, y, 8, 5) && f.size == 1 && f.w[0] == 8 && f.h[0] == 5 && f.count(0, Gardens.EMPTY) == 31, "Bahçe her yöne genişler");
+        for (int k = 0; k < 9; k++) {
+            int p = f.plotAt(0, x + 2 + k % 3, y + 1 + k / 3);
+            check(f.planted(0, p) == kept[k] && f.ripeness(0, p) == ripe[k], "Ekin yerinde kalır");
+        }
+        check(g.world.hasFlagAt(x + 7, y + 4, FLAG_RESERVED) && g.people.getFarmerCount(0) == 1, "Yeni kareler bahçenin, bahçıvan görevinde");
+        calmRun(g, 400);
+        check(f.count(0, Gardens.EMPTY) < 31, "Bahçıvan yeni yatakları eker");
+        check(f.resize(g, 0, x + 3, y + 2, 2, 2) && f.w[0] == 2 && !g.world.hasFlagAt(x + 2, y + 1, FLAG_RESERVED) && !g.world.hasFlagAt(x + 7, y + 4, FLAG_RESERVED)
+                && g.world.hasFlagAt(x + 4, y + 3, FLAG_RESERVED), "Daralan bahçe karelerini bırakır");
+        check(f.create(g, x + 5, y + 2, 2, 2, ITEM_FIBER_MUSHROOM) == 1 && !f.resize(g, 0, x + 3, y + 2, 3, 2), "Komşu bahçenin üstüne genişlemez");
+        calmRun(g, 1500);
+        Game back = reload(g);
+        check(back.gardens.w[0] == 2 && back.gardens.x[0] == x + 3 && stock(back, ITEM_FIBER_MUSHROOM) > 0, "Yeni boy kayda girer, hasat sürer");
+    }
+
+    /** Ahır hiçbir yerde kaynağın üstüne, çitiyle kaynağın önüne veya kapısı kapalı kurulmaz. */
+    private static void barnClear() {
+        Game g = advanced(0);
+        int fits = 0;
+        for (int y = 2; y < 62; y++) for (int x = 2; x < 61; x++) {
+            if (!g.sites.valid(g, Sites.BARN, x, y)) continue;
+            fits++;
+            for (int j = -4; j <= 0; j++) for (int i = -1; i <= 2; i++) check(g.world.getSurfaceResourceTypeAt(x + i, y + j) == RESOURCE_NONE, "Ahır kaynağın üstüne kurulmaz");
+            check(g.world.getSurfaceResourceTypeAt(x, y + 1) == RESOURCE_NONE, "Kapının önünde kaynak kalmaz");
+        }
+        check(fits > 200, "Ahıra yer kalır: " + fits);
+    }
+
     private static void growing() throws Exception {
         Game g = new Game(0);
         int i = CampaignTest.garden(g, 3, 3, 0);
@@ -466,6 +518,8 @@ public class Phase8Test {
         growing();
         weaving();
         oldFarm();
+        resizing();
+        barnClear();
         barnShape();
         herding();
         slaughtering();
