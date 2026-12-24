@@ -9,6 +9,7 @@ import com.yugglord.world.DivineDemand;
 import com.yugglord.world.SaveSlots;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 /** Oyunun üstünde açılan ekranlar: duraklatma menüsü, kayıt yuvaları ve kaydedilmemiş ilerleme sorusu. */
 final class GameMenu {
@@ -16,6 +17,9 @@ final class GameMenu {
     /** Yuva veya ayar ekranı ana menüden açıldıysa geri dönülecek yer. */
     static final int INTRO = -1;
 
+    /** Paketlenen Java Türkçe ay adlarını içermez; adlar bu yüzden dil dosyasındadır. */
+    private static final String[] MONTHS = Lang.list("menu.ay1", "menu.ay2", "menu.ay3", "menu.ay4", "menu.ay5", "menu.ay6",
+            "menu.ay7", "menu.ay8", "menu.ay9", "menu.ay10", "menu.ay11", "menu.ay12");
     private static final String[] ACTION_NAMES = Lang.list("menu.kameraYukari", "menu.kameraAsagi", "menu.kameraSola", "menu.kameraSaga", "menu.duraklat", "menu.kaydet",
             "menu.isciler", "menu.insa", "menu.depo", "menu.binekler", "menu.ilkMagara", "menu.sonBolgeninMagarasi", "menu.sunagaDon", "menu.makroGorunum",
             "menu.haritaKatmani", "menu.izgara", "menu.olayGunlugu", "menu.sesAcKapat", "menu.yardim");
@@ -332,6 +336,7 @@ final class GameMenu {
     }
 
     private static String date(long millis) {
-        return DateTimeFormatter.ofPattern("d MMMM yyyy  HH:mm", Lang.locale()).format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()));
+        ZonedDateTime when = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault());
+        return when.getDayOfMonth() + " " + MONTHS[when.getMonthValue() - 1] + when.format(DateTimeFormatter.ofPattern(" yyyy  HH:mm", Locale.ROOT));
     }
 }

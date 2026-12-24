@@ -24,10 +24,6 @@ public final class Lang {
         return code;
     }
 
-    public static Locale locale() {
-        return Locale.forLanguageTag(code);
-    }
-
     public static boolean supported(String language) {
         return Arrays.asList(CODES).contains(language);
     }

@@ -115,12 +115,14 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
   - Kan Mucizesi'nin sabrı durdurmak yerine yarı hıza indirmesi.
   - Her yeni oyunda farklı ve adil başlangıçlı harita.
   - Windows kayıtlarının oyun klasöründen bağımsız olması ve önceki koloninin otomatik kaydının korunması.
-- [ ] **6.6 — Gömülü Yazı Tipi:**
-  - Türkçe destekli, açık lisanslı bir yazı tipinin lisans dosyasıyla birlikte eklenmesi; `Art.pickFont` işlevinin sistem yazı tiplerine bağlı kalmaması.
-  - Yazı tipi dosyası proje sahibinin onayıyla indirilir.
+- [x] **6.6 — Gömülü Yazı Tipi:**
+  - Metinlerde Fira Sans, başlıklarda PT Serif; ikisi de SIL OFL lisanslı ve lisans dosyalarıyla `assets/fonts` altında. Oyun artık sistem yazı tiplerini kullanmaz.
+  - `FontsTest`, oyunda geçebilen bütün harflerin yazı tiplerinde bulunduğunu denetler.
 - [ ] **6.7 — Tanıtım:** 30 saniyelik oynanış videosu, ekran görüntüleri ve itch.io sayfa metni. Sayfanın yayımlanması ayrı onay ister.
 - [ ] **6.8 — Yayın Öncesi Denemeler:**
-  - Gerçek tam ekran geçişi, Windows'ta çalıştırma, GitHub'daki otomatik derleme ve paketlenmiş uygulamalar henüz denenmedi.
+  - Denendi: paketlenmiş Windows uygulamasında açılış, kayıt yükleme, tam ekrana geçiş ve geri dönüş, tam ekranda açılış. GitHub'daki otomatik derleme `v0.5.5-test` etiketinde Windows ve macOS paketlerini üretti.
+  - Denemede bulunup düzeltildi: paketlenmiş oyunda kayıt tarihindeki ay adı İngilizce çıkıyordu.
+  - Kalan: paketin gerçek bir Mac'te açılması ve gömülü yazı tipli sürümün GitHub'da derlenmesi.
 
 ---
 

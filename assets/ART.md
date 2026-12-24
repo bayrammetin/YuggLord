@@ -31,6 +31,19 @@ Tüm dokular oyunun karanlık fantezi izometrik/3-4 piksel sanat temasına uygun
 | **Cevher, Malzeme & İksirler (17)** | `marble_24`, `copper_24`, `basalt_24`, `mushroom_24`, `coal_24`, `tin_24`, `iron_24`, `slag_24`, `bramit_24`, `ramtin_24`, `ingot_24`, `block_24`, `extract_24`, `liquor_24`, `salve_24`, `fuel_24`, `meat_24` | Yüzey kaynakları (`24 × 24`), derin cevherler, külçe/blok, imbik iksirleri ve et (`40 × 40`) |
 | **Açılış Sinematiği & Ana Menü** | `intro_sky.png`, `intro_ridge.png`, `intro_valley.png`, `intro_ledge.png`, `intro_sprites.png`, `logo_yugg_lord.png` | `1000 × 562` nearest-neighbor 16-bit hilal aylı gökyüzü, karanlık dağ sırtları geçişi, vadi sahnesi, ön plan kaya katmanı, vagon/fauna/obsidyen buton atlası (`512 × 256`) ve taş-bronz başlık (`378 × 220`) |
 
+## Yazı tipleri
+
+`assets/fonts/` altındaki iki yazı tipi [Fonts.java](../src/main/java/com/yugglord/preview/Fonts.java) ile yüklenir; ikisi de SIL Open Font License 1.1 ile dağıtılır ve [Google Fonts deposundan](https://github.com/google/fonts) alınmıştır.
+
+| Dosya | Kullanıldığı yer | Lisans |
+|---|---|---|
+| `FiraSans-Bold.ttf` | Arayüz metinleri; PT Serif'te bulunmayan `→` işareti | `FiraSans-OFL.txt` |
+| `PT_Serif-Web-Bold.ttf` | Başlıklar | `PT_Serif-OFL.txt` |
+
+Metinlere ASCII dışında yeni bir harf eklenecekse `Fonts.EXTRA_GLYPHS` de güncellenmelidir; eksiği `LangTest` ve `FontsTest` yakalar.
+
+## Ses üreticileri
+
 Proje kökünden JDK 21 ile çalıştırılabilen ses üreticileri:
 
 | Komut | Ürettiği dosyalar |

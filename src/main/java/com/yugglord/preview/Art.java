@@ -93,24 +93,6 @@ final class Art {
         for (int s = 0; s < into.length; s++) into[s] = add(BuildingArt.construction(full, s, embers), full.getWidth(), full.getHeight());
     }
 
-    private static final String TURKISH_LETTERS = "ÇĞİÖŞÜçğıöşüâîû";
-    static final String EXTRA_GLYPHS = "ÇĞİÖŞÜçğıöşüâîû•×→–";
-
-    private static Font pickFont(int size, String fallbackFamily, String... families) {
-        String[] available = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
-        for (String family : families) {
-            for (String name : available) {
-                if (name.equalsIgnoreCase(family)) {
-                    Font candidate = new Font(name, Font.BOLD, size);
-                    if (candidate.canDisplayUpTo(TURKISH_LETTERS) == -1) {
-                        return candidate;
-                    }
-                }
-            }
-        }
-        return new Font(fallbackFamily, Font.BOLD, size);
-    }
-
     Art() throws IOException {
         texture = new Texture(2048,2048,Pixmap.Format.RGBA8888);
         white = region(2,2);
@@ -287,10 +269,11 @@ final class Art {
         faunaLairPacified = add(makeLairSprite(false),48,48);
         richVeinOverlay = add(makeRichVeinSprite(),36,36);
         pen.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        makeFont(SMALL, pickFont(13, Font.SANS_SERIF, "Segoe UI", "Helvetica Neue", "Arial", Font.SANS_SERIF));
-        makeFont(BODY, pickFont(16, Font.SANS_SERIF, "Segoe UI", "Helvetica Neue", "Arial", Font.SANS_SERIF));
-        makeFont(HEADER, pickFont(23, Font.SERIF, "Georgia", "Times New Roman", Font.SERIF));
-        makeFont(TITLE, pickFont(56, Font.SERIF, "Georgia", "Times New Roman", Font.SERIF));
+        Font text = Fonts.load(Fonts.TEXT), heading = Fonts.load(Fonts.HEADING);
+        makeFont(SMALL, text.deriveFont(13f), text);
+        makeFont(BODY, text.deriveFont(16f), text);
+        makeFont(HEADER, heading.deriveFont(23f), text);
+        makeFont(TITLE, heading.deriveFont(56f), text);
         pen.dispose();
         Pixmap pix = new Pixmap(2048,2048,Pixmap.Format.RGBA8888);
         pix.setBlending(Pixmap.Blending.None);
@@ -393,11 +376,9 @@ final class Art {
         return img;
     }
 
-    private void makeFont(int style,Font font) {
-        Font fallback = new Font(Font.SANS_SERIF, Font.BOLD, font.getSize());
-        String all = EXTRA_GLYPHS;
-        for(char c=32;c<127;c++) all+=c;
-        if (style==TITLE) all="YUG LORD";
+    private void makeFont(int style, Font font, Font text) {
+        Font fallback = text.deriveFont(font.getSize2D());
+        String all = style==TITLE ? "YUG LORD" : Fonts.glyphs();
         for(char c:all.toCharArray()){
             Font active = font.canDisplay(c) ? font : fallback;
             pen.setFont(active);

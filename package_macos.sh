@@ -140,7 +140,7 @@ while IFS= read -r -d '' file; do
     ASSETS+=("assets/textures/$base")
 done < <(find assets/textures -maxdepth 1 -name '*.png' -print0)
 
-jar --create --file "$INPUT_DIR/game.jar" -C "$CLASSES_DIR" . "${ASSETS[@]}" assets/sound assets/lang
+jar --create --file "$INPUT_DIR/game.jar" -C "$CLASSES_DIR" . "${ASSETS[@]}" assets/sound assets/lang assets/fonts
 
 ICON_SRC="assets/textures/altar_golden_128.png"
 for sz in 16 32 128 256 512; do

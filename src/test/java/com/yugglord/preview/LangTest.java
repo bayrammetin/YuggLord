@@ -54,7 +54,7 @@ public class LangTest {
                 check(!text.isBlank(), code + " boş: " + key);
                 check(placeholders(text).equals(placeholders(tr.get(key))), code + " yer tutucuları farklı: " + key);
                 for (char c : text.toCharArray())
-                    check(c >= 32 && c < 127 || Art.EXTRA_GLYPHS.indexOf(c) >= 0, code + " yazı tipinde olmayan harf '" + c + "': " + key);
+                    check(c >= 32 && c < 127 || Fonts.EXTRA_GLYPHS.indexOf(c) >= 0, code + " yazı tipinde olmayan harf '" + c + "': " + key);
             });
         }
         Lang.texts("en").forEach((key, text) -> {
@@ -85,7 +85,7 @@ public class LangTest {
                     check(keys.contains(text), name + " içinde dil dosyasında olmayan anahtar: " + text);
                     used.add(text);
                 }
-                if (name.equals("Lang.java") || name.equals("Art.java") || before.contains("throw new")) continue;
+                if (name.equals("Lang.java") || name.equals("Fonts.java") || before.contains("throw new")) continue;
                 check(!TURKISH.matcher(text).find(), name + " içinde dil dosyasına taşınmamış metin: " + text);
                 check(!before.matches(".*\\b(label|center|button|menuButton|flash|announce|logEvent|tag)\\(") || text.length() < 3 || !hasWord(text),
                         name + " içinde dil dosyasına taşınmamış metin: " + text);

@@ -78,7 +78,7 @@ jobs:
           javac -encoding UTF-8 --release 21 -cp "build/classes:build/lib/*" -d build/classes \
             src/main/java/com/yugglord/preview/*.java \
             src/test/java/com/yugglord/preview/*.java
-          for T in world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest preview.UnitAnimatorTest preview.BuildingArtTest preview.SettingsTest preview.LangTest; do
+          for T in world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest preview.UnitAnimatorTest preview.BuildingArtTest preview.SettingsTest preview.LangTest preview.FontsTest; do
             java -cp "build/classes:build/lib/*" "com.yugglord.$T"
           done
 
@@ -157,9 +157,7 @@ jobs:
           import com.yugglord.world.Game;
           import com.yugglord.world.GameSave;
           import java.awt.Font;
-          import java.awt.FontMetrics;
           import java.awt.Graphics2D;
-          import java.awt.GraphicsEnvironment;
           import java.awt.RenderingHints;
           import java.awt.image.BufferedImage;
           import java.nio.file.Files;
@@ -174,27 +172,19 @@ jobs:
                   }
                   System.out.println("Save path OK: " + savePath);
 
-                  String sample = "ÇĞİÖŞÜçğıöşüâîû•×→–YUG LORD";
-                  String[] available = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
-                  System.out.println("AWT headless available fonts: " + available.length);
-                  BufferedImage img = new BufferedImage(512, 128, BufferedImage.TYPE_INT_ARGB);
+                  if (Fonts.class.getResource("/assets/fonts/" + Fonts.TEXT) == null) {
+                      throw new AssertionError("Bundled fonts missing from game.jar");
+                  }
+                  Font text = Fonts.load(Fonts.TEXT), heading = Fonts.load(Fonts.HEADING);
+                  BufferedImage img = new BufferedImage(2048, 128, BufferedImage.TYPE_INT_ARGB);
                   Graphics2D g = img.createGraphics();
                   g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                  Font primary = new Font("Helvetica Neue", Font.BOLD, 16);
-                  Font fallback = new Font(Font.SANS_SERIF, Font.BOLD, 16);
-                  int rendered = 0;
-                  for (char c : sample.toCharArray()) {
-                      Font active = primary.canDisplay(c) ? primary : fallback;
-                      g.setFont(active);
-                      FontMetrics fm = g.getFontMetrics();
-                      g.drawString(String.valueOf(c), 8 + rendered * 12, 48 + fm.getAscent());
-                      rendered++;
-                  }
+                  g.setFont(text.deriveFont(16f));
+                  g.drawString(Fonts.glyphs(), 8, 40);
+                  g.setFont(heading.deriveFont(23f));
+                  g.drawString("ÇĞİÖŞÜçğıöşü", 8, 90);
                   g.dispose();
-                  if (rendered != sample.length()) {
-                      throw new AssertionError("Glyph loop mismatch");
-                  }
-                  System.out.println("AWT headless Turkish glyph rendering OK");
+                  System.out.println("Bundled font rendering OK");
 
                   Game game = new Game(0);
                   Path tmpSave = Files.createTempFile("yugglord-verify-", ".dat");
