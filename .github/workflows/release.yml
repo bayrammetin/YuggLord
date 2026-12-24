@@ -327,7 +327,22 @@ jobs:
             TAG="$INPUT_TAG"
           fi
 
+          : > notes.md
+          if [[ "$TAG" == v0.6* ]]; then
           cat > notes.md <<'EOF'
+          ## v0.6: Atölyeler ve Gelişmiş Üretim
+
+          - **Atölye:** Alet takımı, koşum, çelik kiriş, oyma anıt taşı, mantar özütü ve rünlü çekirdek üretir. Her ürünün oyunda bir kullanımı var; lordlar son sunularda bunlardan bazılarını istiyor.
+          - **Depo filtresi:** Her deponun hangi ürünleri kabul edeceğini seç.
+          - **Yük hayvanı:** Kaya kertenkelesi artık binek değil; madenden ve depolar arasında kendi başına yük taşır. Taş böceği binek olarak kaldı.
+          - **Üretim denetimi:** Stok hedefi, yapı önceliği ve zincirin nerede tıkandığını gösteren ekran.
+          - **Düzeltmeler:** Çevresi binayla kapanan Yugg hapis kalmıyor; depoda biten cevher madende beklemiyor.
+          - Eski kayıtlar açılır. Madenin 5. ve 6. seviyesi ile deponun 3. seviyesi artık çelik kiriş ister.
+
+          EOF
+          fi
+
+          cat >> notes.md <<'EOF'
           ## İndirme ve Kurulum
 
           Oyunu oynamak için **Java, JDK veya Maven kurulumu gerekmez.**

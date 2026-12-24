@@ -11,7 +11,7 @@ import javax.imageio.ImageIO;
 class KeyedSprites {
     public static void main(String[] args) throws Exception {
         convert("workshop_raw", 1, 1, 80, 78, 78, "workshop");
-        convert("workshop_goods_raw", 3, 2, 40, 38, 20, "tools_24", "harness_24", "beam_24", "monument_24", "runecore_24");
+        convert("workshop_goods_raw", 3, 2, 40, 38, 20, "tools_24", "harness_24", "beam_24", "monument_24", "runecore_24", "extract_24");
     }
 
     /** @param fit çizimin en uzun kenarı; bottom çizimin alt kenarı (fit/2 + orta ise ortalanır) */

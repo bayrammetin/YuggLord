@@ -24,11 +24,11 @@ Tüm dokular oyunun karanlık fantezi izometrik/3-4 piksel sanat temasına uygun
 | **Zemin & Geçişler** | `dirt_32.png`, `dirt_32_2.png`, `dirt_32_3.png`, `stone_32.png`, `stone_32_2.png`, `stone_32_3.png`, `stone_edges.png`, `ground_foliage.png` | `48 × 48` dikişsiz 3 toprak ve 3 kayalık varyasyonu; `512 × 320` (`64 × 64` hücreli) 16-bitmask × 2 varyasyon 3/4 kaya yamacı + gölge geçiş sayfası; `252 × 36` (`7 × 36 × 36`) kuru dağ otu, yosun ve çakıl şeridi |
 | **Merkez Sunak, Mağara & Depolar** | `altar_golden_128.png`, `cave_transparent.png`, `storage_lvl1..3.png` | `128 × 128` altın sunak, `48 × 48` doğal mağara, `64 × 64` 3 seviyeli izometrik depo |
 | **6 Seviyeli Madenler** | `mine_lvl1.png` .. `mine_lvl6.png` | `128 × 128` yüksek çözünürlüklü doku; haritada S1–S2, S3–S4 ve S5–S6 kademeli büyüyerek çizilir |
-| **Koloni & İşleme Yapıları (7)** | `house.png`, `temple.png`, `smelter.png`, `mason.png`, `dump.png`, `farm.png`, `still.png` | `80 × 80` izometrik konut, tapınak, dökümhane, taş atölyesi, atık sahası, mantar bağı ve imbik |
+| **Koloni & İşleme Yapıları (8)** | `house.png`, `temple.png`, `smelter.png`, `mason.png`, `dump.png`, `farm.png`, `still.png`, `workshop.png` | `80 × 80` izometrik konut, tapınak, dökümhane, taş atölyesi, atık sahası, mantar bağı, imbik ve atölye |
 | **Birimler & Fauna** | `yugg_sheet.png`, `fauna_sheet.png` | `256 × 256`, `64 × 64` hücre, ayak tabanı 61. satırda. Yugg satırları: yan, ön, arka yürüyüş ve kazma. Fauna satırları: kertenkele yan, böcek yan, kertenkele ön/arka (2 + 2), böcek ön/arka (2 + 2). Yan kareler sağa bakar, sola bakan birim oyunda aynalanır |
 | **Meslek pozları** | `yugg_jobs.png` | `256 × 256`, `64 × 64` hücre. Satırlar: çekiç (inşaatçı), eğilip toplama (mantarcı), mızrak (avcı), tokmak ve maşa (üretim işçisi). Kareler: geriye alma, kaldırma, vuruş, toparlanma |
 | **Eski birim kareleri** | `yugg_walk_24x24.png`, `yugg_walk_16x16.png`, `beetle0..1.png`, `lizard0..1.png` | Artık oyunda çizilmez; tasarım referansı olarak durur |
-| **Cevher, Malzeme & İksirler (17)** | `marble_24`, `copper_24`, `basalt_24`, `mushroom_24`, `coal_24`, `tin_24`, `iron_24`, `slag_24`, `bramit_24`, `ramtin_24`, `ingot_24`, `block_24`, `extract_24`, `liquor_24`, `salve_24`, `fuel_24`, `meat_24` | Yüzey kaynakları (`24 × 24`), derin cevherler, külçe/blok, imbik iksirleri ve et (`40 × 40`) |
+| **Cevher, Malzeme & İksirler (22)** | `marble_24`, `copper_24`, `basalt_24`, `mushroom_24`, `coal_24`, `tin_24`, `iron_24`, `slag_24`, `bramit_24`, `ramtin_24`, `ingot_24`, `block_24`, `extract_24`, `liquor_24`, `salve_24`, `fuel_24`, `meat_24`, `tools_24`, `harness_24`, `beam_24`, `monument_24`, `runecore_24` | Yüzey kaynakları (`24 × 24`), derin cevherler, külçe/blok, imbik iksirleri ve et (`40 × 40`) |
 | **Açılış Sinematiği & Ana Menü** | `intro_sky.png`, `intro_ridge.png`, `intro_valley.png`, `intro_ledge.png`, `intro_sprites.png`, `logo_yugg_lord.png` | `1000 × 562` nearest-neighbor 16-bit hilal aylı gökyüzü, karanlık dağ sırtları geçişi, vadi sahnesi, ön plan kaya katmanı, vagon/fauna/obsidyen buton atlası (`512 × 256`) ve taş-bronz başlık (`378 × 220`) |
 
 ## Yazı tipleri
@@ -52,6 +52,8 @@ Proje kökünden JDK 21 ile çalıştırılabilen ses üreticileri:
 | `java tools/IntroMusic.java` | Açılış inişi ve ana menü döngüsü için senkronize uzak vurmalı davul (`intro_drums.wav`) ve tam gövdeli ritmik-melodik vurmalı (`intro_melody.wav`) katmanları |
 
 Birim kareleri Gemini ile üretilen `yugg_sheet_raw.jpg` ve `yugg_jobs_raw.jpg` (yeşil zemin) ile `fauna_sheet_raw.jpg` (macenta zemin) sayfalarından `java tools/SpriteSheet.java` ile kesilir. Yön, adım ve yumuşatma [UnitAnimator.java](../src/main/java/com/yugglord/preview/UnitAnimator.java) içindedir.
+
+Atölye yapısı ve ürün simgeleri Gemini ile üretilen `workshop_raw.jpg` ve `workshop_goods_raw.jpg` (macenta zemin) görsellerinden `java tools/KeyedSprites.java` ile kesilir.
 
 Alev, testere ve üç inşaat aşaması ayrı dosya değildir; [BuildingArt.java](../src/main/java/com/yugglord/preview/BuildingArt.java) bunları açılışta yapı görsellerinden üretir. Bir yapı görseli değişirse aynı dosyadaki alev ve baca konumları da güncellenmelidir; `BuildingArtTest` uyuşmazlığı yakalar.
 

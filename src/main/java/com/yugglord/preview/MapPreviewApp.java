@@ -2026,7 +2026,8 @@ public final class MapPreviewApp extends Playfield {
                 m.setTunnelResource(i,dropdown,getAvailableResourceAt(level,k));
             dropdown=-1;clicked=false;
         }
-        if(level<6 && button(t("hud.sBazaltBakir", (level+1), m.getEffectiveUpgradeBasaltCost(level), m.getEffectiveUpgradeCopperCost(level))+beams(MineManager.getUpgradeBeamCost(level)),x,y+38,174,30,GOLD)){
+        if(MineManager.getUpgradeBeamCost(level)>0)label(t("hud.madenKiris",level+1,MineManager.getUpgradeBeamCost(level)),x+150,y+2,SMALL,MINT);
+        if(level<6 && button(t("hud.sBazaltBakir", (level+1), m.getEffectiveUpgradeBasaltCost(level), m.getEffectiveUpgradeCopperCost(level)),x,y+38,174,30,GOLD)){
             int bc=m.getEffectiveUpgradeBasaltCost(level),cc=m.getEffectiveUpgradeCopperCost(level);
             if(!m.upgradeMineLevel(i,g.store))flash(MineManager.getUpgradeBeamCost(level)>0?t("hud.kirisGerekli",MineManager.getUpgradeBeamCost(level)):t("hud.yeterliBazaltVeBakir"));
             else {

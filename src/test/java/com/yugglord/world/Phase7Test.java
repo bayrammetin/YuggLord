@@ -354,7 +354,7 @@ public class Phase7Test {
         int home = site(g, Sites.HOME);
         int lizard = g.fauna.spawnTamedMount(Fauna.SPECIES_LIZARD, 34.5f, 34.5f);
         g.sites.count = java.util.Arrays.copyOf(g.sites.count, 7);
-        for (Object[] f : new Object[][]{{g.sites, "target"}, {g.sites, "priority"}, {g.store, "closedItems"}, {g.fauna, "cargoType"}, {g.fauna, "cargoAmount"}}) {
+        for (Object[] f : new Object[][]{{g.sites, "target"}, {g.sites, "priority"}, {g.store, "closedItems"}, {g.fauna, "cargoType"}, {g.fauna, "cargoAmount"}, {g.fauna, "harnessed"}, {g.people, "toolLife"}}) {
             java.lang.reflect.Field field = f[0].getClass().getDeclaredField((String) f[1]);
             field.setAccessible(true);
             field.set(f[0], null);

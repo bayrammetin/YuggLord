@@ -66,8 +66,20 @@ Bir Lord seç. Her yeni oyunun haritası farklıdır. **Tab** ile İşçiler pan
 1. **Yiyecek ve yapı malzemesi topla.** Mantar, mermer, bazalt ve bakır toplayıcıları ata. Acil ihtiyaç için yüzey kaynağına tıklayarak en fazla beş birim toplayabilirsin.
 2. **İlk sunudan sonra üretime başla.** **B** ile yapıyı seçip boş bir kareye yerleştir. Üretim işçisi ata. Dökümhanede dört birim cüruf birikirse atık sahası kur. Morya’nın istediği kurban için boşta bir Yugg ayırıp sunu panelindeki düğmeyi kullan.
 3. **Madeni geliştir.** **C** ile ilk mağaraya git. 15 mermer ve 15 bazalt harcayarak maden kur. Tüneldeki cevheri seç, tünele madenci ata ve İşçiler panelinden bir maden taşıyıcısı görevlendir.
-4. **Taşımayı hızlandır.** Cevheri maden taşıyıcıları ve evcil binekler depoya götürür. Mağara hayvanlarını 6 mantarla evcilleştir; binekler uygun işçilere kendiliğinden gider, görevlerini **P** ile açılan panelden değiştirebilirsin. **Güçlü Taşıyıcılar** ve **Hızlı Binekler** lütufları taşıma kapasitesini ve hızını artırır. Madene yakın ikinci bir depo yolu kısaltır. İmbiğe tıklayarak ürettiği ürünü değiştirebilirsin.
+4. **Taşımayı hızlandır.** Cevheri maden taşıyıcıları ve kaya kertenkeleleri depoya götürür. Mağara hayvanlarını 6 mantarla evcilleştir. Kaya kertenkelesi binicisiz yük hayvanıdır: madenden cevher çeker veya dolu depodan boş depoya ürün taşır. Taş böceği binektir, uygun işçiye kendiliğinden gider. Görevlerini **P** ile açılan panelden değiştirebilirsin. **Güçlü Taşıyıcılar** ve **Hızlı Hayvanlar** lütufları taşıma kapasitesini ve hızını artırır. Madene yakın ikinci bir depo yolu kısaltır. İmbiğe tıklayarak ürettiği ürünü değiştirebilirsin.
 5. **Koloniyi besle.** Mantar bağını kayalığa veya mağara yakınına kur. Mağara çevresindeki hayvanlara tıklayıp avlanabilir ya da onları yük taşımak için evcilleştirebilirsin. Konutlar yatak sayısını, tapınaklar itaati artırır.
+6. **Atölye kur.** Külçe, blok ve iksirlerden gelişmiş ürün yapar:
+
+   | Ürün | Ne işe yarar |
+   |---|---|
+   | Alet takımı | Toplayıcı ve madenciler depodan kendiliğinden alır, daha hızlı çalışır; zamanla eskir |
+   | Koşum | Kaya kertenkelesinin yükünü 15 birim artırır |
+   | Çelik kiriş | Madenin 5. ve 6. seviyesi ile deponun son seviyesi için gerekir; Korhan sunuda da ister |
+   | Oyma anıt taşı | Tapınağı yükseltir; Taşata sunuda da ister |
+   | Mantar özütü | Korkmuş Yugg'ı bir kerede sakinleştirir; Morya sunuda da ister |
+   | Rünlü çekirdek | Korhan'ın son sunusu |
+
+7. **Depoları ve üretimi ayarla.** **I** ile depo panelini aç. **Filtre** sekmesinde her deponun hangi ürünleri kabul edeceğini seçersin. **Zincir** sekmesi bir ürünün hangi adımda tıkandığını gösterir. Üretim yapısına tıklayınca stok hedefi ve öncelik verebilirsin; stok hedefe ulaşınca yapı durur.
 
 Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır (ilk sunudan sonra işleme ve 1 lütuf kartı, sonraki sunularda 3 karttan 1 lütuf seçimi). Altıncı sunuda yükselişe ulaştıktan sonra aynı dünyada oynamayı sürdürebilirsin.
 
@@ -77,7 +89,7 @@ Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır
 |---|---|
 | WASD veya yön tuşları, sol Shift | Kamerayı hareket ettir, hızlandır |
 | Fare tekerleği, M | Yakınlaştır veya uzaklaştır, makro görünüme geç |
-| Tab, B, I, P | İşçiler, inşa, depo, evcil binek yönetimi |
+| Tab, B, I, P | İşçiler, inşa, depo, evcil hayvan yönetimi |
 | C, N, Home | İlk mağara, son açılan bölgenin ilk mağarası, sunak |
 | H, G, L | Harita katmanını değiştir, ızgarayı aç/kapat, olay günlüğünü aç/kapat |
 | Boşluk, üst çubuk | Duraklat veya sürdür, 1× / 2× / 5× hız seç |
@@ -95,8 +107,8 @@ Metinler `assets/lang/tr.properties` ve `assets/lang/en.properties` dosyalarınd
 
 | PowerShell komutu | Sonuç |
 |---|---|
-| `.\run_tests.bat ci` | Grafik penceresi açmadan dokuz test sınıfını çalıştırır. LibGDX bağımlılıkları indirilmişse ekran sınıflarını da derler ve beş test sınıfını daha (animasyon, bina görselleri, ayarlar, dil, yazı tipleri) çalıştırır. JDK 21 yeterlidir. |
-| `.\run_preview.bat --check` | LibGDX ile altı oyun içi görüntü üretir (`build/view0.png` – `build/view5.png`). |
+| `.\run_tests.bat ci` | Grafik penceresi açmadan on test sınıfını çalıştırır. LibGDX bağımlılıkları indirilmişse ekran sınıflarını da derler ve beş test sınıfını daha (animasyon, bina görselleri, ayarlar, dil, yazı tipleri) çalıştırır. JDK 21 yeterlidir. |
+| `.\run_preview.bat --check` | LibGDX ile on bir oyun içi görüntü üretir (`build/view0.png` – `build/view10.png`). |
 | `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |
 | `.\package_windows.ps1` | JDK 21 içindeki `jpackage` ile `build/windows/YuggLord/YuggLord.exe` ve çalışma dosyalarını üretir. |
 | `./package_macos.sh` | macOS üzerinde `jpackage`, `codesign` ve `hdiutil` ile `YuggLord.app` ve `YuggLord-macOS-<arch>.dmg` üretir (`--arch arm64` veya `--arch x64`). |

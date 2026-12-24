@@ -126,6 +126,20 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 
 ---
 
+## Aşama 7: Atölyeler ve Gelişmiş Üretim (v0.6)
+*Amaç: Külçeden sonra da süren bir üretim zinciri kurmak ve lojistiğin denetimini oyuncuya vermek.*
+
+- [x] **7.1 — Depo Özelleştirme:** Depo başına ürün filtresi, hazır seçimler, yer kalmayan ürün uyarısı ve yanlış depodaki stokun taşınması.
+- [x] **7.2 — Yük Hayvanı:** Kaya kertenkelesi binicisiz yük taşır (maden → depo, depo → depo). Taş böceği binek olarak kalır.
+- [x] **7.3 — Atölye:** Beş yeni ürün ve mantar özütü tarifi; stok hedefi, yapı önceliği ve üretim zinciri ekranı.
+- [x] **7.4 — Ürünlerin Yeri:** Alet, koşum, çelik kiriş, tapınak yükseltmesi, sakinleştirici özüt ve yeni sunu kotaları.
+- [x] **7.5 — Denge ve Belgeler:** Üç lordla baştan sona otomatik oynanış, eski kayıt denemesi, İngilizce metinler ve belgeler.
+
+### Sonraki sürüm için düşünülenler
+- **Savaş donanımı:** Kılıç, kalkan ve zırh. Bugün savaş yalnızca avcılık, in temizleme ve kargaşadan ibaret olduğu için bu eşyalar, onları gerektiren bir tehditle (baskın, savunma, asker rolü) birlikte ele alınmalı.
+
+---
+
 ## Çalışma ve Doğrulama Kuralı
 
 1. Her alt-adım (`1.1`, `1.2`, vb.) başlamadan önce kapsamı netleştirilir; gerekirse ara fazlar (`1.1b`, `2.1b` gibi) eklenir.
