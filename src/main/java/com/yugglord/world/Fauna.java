@@ -274,7 +274,7 @@ public final class Fauna implements java.io.Serializable {
             if (mounts >= MAX_MOUNTS || !g.store.hasEnoughAcrossAll(RESOURCE_WILD_MUSHROOM, 6)) return false;
             order[i] = ORDER_TAME;
         } else {
-            if (g.store.getTotalRemainingSpaceAcrossAll() < 12) return false;
+            if (g.store.getRemainingSpaceFor(ITEM_MEAT) < 12) return false;
             order[i] = ORDER_HUNT;
         }
         return true;

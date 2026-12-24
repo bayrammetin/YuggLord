@@ -22,7 +22,7 @@ if exist build\lib\ready-1.13.1 (
     java -cp build\classes com.yugglord.preview.FontsTest
     if errorlevel 1 goto fail
 )
-for %%T in (world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest) do (
+for %%T in (world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest world.Phase7Test) do (
     java -cp build\classes com.yugglord.%%T
     if errorlevel 1 goto fail
 )

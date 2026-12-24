@@ -64,7 +64,7 @@ public final class MapPreviewApp extends Playfield {
     private final int eventY=68;
     private String[] eventBodyLines={},eventEffectLines={};
     private boolean minimapCollapsed,minimapDragging,logExpanded=true;
-    private int lastSeenLogSerial,stockTab;
+    private int lastSeenLogSerial,stockTab,stockPage;
     private final int[] minimapBounds=new int[4];
     private final String[] bottleneckMsgs=new String[6];
     private final byte[] bottleneckTones=new byte[6];
@@ -635,6 +635,7 @@ public final class MapPreviewApp extends Playfield {
                 focus(32,32);tile=16;mode=2;open(0);
             }
             case 4 -> {tile=43;grid=false;mode=0;open(HELP);}
+            case 5 -> {selected=0;stockTab=2;open(STOCK);}
             default -> Gdx.app.exit();
         }
     }
@@ -1634,8 +1635,9 @@ public final class MapPreviewApp extends Playfield {
         int bnCount=g.collectBottlenecks(bottleneckMsgs,bottleneckTones);
         String ecoTabLabel=bnCount>0?(t("hud.ekonomi", bnCount)):t("hud.ekonomiDarbogaz");
         int ecoTabColor=bnCount>0?(bottleneckTones[0]==Game.EVENT_TONE_RED?RED:GOLD):MINT;
-        if(button(t("hud.stokAkis"),x,y,184,28,stockTab==0?GOLD:TEXT,stockTab==0))stockTab=0;
-        if(button(ecoTabLabel,x+192,y,184,28,stockTab==1?ecoTabColor:(bnCount>0?ecoTabColor:TEXT),stockTab==1))stockTab=1;
+        if(button(t("hud.stok"),x,y,96,28,stockTab==0?GOLD:TEXT,stockTab==0))stockTab=0;
+        if(button(t("hud.filtre"),x+104,y,96,28,stockTab==2?GOLD:TEXT,stockTab==2))stockTab=2;
+        if(button(ecoTabLabel,x+208,y,168,28,stockTab==1?ecoTabColor:(bnCount>0?ecoTabColor:TEXT),stockTab==1))stockTab=1;
         int ty0=y+36;
 
         if(stockTab==1){
@@ -1709,6 +1711,7 @@ public final class MapPreviewApp extends Playfield {
             if(button(">",x+315,ty0-4,26,26,TEXT))selected=(slot+1)%s.getStorageCount();
             if(button(t("hud.git"),x+344,ty0-4,32,26,GOLD))focus(s.getStorageWorldX(selected),s.getStorageWorldY(selected));
         }
+        if(stockTab==2){storageFilter(x,ty0+32,selected);return;}
         bar(x,ty0+25,innerW,isBuilt?s.getTotalStoredInSlot(slot):s.buildProgressPercent(slot),isBuilt?s.getCapacity(slot):100,isBuilt?MINT:GOLD);
         int rowY=ty0+40;
         if(!isBuilt){
@@ -1747,11 +1750,15 @@ public final class MapPreviewApp extends Playfield {
             label(t("hud.darbogazYokAkisDengeli"),x+18,sumY+2,SMALL,MINT);
         }
         if(hit(x-2,sumY,innerW+4,24)){stockTab=1;return;}
-        int j=0;
-        for(byte i=1;i<MAX_ITEM_TYPES;i++){
+        int kinds=0;
+        for(byte i=1;i<=LAST_ITEM;i++)if(s.getTotalStoredAcrossAll(i)>0)kinds++;
+        int pages=Math.max(1,(kinds+STOCK_PAGE-1)/STOCK_PAGE);
+        stockPage=Math.min(stockPage,pages-1);
+        int j=0,skip=stockPage*STOCK_PAGE;
+        for(byte i=1;i<=LAST_ITEM && j<STOCK_PAGE;i++){
             int n=s.getStoredAmount(slot,i);
             int all=s.getTotalStoredAcrossAll(i);
-            if(all<=0)continue;
+            if(all<=0 || skip-->0)continue;
             int a=x+(j%2)*191,b=ty0+128+(j/2)*40;
             skin.drawInsetSlot(batch,h,a-2,b-2,185,35);
             if(art.goods[i]!=null) icon(art.goods[i],a+2,b+4,24);
@@ -1768,7 +1775,43 @@ public final class MapPreviewApp extends Playfield {
             }
             j++;
         }
-        label(t("hud.uruneTiklayarakSeciliDepodan"),x,ty0+382,SMALL,MUTED);
+        if(pages>1){
+            if(button("<",x+innerW-94,ty0+376,26,26,TEXT))stockPage=(stockPage+pages-1)%pages;
+            center((stockPage+1)+" / "+pages,x+innerW-47,ty0+380,SMALL,GOLD);
+            if(button(">",x+innerW-26,ty0+376,26,26,TEXT))stockPage=(stockPage+1)%pages;
+        }
+        label(truncateToWidth(t("hud.uruneTiklayarakSeciliDepodan"),SMALL,pages>1?innerW-104:innerW),x,ty0+382,SMALL,MUTED);
+    }
+    private static final int STOCK_PAGE=12;
+    private static final String[] PRESETS=Lang.list("hud.filtreHepsi","hud.filtreCevher","hud.filtreYiyecek","hud.filtreMamul");
+
+    /** Seçili deponun hangi ürünleri kabul edeceği. */
+    private void storageFilter(int x,int y,int slot){
+        StorageManager s=g.store;
+        for(int p=0;p<StorageManager.PRESET_COUNT;p++){
+            boolean on=s.matchesPreset(slot,p);
+            if(button(PRESETS[p],x+p*95,y,91,28,on?GOLD:TEXT,on)){
+                int kept=s.applyPreset(slot,p);
+                if(kept>0)flash(t("hud.filtreAcikKaldi",kept));
+            }
+        }
+        int j=0;
+        for(byte k=1;k<=LAST_ITEM;k++){
+            if(!StorageManager.isStorable(k))continue;
+            int a=x+(j%2)*191,b=y+38+(j/2)*26;
+            j++;
+            boolean open=s.accepts(slot,k);
+            skin.drawInsetSlot(batch,h,a-2,b-1,185,25);
+            box(a+4,b+6,11,11,open?MINT:MUTED);
+            if(!open)box(a+6,b+8,7,7,0x14181f);
+            if(art.goods[k]!=null)icon(art.goods[k],a+21,b+1,20);
+            int n=s.getStoredAmount(slot,k);
+            String amount=n>0?""+n:"";
+            label(truncateToWidth(getResourceDisplayName(k),SMALL,96),a+46,b+2,SMALL,open?TEXT:MUTED);
+            label(amount,a+178-width(amount,SMALL),b+2,SMALL,open?GOLD:RED);
+            if(hit(a-2,b-1,185,25) && !s.setAccepts(slot,k,!open))flash(t("hud.filtreSonDepo",getResourceDisplayName(k)));
+        }
+        label(t("hud.filtreAciklama"),x,y+38+((j+1)/2)*26+4,SMALL,MUTED);
     }
 
     private void site(int x,int y){

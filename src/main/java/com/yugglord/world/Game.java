@@ -184,7 +184,7 @@ public final class Game implements Serializable {
         for (byte k=1; k<MAX_ITEM_TYPES; k++) {
             int n = mines.getReserveAmount(mine,k);
             int stored = store.getTotalStoredAcrossAll(k);
-            if (n == 0 || stored >= stockLimit(k)) continue;
+            if (n == 0 || stored >= stockLimit(k) || store.getRemainingSpaceFor(k) == 0) continue;
             if (demand.remaining(k) > stored) return k;
             if (n > amount) { best = k; amount = n; }
         }
@@ -596,6 +596,11 @@ public final class Game implements Serializable {
             outMessages[n] = t("game.depolar90DoluKapasite");
             outTones[n++] = EVENT_TONE_GOLD;
         }
+        byte blocked = remSpace == 0 ? RESOURCE_NONE : itemWithoutSpace();
+        if (n < max && blocked != RESOURCE_NONE) {
+            outMessages[n] = t("game.urunIcinYerYok", getResourceDisplayName(blocked));
+            outTones[n++] = EVENT_TONE_RED;
+        }
         int noFuel = 0, slagJam = 0, activeWorkshops = 0;
         int slagLimit = Sites.slagLimit(this);
         for (int i = 0; i < sites.size; i++) {
@@ -670,6 +675,28 @@ public final class Game implements Serializable {
         }
         return n;
     }
+
+    /** Koloninin topladığı, kazdığı veya ürettiği hâlde kabul eden depolarda yeri kalmayan ilk ürün. */
+    public byte itemWithoutSpace() {
+        for (byte k = 1; k <= LAST_ITEM; k++) {
+            if (StorageManager.isStorable(k) && store.getRemainingSpaceFor(k) == 0 && isProduced(k)) return k;
+        }
+        return RESOURCE_NONE;
+    }
+
+    private boolean isProduced(byte item) {
+        for (byte role = JOB_GATHER_COPPER; role <= JOB_GATHER_MUSHROOM; role++) {
+            if (YuggColonyManager.jobToResourceType(role) == item && people.getJobCount(role) > 0) return true;
+        }
+        for (int i = 0; i < sites.size; i++) {
+            if (sites.built[i] && !sites.paused[i] && sites.product[i] == item) return true;
+        }
+        for (int m = 0; m < mines.getMineCount(); m++) {
+            if (mines.getReserveAmount(m, item) > 0) return true;
+        }
+        return item == ITEM_MEAT && people.getJobCount(JOB_HUNTER) > 0;
+    }
+
     public int beds() {
         int extraPerHome = demand.hasBlessing(Blessings.SANCTUARY_HYMN) ? 6 : 0;
         return demand.lord == DivineDemand.LORD_TASATA

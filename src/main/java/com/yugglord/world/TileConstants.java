@@ -54,7 +54,8 @@ public final class TileConstants {
     public static final byte ITEM_BRONZE = 18;               // Bronz (Bakır + Kalay alaşımı)
     public static final byte ITEM_STEEL = 19;                // Çelik (Demir + Kömür alaşımı)
     public static final byte ITEM_ANCIENT_ALLOY = 20;        // Kadim Alaşım (Bramit + Ramtin alaşımı)
-    public static final int MAX_ITEM_TYPES = 24;             // İlkel dizi boyutu için üst sınır
+    public static final byte LAST_ITEM = ITEM_ANCIENT_ALLOY; // Tanımlı son ürün
+    public static final int MAX_ITEM_TYPES = 40;             // İlkel dizi boyutu için üst sınır
 
     // --- MAĞARA (CAVE) VE 6 SEVİYELİ TÜNELLİ MADEN (MINE) KURALLARI ---
     // Başlangıç Chunk'ında (0,0) her zaman 1 doğal mağara bulunur.

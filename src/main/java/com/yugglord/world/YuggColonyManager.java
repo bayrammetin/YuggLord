@@ -361,7 +361,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 int t = s.type[b];
                 if (!s.built[b] || s.paused[b] || !Sites.works(t) || s.slag[b] >= slagLimit) continue;
                 byte prod = s.product[b];
-                if (s.outBuf[b] > 0 && g.store.getTotalRemainingSpaceAcrossAll() > 0) {
+                if (s.outBuf[b] > 0 && g.store.getRemainingSpaceFor(prod) > 0) {
                     station[i] = b;
                     timerTicks[i] = craftDurationTicks(g, t, prod);
                     break;
@@ -387,7 +387,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 }
                 if (resA != RESOURCE_NONE && missingA > 0 && !g.store.hasEnoughAcrossAll(resA, missingA)) continue;
                 if (resB != RESOURCE_NONE && missingB > 0 && !g.store.hasEnoughAcrossAll(resB, missingB)) continue;
-                if (resA == RESOURCE_NONE && g.store.getTotalRemainingSpaceAcrossAll() < 1) continue;
+                if (g.store.getRemainingSpaceFor(prod) < 1) continue;
                 station[i] = b;
                 timerTicks[i] = craftDurationTicks(g, t, prod);
                 break;
@@ -476,7 +476,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         boolean inputsReady = (resA == RESOURCE_NONE || s.inA[b] >= needA)
                 && (resB == RESOURCE_NONE || s.inB[b] >= needB)
                 && (needFuel == 0 || s.fuelBuf[b] >= needFuel);
-        if (s.outBuf[b] > 0 && g.store.getTotalRemainingSpaceAcrossAll() > 0
+        if (s.outBuf[b] > 0 && g.store.getRemainingSpaceFor(prod) > 0
                 && (s.outBuf[b] >= Sites.OUTPUT_BUFFER_CAP || !inputsReady)) {
             targetTileX[i] = s.x[b];
             targetTileY[i] = s.y[b];
@@ -1023,7 +1023,7 @@ public final class YuggColonyManager implements java.io.Serializable {
             if (tame) {
                 if (!g.store.hasEnoughAcrossAll(RESOURCE_WILD_MUSHROOM, 6)) continue;
             } else {
-                if (g.store.getTotalRemainingSpaceAcrossAll() < meatYield) continue;
+                if (g.store.getRemainingSpaceFor(ITEM_MEAT) < meatYield) continue;
             }
             int dx = g.fauna.x[a] - wx, dy = g.fauna.y[a] - wy;
             int d2 = dx * dx + dy * dy;
@@ -1086,7 +1086,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         // 2) Atanmış Avcı/Bakıcı Yugg ise ve koloni et stoku limitin altındaysa otomatik avlan
         if (allowAutoHunt
                 && g.store.getTotalStoredAcrossAll(ITEM_MEAT) < g.stockLimit(ITEM_MEAT)
-                && g.store.getTotalRemainingSpaceAcrossAll() >= meatYield) {
+                && g.store.getRemainingSpaceFor(ITEM_MEAT) >= meatYield) {
             for (int a = 0; a < g.fauna.size; a++) {
                 if (g.fauna.respawn[a] != 0 || g.fauna.order[a] != Fauna.ORDER_NONE) continue;
                 if (isAnimalClaimed(a, i)) continue;
@@ -1847,7 +1847,7 @@ public final class YuggColonyManager implements java.io.Serializable {
 
             // 2) Eğer Yugg'un sırtında yük varsa ve görevi Sunak Taşıyıcısı DEĞİLSE -> Önce Depoya bırakmalı
             if (carriedItemAmount[i] > 0 && (role != JOB_HAUL_TO_ALTAR || (game != null && game.demand.remaining(carriedItemType[i]) == 0))) {
-                int storageSlot = storageManager.findNearestStorageWithSpace((int) tilePosX[i], (int) tilePosY[i]);
+                int storageSlot = storageManager.findDropSlot((int) tilePosX[i], (int) tilePosY[i], carriedItemType[i]);
                 if (storageSlot >= 0) {
                     targetStorageSlot[i] = storageSlot;
                     targetTileX[i] = storageManager.getStorageWorldX(storageSlot);
@@ -1957,9 +1957,29 @@ public final class YuggColonyManager implements java.io.Serializable {
                 }
                 states[i] = STATE_IDLE_WANDER;
             }
-        } else {
+        } else if (!relocateMisplaced(i, storageManager)) {
             updateIdleWander(i, altar.worldX, altar.worldY, currentTick);
         }
+    }
+
+    /** Madende iş yokken filtresi değişen depodaki eski stoku ürünü kabul eden depoya taşır. */
+    private boolean relocateMisplaced(int i, StorageManager store) {
+        int slot = store.findMisplacedSlot((int) tilePosX[i], (int) tilePosY[i]);
+        if (slot < 0) return false;
+        targetStorageSlot[i] = slot;
+        targetTileX[i] = store.getStorageWorldX(slot);
+        targetTileY[i] = store.getStorageWorldY(slot);
+        states[i] = STATE_WALK_TO_STORAGE_PICKUP;
+        if (moveTowardsTarget(i)) {
+            byte item = store.misplacedItem(slot);
+            int taken = store.withdraw(slot, item, Math.min(capacity(i, activeGame), store.getRemainingSpaceFor(item)));
+            if (taken > 0) {
+                carriedItemType[i] = item;
+                carriedItemAmount[i] = (short) taken;
+                states[i] = STATE_WALK_TO_STORAGE_DROP;
+            }
+        }
+        return true;
     }
 
     private void updateGatherer(int i, byte desiredResource, WorldGrid world,
@@ -2046,7 +2066,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 states[i] = STATE_IDLE_WANDER;
             }
         } else {
-            int storageSlot = storageManager.findNearestStorageWithSpace((int) tilePosX[i], (int) tilePosY[i]);
+            int storageSlot = storageManager.findNearestStorageFor((int) tilePosX[i], (int) tilePosY[i], desiredResource);
             if (storageSlot >= 0 && findNearestSurfaceResource(i, desiredResource, world)) {
                 states[i] = STATE_WALK_TO_RESOURCE;
             } else {

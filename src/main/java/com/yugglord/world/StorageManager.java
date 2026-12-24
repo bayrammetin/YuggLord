@@ -40,6 +40,8 @@ public final class StorageManager implements java.io.Serializable {
     // Düzleştirilmiş 1D stok dizisi: [slot * MAX_ITEM_TYPES + itemType]
     private int[] inventory = new int[MAX_STORAGE_BUILDINGS * MAX_ITEM_TYPES];
     private int[] tempTransfer = new int[MAX_ITEM_TYPES];
+    /** Deponun kabul etmediği ürünler (bit = ürün türü). Eski kayıtta yoktur; sıfır her şeyi kabul eder. */
+    private long[] closedItems = new long[MAX_STORAGE_BUILDINGS];
     private int[] flowIn = new int[FLOW_BUCKETS * MAX_ITEM_TYPES];
     private int[] flowOut = new int[FLOW_BUCKETS * MAX_ITEM_TYPES];
     private int flowBucketIndex;
@@ -83,10 +85,134 @@ public final class StorageManager implements java.io.Serializable {
             flowTotalTicks = Math.max(0, Math.min(FLOW_WINDOW_TICKS, flowTotalTicks));
         }
         if (paidCost == null || paidCost.length != MAX_STORAGE_BUILDINGS) paidCost = new short[MAX_STORAGE_BUILDINGS];
+        if (closedItems == null || closedItems.length != MAX_STORAGE_BUILDINGS) closedItems = new long[MAX_STORAGE_BUILDINGS];
         suppressFlowTracking = false;
         capacityBonusPct = Math.max(0, Math.min(200, capacityBonusPct));
         upgradeDiscountPct = Math.max(0, Math.min(75, upgradeDiscountPct));
         buildDiscountPct = Math.max(0, Math.min(75, buildDiscountPct));
+    }
+
+    // --- DEPO FİLTRESİ (Aşama 7.1) ---
+    public static final int PRESET_ALL = 0, PRESET_ORE = 1, PRESET_FOOD = 2, PRESET_GOODS = 3, PRESET_COUNT = 4;
+
+    /** Depolarda tutulabilen ürünler; cüruf yalnızca atık sahasına gider. */
+    public static boolean isStorable(byte item) {
+        return item > RESOURCE_NONE && item != ITEM_SLAG && item <= LAST_ITEM;
+    }
+
+    static int presetOf(byte item) {
+        return switch (item) {
+            case RESOURCE_WILD_MUSHROOM, ITEM_MEAT -> PRESET_FOOD;
+            case RESOURCE_MARBLE, RESOURCE_COPPER, RESOURCE_BASALT, RESOURCE_COAL, RESOURCE_TIN,
+                    RESOURCE_IRON, RESOURCE_BRAMIT, RESOURCE_RAMTIN -> PRESET_ORE;
+            default -> PRESET_GOODS;
+        };
+    }
+
+    public boolean accepts(int slot, byte item) {
+        checkSlot(slot);
+        return (closedItems[slot] >>> item & 1L) == 0;
+    }
+
+    private boolean acceptedElsewhere(int slot, byte item) {
+        for (int s = 0; s < storageCount; s++) {
+            if (s != slot && built[s] && accepts(s, item)) return true;
+        }
+        return false;
+    }
+
+    /** Ürünü bu depoda açar veya kapatır. Kabul eden son tamamlanmış depo kapatılamaz; o zaman false döner. */
+    public boolean setAccepts(int slot, byte item, boolean open) {
+        checkSlot(slot);
+        if (!isStorable(item)) return false;
+        if (!open && built[slot] && accepts(slot, item) && !acceptedElsewhere(slot, item)) return false;
+        if (open) closedItems[slot] &= ~(1L << item);
+        else closedItems[slot] |= 1L << item;
+        return true;
+    }
+
+    /** Hazır seçimi uygular; başka deposu olmayan ürünler açık kalır. Açık kalan bu ürünlerin sayısını döner. */
+    public int applyPreset(int slot, int preset) {
+        checkSlot(slot);
+        int kept = 0;
+        for (byte k = 1; k <= LAST_ITEM; k++) {
+            if (!isStorable(k)) continue;
+            if (!setAccepts(slot, k, preset == PRESET_ALL || presetOf(k) == preset)) kept++;
+        }
+        return kept;
+    }
+
+    /** Deponun kabul listesi bu hazır seçimle birebir aynı mı? */
+    public boolean matchesPreset(int slot, int preset) {
+        for (byte k = 1; k <= LAST_ITEM; k++) {
+            if (isStorable(k) && accepts(slot, k) != (preset == PRESET_ALL || presetOf(k) == preset)) return false;
+        }
+        return true;
+    }
+
+    /** Ürünü kabul eden depolardaki toplam boş yer. */
+    public int getRemainingSpaceFor(byte item) {
+        int sum = 0;
+        for (int s = 0; s < storageCount; s++) {
+            if (accepts(s, item)) sum += getRemainingSpace(s);
+        }
+        return sum;
+    }
+
+    /** Ürünü kabul eden, boş yeri olan en yakın depo (yoksa -1). */
+    public int findNearestStorageFor(int fromWx, int fromWy, byte item) {
+        return nearestWithSpace(fromWx, fromWy, item);
+    }
+
+    /**
+     * Eldeki yükün bırakılacağı depo: önce ürünü kabul edenler. Hepsi doluysa yer bulunan en yakın depo;
+     * işçi yükle beklemez, malzeme kaybolmaz. Yanlış yerdeki stok sonradan taşınır.
+     */
+    public int findDropSlot(int fromWx, int fromWy, byte item) {
+        int slot = nearestWithSpace(fromWx, fromWy, item);
+        return slot >= 0 ? slot : nearestWithSpace(fromWx, fromWy, RESOURCE_NONE);
+    }
+
+    /** İçinde artık kabul etmediği ve başka depoya taşınabilecek ürün bulunan en yakın depo (yoksa -1). */
+    public int findMisplacedSlot(int fromWx, int fromWy) {
+        int best = -1, bestDistSq = Integer.MAX_VALUE;
+        for (int s = 0; s < storageCount; s++) {
+            if (closedItems[s] == 0 || misplacedItem(s) == RESOURCE_NONE) continue;
+            int dx = worldX[s] - fromWx, dy = worldY[s] - fromWy, d2 = dx * dx + dy * dy;
+            if (d2 < bestDistSq) {
+                bestDistSq = d2;
+                best = s;
+            }
+        }
+        return best;
+    }
+
+    public byte misplacedItem(int slot) {
+        checkSlot(slot);
+        if (closedItems[slot] == 0 || !built[slot]) return RESOURCE_NONE;
+        for (byte k = 1; k <= LAST_ITEM; k++) {
+            if (!accepts(slot, k) && getStoredAmount(slot, k) > 0 && getRemainingSpaceFor(k) > 0) return k;
+        }
+        return RESOURCE_NONE;
+    }
+
+    /** Depolar arası taşımada stok el değiştirmez; üretim ve tüketim sayılmaz. */
+    int moveOut(int slot, byte item, int amount) {
+        suppressFlowTracking = true;
+        try {
+            return withdraw(slot, item, amount);
+        } finally {
+            suppressFlowTracking = false;
+        }
+    }
+
+    int moveIn(int slot, byte item, int amount) {
+        suppressFlowTracking = true;
+        try {
+            return deposit(slot, item, amount);
+        } finally {
+            suppressFlowTracking = false;
+        }
     }
 
     public void resetFlow() {
@@ -283,6 +409,7 @@ public final class StorageManager implements java.io.Serializable {
         marbleNeed[slot] = 0;
         basaltNeed[slot] = 0;
         workNeed[slot] = 0;
+        closedItems[slot] = 0;
 
         chunk.setSurfaceResource(lx, ly, RESOURCE_NONE, (short) 0);
         chunk.setBuildingEntity(lx, ly, STORAGE_ENTITY_ID_BASE + slot);
@@ -360,6 +487,7 @@ public final class StorageManager implements java.io.Serializable {
             basaltNeed[slot] = basaltNeed[last];
             workNeed[slot] = workNeed[last];
             paidCost[slot] = paidCost[last];
+            closedItems[slot] = closedItems[last];
             int lastBase = last * MAX_ITEM_TYPES;
             for (int k = 0; k < MAX_ITEM_TYPES; k++) {
                 inventory[baseIdx + k] = inventory[lastBase + k];
@@ -377,6 +505,13 @@ public final class StorageManager implements java.io.Serializable {
         basaltNeed[last] = 0;
         workNeed[last] = 0;
         paidCost[last] = 0;
+        closedItems[last] = 0;
+        // Yıkılan depo bir ürünün son deposuysa en yakın depo onu kabul etmeye başlar
+        for (byte k = 1; k <= LAST_ITEM; k++) {
+            if (!isStorable(k) || acceptedElsewhere(-1, k)) continue;
+            int near = nearestBuilt(wx, wy);
+            if (near >= 0) closedItems[near] &= ~(1L << k);
+        }
 
         // Yıkılan deponun içindeki stokları kalan en yakın depolara aktar (iç aktarım üretim akışına sayılmaz)
         suppressFlowTracking = true;
@@ -540,7 +675,7 @@ public final class StorageManager implements java.io.Serializable {
     }
 
     /**
-     * Verilen koordinata en yakın boş yeri olan depolara sırayla ürün yerleştirir.
+     * Verilen koordinata en yakın boş yeri olan depolara sırayla ürün yerleştirir; önce ürünü kabul edenleri doldurur.
      *
      * @return Gerçekte depolara eklenebilen toplam miktar.
      */
@@ -550,7 +685,7 @@ public final class StorageManager implements java.io.Serializable {
         }
         int remaining = amount;
         while (remaining > 0) {
-            int slot = findNearestStorageWithSpace(fromWx, fromWy);
+            int slot = findDropSlot(fromWx, fromWy, itemType);
             if (slot < 0) {
                 break;
             }
@@ -600,10 +735,28 @@ public final class StorageManager implements java.io.Serializable {
      * Verilen dünya koordinatına en yakın ve boş kapasitesi bulunan Depo slotunu döner (Yoksa -1).
      */
     public int findNearestStorageWithSpace(int fromWx, int fromWy) {
+        return nearestWithSpace(fromWx, fromWy, RESOURCE_NONE);
+    }
+
+    private int nearestBuilt(int fromWx, int fromWy) {
+        int best = -1, bestDistSq = Integer.MAX_VALUE;
+        for (int s = 0; s < storageCount; s++) {
+            if (!built[s]) continue;
+            int dx = worldX[s] - fromWx, dy = worldY[s] - fromWy, d2 = dx * dx + dy * dy;
+            if (d2 < bestDistSq) {
+                bestDistSq = d2;
+                best = s;
+            }
+        }
+        return best;
+    }
+
+    /** @param item RESOURCE_NONE ise filtreye bakılmaz */
+    private int nearestWithSpace(int fromWx, int fromWy, byte item) {
         int bestSlot = -1;
         int bestDistSq = Integer.MAX_VALUE;
         for (int s = 0; s < storageCount; s++) {
-            if (getRemainingSpace(s) <= 0) {
+            if (getRemainingSpace(s) <= 0 || !accepts(s, item)) {
                 continue;
             }
             int dx = worldX[s] - fromWx;
