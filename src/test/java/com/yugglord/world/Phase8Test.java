@@ -261,6 +261,10 @@ public class Phase8Test {
         check(!g.sites.upgrade(g, s), "Kumaş yoksa konut yükselmez");
         g.store.deposit(0, ITEM_CLOTH, 8);
         check(g.sites.upgrade(g, s) && g.beds() == beds + 6 && stock(g, ITEM_CLOTH) == 0, "Kumaş konuta yatak ekler");
+        g.store.deposit(0, ITEM_CLOTH, 12);
+        check(!g.sites.upgrade(g, s) && stock(g, ITEM_CLOTH) == 12, "Son kat post da ister");
+        g.store.deposit(0, ITEM_HIDE, 4);
+        check(g.sites.upgrade(g, s) && g.beds() == beds + 12 && stock(g, ITEM_HIDE) == 0, "Post son katı açar");
     }
 
     private static int mineOf(Game g) {
@@ -362,6 +366,100 @@ public class Phase8Test {
         check(none.fauna.getCargoAmount(0) == 0 && none.mines.getReserveAmount(m, RESOURCE_COAL) == 200, "Her yer kapalıysa kervan çıkmaz");
     }
 
+    private static int find(Game g, byte species) {
+        for (int a = 0; a < g.fauna.size; a++) if (g.fauna.animalSpecies(a) == species) return a;
+        throw new AssertionError("İri hayvan yok: " + species);
+    }
+
+    /** İri hayvan evcilleşmez; takımsız avı uzun ve yorucudur, leşi parça parça depoya taşınır. */
+    private static void beasts() throws Exception {
+        Game g = new Game(0);
+        int bull = find(g, Fauna.SPECIES_BULL), bear = find(g, Fauna.SPECIES_BEAR);
+        for (int a : new int[]{bull, bear}) {
+            check(!Pathfinder.isHardObstacle(g.world, g.fauna.x[a], g.fauna.y[a]), "Hayvan yürünebilir yerde");
+            check(Math.max(Math.abs(g.fauna.x[a] - 32), Math.abs(g.fauna.y[a] - 32)) >= 14, "Hayvan sunaktan uzakta");
+            check(!g.fauna.interact(g, a, true) && g.fauna.order[a] == Fauna.ORDER_NONE, "İri hayvan evcilleşmez");
+        }
+        check(new Game(0).fauna.x[bull] == g.fauna.x[bull], "Yeri rastgele değil");
+        g.store.withdrawAcrossAll(ITEM_MEAT, stock(g, ITEM_MEAT));
+        for (int k = 0; k < 2; k++) g.people.assignIdleWorkerToJob(JOB_HUNTER);
+        for (int a = 0; a < g.fauna.size; a++) if (!g.fauna.isBeast(a)) g.fauna.respawn[a] = 100000;
+        calmRun(g, 1500);
+        check(!g.fauna.hasCarcass(bull) && !g.fauna.hasCarcass(bear) && stock(g, ITEM_MEAT) == 0, "Takım yokken iri hayvana kendiliğinden gidilmez");
+        check(g.fauna.interact(g, bull, false), "Av emri verilir");
+        int worked = 0;
+        Game mid = null;
+        for (int t = 0; t < 4000 && !g.fauna.hasCarcass(bull); t++) {
+            calmRun(g, 1);
+            if (g.fauna.engaged[bull]) worked++;
+        }
+        check(g.fauna.hasCarcass(bull) && worked >= YuggColonyManager.BEAST_HUNT_TICKS - 2, "Takımsız av uzun sürer: " + worked);
+        mid = reload(g);
+        for (Game each : new Game[]{g, mid}) {
+            for (int t = 0; t < 6000 && (stock(each, ITEM_MEAT) < 45 || stock(each, ITEM_HIDE) < 8); t++) {
+                calmRun(each, 1);
+                int held = 0;
+                for (int i = 0; i < each.people.getYuggCount(); i++) if (each.people.getCarriedItemType(i) == ITEM_MEAT) held += each.people.getCarriedItemAmount(i);
+                check(stock(each, ITEM_MEAT) + held + each.fauna.getCarcassMeat(bull) == 45, "Av eti kaybolmaz");
+            }
+            check(stock(each, ITEM_MEAT) == 45 && stock(each, ITEM_HIDE) == 8 && !each.fauna.hasCarcass(bull), "Bütün av depoya gelir: " + stock(each, ITEM_MEAT) + " / " + stock(each, ITEM_HIDE));
+        }
+        for (int t = 0; t < Fauna.BEAST_RESPAWN + 10 && g.fauna.respawn[bull] != 0; t++) g.fauna.tick(g);
+        check(g.fauna.respawn[bull] == 0, "Leş toplanınca yeni hayvan gelir");
+
+        // v0.6 kaydında iri hayvan yoktur; açılınca bölgelere yerleşir
+        Game old = new Game(0);
+        old.fauna.size -= 2;
+        for (String f : new String[]{"beast", "carcassMeat", "carcassHide"}) {
+            java.lang.reflect.Field field = Fauna.class.getDeclaredField(f);
+            field.setAccessible(true);
+            field.set(old.fauna, null);
+        }
+        java.lang.reflect.Field placed = Fauna.class.getDeclaredField("beastsPlaced");
+        placed.setAccessible(true);
+        placed.setBoolean(old.fauna, false);
+        Game opened = reload(old);
+        int before = opened.fauna.size;
+        opened.tick();
+        opened.tick();
+        check(opened.fauna.size == before + 2 && opened.fauna.isBeast(find(opened, Fauna.SPECIES_BEAR)), "Eski kayda iri hayvanlar bir kez eklenir");
+    }
+
+    private static void gearedHunt() {
+        Game g = advanced(0);
+        int bear = find(g, Fauna.SPECIES_BEAR), bull = find(g, Fauna.SPECIES_BULL);
+        g.store.withdrawAcrossAll(RESOURCE_COPPER, stock(g, RESOURCE_COPPER));
+        for (int a = 0; a < g.fauna.size; a++) if (a != bear) g.fauna.respawn[a] = 100000;
+        g.store.deposit(0, ITEM_HUNT_GEAR, 2);
+        g.people.assignIdleWorkerToJob(JOB_HUNTER);
+        boolean fetched = false;
+        for (int t = 0; t < 4000 && !fetched; t++) {
+            calmRun(g, 1);
+            for (int i = 0; i < g.people.getYuggCount(); i++) fetched |= g.people.getCarriedItemType(i) == ITEM_HUNT_GEAR;
+        }
+        check(fetched && stock(g, ITEM_HUNT_GEAR) == 1, "Avcı takımı depodan alır");
+        g.people.unassignWorkerFromJob(JOB_HUNTER);
+        calmRun(g, 600);
+        check(stock(g, ITEM_HUNT_GEAR) == 2, "Vazgeçilen avın takımı depoya döner");
+        g.people.assignIdleWorkerToJob(JOB_HUNTER);
+        int worked = 0;
+        for (int t = 0; t < 4000 && !g.fauna.hasCarcass(bear); t++) {
+            calmRun(g, 1);
+            if (g.fauna.engaged[bear]) worked++;
+        }
+        check(g.fauna.hasCarcass(bear) && worked <= YuggColonyManager.GEARED_HUNT_TICKS + 2 && stock(g, ITEM_HUNT_GEAR) == 1, "Takım avı kısaltır ve harcanır: " + worked);
+
+        int s = finishedSite(g, Sites.WORKSHOP);
+        check(g.sites.setProduct(g, s, ITEM_HUNT_GEAR) && Sites.inputA(Sites.WORKSHOP, ITEM_HUNT_GEAR) == ITEM_CHITIN
+                && Sites.inputB(Sites.WORKSHOP, ITEM_HUNT_GEAR) == ITEM_HIDE, "Atölye av takımı yapar");
+        g.store.deposit(0, ITEM_CHITIN, 4);
+        g.store.deposit(0, ITEM_HIDE, 2);
+        g.people.unassignWorkerFromJob(JOB_HUNTER);
+        g.people.assignIdleWorkerToJob(JOB_CRAFTER);
+        calmRun(g, 2500);
+        check(stock(g, ITEM_HUNT_GEAR) == 3, "Kitin ve posttan takım yapılır: " + stock(g, ITEM_HUNT_GEAR));
+    }
+
     public static void main(String[] args) throws Exception {
         Files.createDirectories(Path.of("build"));
         shapes();
@@ -374,6 +472,8 @@ public class Phase8Test {
         homeUpgrade();
         caravan();
         caravanPlaces();
+        beasts();
+        gearedHunt();
         System.out.println("Phase8Test: " + tests + " kontrol geçti.");
     }
 }

@@ -11,6 +11,10 @@ public final class Fauna implements java.io.Serializable {
 
     public static final byte ORDER_NONE = 0, ORDER_HUNT = 1, ORDER_TAME = 2;
     public static final byte SPECIES_BEETLE = 0, SPECIES_LIZARD = 1;
+    /** İri yabani hayvanlar: evcilleşmez, yalnızca avlanır. */
+    public static final byte SPECIES_BULL = 2, SPECIES_BEAR = 3;
+    public static final int BEAST_RESPAWN = 7200;
+    private static final int BEAST_RANGE = 5, BEAST_ALTAR_DISTANCE = 14;
     /** Büyüme, bir öğün yemin yettiği süre ve bir çiftin yavrulama süresi (adım). Kesimde KEEP damızlık kalır. */
     public static final int GROWN = 2400, MEAL_TICKS = 600, BREED_TICKS = 3600, KEEP = 2;
     public static final int SLAUGHTER_MEAT = 10, SLAUGHTER_CHITIN = 4;
@@ -33,6 +37,10 @@ public final class Fauna implements java.io.Serializable {
     public final boolean[] engaged = new boolean[LIMIT];
     private final int[] homeX = new int[LIMIT], homeY = new int[LIMIT];
     public short[] animalLair = new short[LIMIT];
+    /** İri hayvanın türü, küçük hayvanlarda 0. Avlanınca leşi olduğu yerde kalır; avcılar parça parça taşır. */
+    private byte[] beast = new byte[LIMIT];
+    private short[] carcassMeat = new short[LIMIT], carcassHide = new short[LIMIT];
+    private boolean beastsPlaced = true;
     public int size, mounts;
 
     public int lairCount;
@@ -48,6 +56,11 @@ public final class Fauna implements java.io.Serializable {
         if (animalLair == null || animalLair.length != LIMIT) {
             animalLair = new short[LIMIT];
             java.util.Arrays.fill(animalLair, (short) -1);
+        }
+        if (beast == null || beast.length != LIMIT) beast = new byte[LIMIT];
+        if (carcassMeat == null || carcassMeat.length != LIMIT || carcassHide == null || carcassHide.length != LIMIT) {
+            carcassMeat = new short[LIMIT];
+            carcassHide = new short[LIMIT];
         }
         if (barn == null || barn.length != MAX_MOUNTS) { // v0.6 kaydı: böceklere artık binilmez, hepsi yetişkindir
             barn = new int[MAX_MOUNTS];
@@ -110,7 +123,11 @@ public final class Fauna implements java.io.Serializable {
     private final int[] mountGoalY = new int[MAX_MOUNTS];
 
     public static String name(int i) { return i % 2 == 0 ? t("fauna.tasBocegi") : t("fauna.kayaKertenkelesi"); }
-    public static String speciesName(byte species) { return species == SPECIES_BEETLE ? t("fauna.tasBocegi") : t("fauna.kayaKertenkelesi"); }
+    public static String speciesName(byte species) {
+        if (species == SPECIES_BULL) return t("fauna.kayaBogasi");
+        if (species == SPECIES_BEAR) return t("fauna.magaraAyisi");
+        return species == SPECIES_BEETLE ? t("fauna.tasBocegi") : t("fauna.kayaKertenkelesi");
+    }
     public static String speciesTrait(byte species) { return species == SPECIES_BEETLE ? t("fauna.4Yuk40") : t("fauna.25Yuk25"); }
     public static String lairName(byte kind) { return kind == SPECIES_BEETLE ? t("fauna.tasBocegiYuvasi") : t("fauna.kayaKertenkelesiIni"); }
 
@@ -159,7 +176,53 @@ public final class Fauna implements java.io.Serializable {
         return g.demand.hasBlessing(Blessings.STRONG_HAULERS) ? load * 8 / 5 : load;
     }
 
+    public boolean isBeast(int i) { return beast[i] != 0; }
+    public int beastMeat(Game g, int i) {
+        int meat = beast[i] == SPECIES_BULL ? 45 : 35;
+        return g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES) ? meat * 3 / 2 : meat;
+    }
+    public int beastHide(int i) { return beast[i] == SPECIES_BULL ? 8 : 6; }
+    public boolean hasCarcass(int i) { return carcassMeat[i] + carcassHide[i] > 0; }
+    public int getCarcassMeat(int i) { return carcassMeat[i]; }
+    public int getCarcassHide(int i) { return carcassHide[i]; }
+
+    /** Leşten taşınabilecek ürün: önce et; deposunda yer olmayan atlanır. */
+    byte carcassItem(Game g, int i) {
+        if (carcassMeat[i] > 0 && g.store.getRemainingSpaceFor(ITEM_MEAT) > 0) return ITEM_MEAT;
+        return carcassHide[i] > 0 && g.store.getRemainingSpaceFor(ITEM_HIDE) > 0 ? ITEM_HIDE : RESOURCE_NONE;
+    }
+
+    int takeCarcass(int i, byte item, int amount) {
+        short[] left = item == ITEM_MEAT ? carcassMeat : carcassHide;
+        int taken = Math.min(left[i], amount);
+        left[i] -= (short) taken;
+        return taken;
+    }
+
+    /** Her bölgeye bir boğa ve bir ayı; yerleri bölgeden hesaplanır, oyunun rastgele sırasını değiştirmez. */
+    private void placeBeasts(Chunk c) {
+        for (byte sp = SPECIES_BULL; sp <= SPECIES_BEAR && size < LIMIT; sp++) {
+            int seed = (c.chunkX * 73856093 ^ c.chunkY * 19349663 ^ sp * 83492791) & 0x7fffffff;
+            for (int n = 0; n < 4096; n++) {
+                int cell = (int) ((seed + n * 1237L) & 4095), lx = cell & CHUNK_MASK, ly = cell >> CHUNK_SHIFT;
+                int wx = (c.chunkX << CHUNK_SHIFT) | lx, wy = (c.chunkY << CHUNK_SHIFT) | ly;
+                byte ground = c.getTerrain(lx, ly);
+                if (lx < 4 || ly < 4 || lx > 59 || ly > 59 || ground == TERRAIN_VOID || ground == TERRAIN_WATER || c.occupancyFlags[cell] != 0
+                        || Math.abs(wx - 32) < BEAST_ALTAR_DISTANCE && Math.abs(wy - 32) < BEAST_ALTAR_DISTANCE || at(wx, wy) >= 0) continue;
+                x[size] = homeX[size] = wx;
+                y[size] = homeY[size] = wy;
+                order[size] = ORDER_NONE;
+                engaged[size] = false;
+                respawn[size] = 0;
+                animalLair[size] = -1;
+                beast[size++] = sp;
+                break;
+            }
+        }
+    }
+
     public byte animalSpecies(int i) {
+        if (beast[i] != 0) return beast[i];
         if (animalLair != null && i >= 0 && i < size) {
             int l = animalLair[i];
             if (l >= 0 && l < lairCount) return lairKind[l];
@@ -206,6 +269,7 @@ public final class Fauna implements java.io.Serializable {
                 size++;
             }
         }
+        placeBeasts(c);
     }
 
     public int lairAt(int wx, int wy) {
@@ -342,7 +406,7 @@ public final class Fauna implements java.io.Serializable {
     public boolean interact(Game g, int i, boolean tame) {
         if (i < 0 || i >= size || respawn[i] != 0 || order[i] != ORDER_NONE) return false;
         if (tame) {
-            if (mounts >= MAX_MOUNTS || !g.store.hasEnoughAcrossAll(RESOURCE_WILD_MUSHROOM, 6)) return false;
+            if (isBeast(i) || mounts >= MAX_MOUNTS || !g.store.hasEnoughAcrossAll(RESOURCE_WILD_MUSHROOM, 6)) return false;
             order[i] = ORDER_TAME;
         } else {
             if (g.store.getRemainingSpaceFor(ITEM_MEAT) < 12) return false;
@@ -359,8 +423,17 @@ public final class Fauna implements java.io.Serializable {
         return true;
     }
 
-    void completeHunt(int i) {
+    void completeHunt(Game g, int i) {
         if (i < 0 || i >= size) return;
+        if (isBeast(i)) {
+            order[i] = ORDER_NONE;
+            engaged[i] = false;
+            carcassMeat[i] = (short) beastMeat(g, i);
+            carcassHide[i] = (short) beastHide(i);
+            respawn[i] = BEAST_RESPAWN;
+            g.announce(t("fauna.iriAv", displayName(i), carcassMeat[i], carcassHide[i]));
+            return;
+        }
         order[i] = ORDER_NONE;
         engaged[i] = false;
         int l = animalLair[i];
@@ -403,8 +476,12 @@ public final class Fauna implements java.io.Serializable {
     }
 
     void tick(Game g) {
+        if (!beastsPlaced) { // v0.6 kaydı: açık bölgelere iri hayvanlar sonradan gelir
+            beastsPlaced = true;
+            for (Chunk c : g.world.loadedSlots()) if (c != null) placeBeasts(c);
+        }
         for (int i = 0; i < size; i++) {
-            if (respawn[i] < 0) continue;
+            if (respawn[i] < 0 || hasCarcass(i)) continue; // Leş toplanmadan yenisi gelmez
             if (respawn[i] > 0) {
                 respawn[i]--;
                 if (respawn[i] == 0) {
@@ -425,8 +502,18 @@ public final class Fauna implements java.io.Serializable {
                 engaged[i] = false; // Avcı görevden alındı; hayvan yerinde donup kalmasın
             }
             if ((g.time + i * 11) % 65 != 0) continue;
-            int range = animalLair[i] >= 0 ? 4 : 3;
-            int a = x[i] + g.rng.nextInt(3)-1, b = y[i] + g.rng.nextInt(3)-1;
+            int range = isBeast(i) ? BEAST_RANGE : animalLair[i] >= 0 ? 4 : 3;
+            int a, b;
+            if (isBeast(i)) {
+                long h = (g.time * 0x9E3779B97F4A7C15L) ^ (i * 0xC2B2AE3D27D4EB4FL);
+                h ^= h >>> 31;
+                a = x[i] + (int) ((h >>> 8 & 255) % 3) - 1;
+                b = y[i] + (int) ((h >>> 20 & 255) % 3) - 1;
+                if (Pathfinder.isHardObstacle(g.world, a, b)) continue;
+            } else {
+                a = x[i] + g.rng.nextInt(3)-1;
+                b = y[i] + g.rng.nextInt(3)-1;
+            }
             if (Math.abs(a-homeX[i]) <= range && Math.abs(b-homeY[i]) <= range
                     && !g.world.hasFlagAt(a,b,FLAG_HAS_BUILDING) && !g.world.hasFlagAt(a,b,FLAG_CAVE_ENTRANCE)
                     && at(a,b) < 0) { x[i] = a; y[i] = b; }

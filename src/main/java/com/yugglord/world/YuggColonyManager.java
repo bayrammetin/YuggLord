@@ -1123,7 +1123,7 @@ public final class YuggColonyManager implements java.io.Serializable {
     private boolean isAnimalClaimed(int animalIdx, int excludeYugg) {
         for (int j = 0; j < yuggCount; j++) {
             if (j == excludeYugg) continue;
-            if ((states[j] == STATE_HUNT_WALK || states[j] == STATE_TAME_FEED_PICKUP || states[j] == STATE_TAME_WALK)
+            if ((states[j] == STATE_HUNT_WALK || states[j] == STATE_HUNT_GEAR || states[j] == STATE_TAME_FEED_PICKUP || states[j] == STATE_TAME_WALK)
                     && targetRef[j] == animalIdx) {
                 return true;
             }
@@ -1167,6 +1167,7 @@ public final class YuggColonyManager implements java.io.Serializable {
 
     private boolean tryStartFaunaTask(Game g, int i, boolean allowAutoHunt) {
         if (carriedItemAmount[i] > 0) return false;
+        if (tryStartCarcass(g, i)) return true;
         int wx = (int) tilePosX[i], wy = (int) tilePosY[i];
         int bestIdx = -1;
         int bestDistSq = Integer.MAX_VALUE;
@@ -1199,10 +1200,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 states[i] = STATE_TAME_FEED_PICKUP;
                 timerTicks[i] = 15;
             } else {
-                states[i] = STATE_HUNT_WALK;
-                targetTileX[i] = g.fauna.x[bestIdx];
-                targetTileY[i] = g.fauna.y[bestIdx];
-                timerTicks[i] = HUNT_DURATION_TICKS;
+                startHunt(g, i, bestIdx);
             }
             return true;
         }
@@ -1246,8 +1244,9 @@ public final class YuggColonyManager implements java.io.Serializable {
         if (allowAutoHunt
                 && g.store.getTotalStoredAcrossAll(ITEM_MEAT) < g.stockLimit(ITEM_MEAT)
                 && g.store.getRemainingSpaceFor(ITEM_MEAT) >= meatYield) {
+            boolean geared = freeGear(g) > 0; // Takımsız avcı iri hayvana ancak emirle gider
             for (int a = 0; a < g.fauna.size; a++) {
-                if (g.fauna.respawn[a] != 0 || g.fauna.order[a] != Fauna.ORDER_NONE) continue;
+                if (g.fauna.respawn[a] != 0 || g.fauna.order[a] != Fauna.ORDER_NONE || g.fauna.isBeast(a) && !geared) continue;
                 if (isAnimalClaimed(a, i)) continue;
                 int dx = g.fauna.x[a] - wx, dy = g.fauna.y[a] - wy;
                 int d2 = dx * dx + dy * dy;
@@ -1260,12 +1259,91 @@ public final class YuggColonyManager implements java.io.Serializable {
         }
 
         if (bestIdx < 0) return false;
-        targetRef[i] = bestIdx;
-        states[i] = STATE_HUNT_WALK;
-        targetTileX[i] = g.fauna.x[bestIdx];
-        targetTileY[i] = g.fauna.y[bestIdx];
-        timerTicks[i] = HUNT_DURATION_TICKS;
+        startHunt(g, i, bestIdx);
         return true;
+    }
+
+    // İri av: takımı depodan al, avla, leşi taşı
+    public static final byte STATE_HUNT_GEAR = 32, STATE_CARCASS = 33;
+    public static final short BEAST_HUNT_TICKS = 160, GEARED_HUNT_TICKS = 60;
+    /** Takımsız avcının aldığı korku ve yitirdiği güç. */
+    private static final int BEAST_FEAR = 35, BEAST_WOUND = 40;
+
+    /** Avın süresi; iri hayvanda takım elde taşınır ve işi kısaltır. */
+    public short huntTicks(Game g, int i) {
+        int a = targetRef[i];
+        if (a < 0 || a >= g.fauna.size || !g.fauna.isBeast(a)) return HUNT_DURATION_TICKS;
+        return carriedItemType[i] == ITEM_HUNT_GEAR && carriedItemAmount[i] > 0 ? GEARED_HUNT_TICKS : BEAST_HUNT_TICKS;
+    }
+
+    /** Depodaki av takımlarından, almaya giden avcıların payı düşülünce kalan. */
+    private int freeGear(Game g) {
+        int n = g.store.getTotalStoredAcrossAll(ITEM_HUNT_GEAR);
+        for (int j = 0; j < yuggCount && n > 0; j++) if (states[j] == STATE_HUNT_GEAR && carriedItemAmount[j] == 0) n--;
+        return n;
+    }
+
+    private void startHunt(Game g, int i, int animal) {
+        targetRef[i] = animal;
+        if (g.fauna.isBeast(animal) && freeGear(g) > 0) {
+            states[i] = STATE_HUNT_GEAR;
+            return;
+        }
+        states[i] = STATE_HUNT_WALK;
+        targetTileX[i] = g.fauna.x[animal];
+        targetTileY[i] = g.fauna.y[animal];
+        timerTicks[i] = huntTicks(g, i);
+    }
+
+    private void fetchHuntGear(Game g, int i) {
+        int a = targetRef[i];
+        int slot = g.store.findNearestStorageWithItem((int) tilePosX[i], (int) tilePosY[i], ITEM_HUNT_GEAR);
+        if (a < 0 || a >= g.fauna.size || g.fauna.respawn[a] != 0 || slot < 0 && g.fauna.order[a] != Fauna.ORDER_HUNT) {
+            targetRef[i] = -1;
+            states[i] = STATE_IDLE_WANDER;
+            return;
+        }
+        if (slot >= 0) {
+            targetTileX[i] = g.store.getStorageWorldX(slot);
+            targetTileY[i] = g.store.getStorageWorldY(slot);
+            if (!moveTowardsTarget(i) || g.store.withdraw(slot, ITEM_HUNT_GEAR, 1) <= 0) return;
+            carriedItemType[i] = ITEM_HUNT_GEAR;
+            carriedItemAmount[i] = 1;
+        }
+        states[i] = STATE_HUNT_WALK;
+        timerTicks[i] = huntTicks(g, i);
+    }
+
+    private boolean tryStartCarcass(Game g, int i) {
+        int best = -1, bestDist = Integer.MAX_VALUE;
+        for (int a = 0; a < g.fauna.size; a++) {
+            if (!g.fauna.hasCarcass(a) || g.fauna.carcassItem(g, a) == RESOURCE_NONE) continue;
+            int left = g.fauna.getCarcassMeat(a) + g.fauna.getCarcassHide(a);
+            for (int j = 0; j < yuggCount; j++) if (j != i && states[j] == STATE_CARCASS && targetRef[j] == a) left -= capacity(j, g);
+            int dx = g.fauna.x[a] - (int) tilePosX[i], dy = g.fauna.y[a] - (int) tilePosY[i], d = dx * dx + dy * dy;
+            if (left > 0 && d < bestDist) {
+                bestDist = d;
+                best = a;
+            }
+        }
+        if (best < 0) return false;
+        targetRef[i] = best;
+        states[i] = STATE_CARCASS;
+        return true;
+    }
+
+    private void carryCarcass(Game g, int i) {
+        int a = targetRef[i];
+        byte item = a >= 0 && a < g.fauna.size ? g.fauna.carcassItem(g, a) : RESOURCE_NONE;
+        if (item != RESOURCE_NONE) {
+            targetTileX[i] = g.fauna.x[a];
+            targetTileY[i] = g.fauna.y[a];
+            if (!moveTowardsTarget(i)) return;
+            carriedItemType[i] = item;
+            carriedItemAmount[i] = (short) g.fauna.takeCarcass(a, item, capacity(i, g));
+        }
+        targetRef[i] = -1;
+        states[i] = carriedItemAmount[i] > 0 ? STATE_WALK_TO_STORAGE_DROP : STATE_IDLE_WANDER;
     }
 
     // Kervancının adımları: hayvanı al, kaynağa git (targetRef maden veya depo), boşalt, ahıra dön
@@ -1604,7 +1682,17 @@ public final class YuggColonyManager implements java.io.Serializable {
             if (moveTowardsTarget(i)) {
                 g.fauna.engaged[a] = true;
                 if (--timerTicks[i] <= 0) {
-                    g.fauna.completeHunt(a);
+                    g.fauna.completeHunt(g, a);
+                    if (g.fauna.isBeast(a)) {
+                        if (carriedItemAmount[i] == 0) { // Takım yoksa hayvan avcıyı hırpalar
+                            fear[i] = clamp(fear[i] + BEAST_FEAR);
+                            energy[i] = clamp(energy[i] - BEAST_WOUND);
+                        }
+                        carriedItemType[i] = RESOURCE_NONE;
+                        carriedItemAmount[i] = 0;
+                        states[i] = STATE_CARCASS;
+                        return;
+                    }
                     targetRef[i] = -1;
                     carriedItemType[i] = ITEM_MEAT;
                     carriedItemAmount[i] = (short) (g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES) ? 18 : 12);
@@ -1673,7 +1761,7 @@ public final class YuggColonyManager implements java.io.Serializable {
 
     void onFaunaOrderCancelled(int animalIdx) {
         for (int i = 0; i < yuggCount; i++) {
-            if ((states[i] == STATE_HUNT_WALK || states[i] == STATE_TAME_FEED_PICKUP || states[i] == STATE_TAME_WALK)
+            if ((states[i] == STATE_HUNT_WALK || states[i] == STATE_HUNT_GEAR || states[i] == STATE_TAME_FEED_PICKUP || states[i] == STATE_TAME_WALK)
                     && targetRef[i] == animalIdx) {
                 targetRef[i] = -1;
                 states[i] = carriedItemAmount[i] > 0 ? STATE_WALK_TO_STORAGE_DROP : STATE_IDLE_WANDER;
@@ -2196,6 +2284,15 @@ public final class YuggColonyManager implements java.io.Serializable {
                 // Devam eden fiziksel avcılık ve evcilleştirme görevleri
                 if (states[i] == STATE_HUNT_WALK || states[i] == STATE_TAME_FEED_PICKUP || states[i] == STATE_TAME_WALK) {
                     updateFaunaTask(game, i);
+                    continue;
+                }
+
+                if (states[i] == STATE_HUNT_GEAR) {
+                    fetchHuntGear(game, i);
+                    continue;
+                }
+                if (states[i] == STATE_CARCASS) {
+                    carryCarcass(game, i);
                     continue;
                 }
 

@@ -710,7 +710,7 @@ public final class Game implements Serializable {
             for (int i = 0; i < sites.size; i++) if (sites.type[i] == Sites.BARN && sites.product[i] == ITEM_MEAT && sites.getTarget(i) > 0 && fauna.herd(i) > 1) return true;
         }
         for (int i = 0; i < gardens.size; i++) if (gardens.crop[i] == item && people.getFarmerCount(i) > 0) return true;
-        return item == ITEM_MEAT && people.getJobCount(JOB_HUNTER) > 0;
+        return (item == ITEM_MEAT || item == ITEM_HIDE) && people.getJobCount(JOB_HUNTER) > 0;
     }
 
     public int beds() {

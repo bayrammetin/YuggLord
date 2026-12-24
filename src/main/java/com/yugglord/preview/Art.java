@@ -25,6 +25,9 @@ final class Art {
     /** Yürüyüş kareleri [görünüm][kare]; görünüm: 0 yan (sağa bakar), 1 ön, 2 arka. */
     final TextureRegion[][] yugg = new TextureRegion[3][4],
             lizard = new TextureRegion[3][4], beetle = new TextureRegion[3][4];
+    /** İri hayvanlar: [boğa, ayı][yan, ön, arka][kare]. */
+    static final int BEAST_CELL = 96, BEAST_BASELINE = 92;
+    final TextureRegion[][][] beasts = new TextureRegion[2][3][4];
     /** İnşaat aşamaları [yapı][aşama]; BuildingArt üretir. */
     final TextureRegion[][] siteStages = new TextureRegion[Sites.NAMES.length][BuildingArt.STAGES];
     /** Bahçe ekinleri [Gardens.CROPS sırası][filiz, yarım, olgun] ve toprak: sıradan, bereketli. */
@@ -129,7 +132,7 @@ final class Art {
         goods[TileConstants.ITEM_ANCIENT_ALLOY] = add(tint(ingotImg, 0.88f, 0.65f, 1.0f), 24, 24);
         String[] crafted = {"tools","harness","beam","monument","runecore"};
         for(int k=0;k<crafted.length;k++) goods[TileConstants.ITEM_TOOLS+k]=add(crafted[k]+"_24");
-        String[] farmed = {"fibershroom","calmshroom","fiber","pulp","cloth","chitin"};
+        String[] farmed = {"fibershroom","calmshroom","fiber","pulp","cloth","chitin","hide","huntgear"};
         for(int k=0;k<farmed.length;k++) goods[TileConstants.ITEM_FIBER_MUSHROOM+k]=add(farmed[k]+"_24");
         BufferedImage cropSheet = load("crops");
         for(int c=0;c<3;c++) for(int s=0;s<3;s++) crops[c][s]=add(cropSheet.getSubimage(s*48,c*48,48,48),48,48);
@@ -162,6 +165,15 @@ final class Art {
         for(int v=1;v<3;v++)for(int i=0;i<2;i++){
             lizard[v][i]=lizard[v][i+2]=cell(fauna,(v-1)*2+i,2,UNIT_CELL);
             beetle[v][i]=beetle[v][i+2]=cell(fauna,(v-1)*2+i,3,UNIT_CELL);
+        }
+        String[] big = {"bull","bear"};
+        for(int b=0;b<2;b++){
+            BufferedImage sheetOf = load(big[b]);
+            for(int i=0;i<4;i++){
+                beasts[b][0][i]=add(sheetOf.getSubimage(i*BEAST_CELL,0,BEAST_CELL,BEAST_CELL),BEAST_CELL,BEAST_CELL);
+                TextureRegion turned=add(sheetOf.getSubimage(i*BEAST_CELL,BEAST_CELL,BEAST_CELL,BEAST_CELL),BEAST_CELL,BEAST_CELL);
+                beasts[b][1+i/2][i%2]=beasts[b][1+i/2][i%2+2]=turned;
+            }
         }
         yuggIcon = add(people.getSubimage(UNIT_CELL+9,UNIT_CELL+15,47,47),47,47);
         BufferedImage portraits = load("lords");

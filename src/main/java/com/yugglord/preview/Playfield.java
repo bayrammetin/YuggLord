@@ -322,10 +322,26 @@ class Playfield extends ApplicationAdapter {
         stand(set[view(facing)][walking?frame:0],x,footY,ANIMAL_SCALE*(.5f+.5f*grown),facing==UnitAnimator.LEFT,breathe,lift,1f);
     }
 
+    private static final float BEAST_SCALE=1.75f;
+    private void drawBeast(int i){
+        UnitAnimator.Track t=units.fauna;
+        float x=t.x[i],foot=t.y[i]+.36f,s=tile*BEAST_SCALE;
+        boolean left=t.facing[i]==UnitAnimator.LEFT,walking=t.walking(i);
+        float breathe=walking?1f:1f+.014f*(float)Math.sin(animTime*1.5f+i*1.7f),dw=s*(2f-breathe),dh=s*breathe;
+        TextureRegion r=art.beasts[g.fauna.animalSpecies(i)-Fauna.SPECIES_BULL][view(t.facing[i])][walking?t.frame(i):0];
+        float px=sx(x)-dw*.5f,py=sy(foot)-dh*Art.BEAST_BASELINE/Art.BEAST_CELL;
+        sprite(r,left?px+dw:px,py,left?-dw:dw,dh,0xffffff,1f);
+    }
+    private void drawCarcass(int i){
+        float x=g.fauna.x[i]+.5f,y=g.fauna.y[i]+.5f;
+        if(g.fauna.getCarcassHide(i)>0)unit(art.goods[TileConstants.ITEM_HIDE],x-.18f,y-.08f,.85f);
+        if(g.fauna.getCarcassMeat(i)>0)unit(art.goods[TileConstants.ITEM_MEAT],x+.2f,y+.12f,.70f);
+    }
+
     /** Hayvan bir sonraki kareye yürürken de tıklanabilsin: önce göründüğü yere, sonra simülasyondaki karesine bakar. */
     int animalUnderMouse(){
         for(int i=0;i<g.fauna.size;i++)if(g.fauna.respawn[i]==0
-                && Math.abs(sx(units.fauna.x[i])-mx)<tile*.45f && Math.abs(sy(units.fauna.y[i])-my)<tile*.45f)return i;
+                && Math.abs(sx(units.fauna.x[i])-mx)<tile*(g.fauna.isBeast(i)?.75f:.45f) && Math.abs(sy(units.fauna.y[i])-my)<tile*(g.fauna.isBeast(i)?.6f:.45f))return i;
         return g.fauna.at(tx,ty);
     }
 
@@ -734,11 +750,13 @@ class Playfield extends ApplicationAdapter {
             pushRender(RK_STORAGE,syPos+.5f,sxPos+.5f,i,0);
         }
         int pointedAnimal=animalUnderMouse();
-        for(int i=0;i<g.fauna.size;i++)if(g.fauna.respawn[i]==0){
+        for(int i=0;i<g.fauna.size;i++)if(g.fauna.respawn[i]==0 || g.fauna.hasCarcass(i)){
             int x=g.fauna.x[i],y=g.fauna.y[i];
-            if(i==pointedAnimal)inspection=g.fauna.displayName(i)+(g.fauna.order[i]==0?t("map.avlaVeyaEvcillestir"):(g.fauna.order[i]==Fauna.ORDER_TAME?t("map.evcillestiriliyor"):t("map.avlaniyor")));
+            boolean dead=g.fauna.respawn[i]!=0;
+            if(dead && x==tx && y==ty)inspection=t("map.les",g.fauna.displayName(i),g.fauna.getCarcassMeat(i),g.fauna.getCarcassHide(i));
+            if(i==pointedAnimal)inspection=g.fauna.displayName(i)+(g.fauna.order[i]==0?t(g.fauna.isBeast(i)?"map.yalnizcaAvlanir":"map.avlaVeyaEvcillestir"):(g.fauna.order[i]==Fauna.ORDER_TAME?t("map.evcillestiriliyor"):t("map.avlaniyor")));
             if(x<left-1 || x>endX+1 || y<top-1 || y>endY+1)continue;
-            pushRender(RK_FAUNA,units.fauna.y[i]+.25f,units.fauna.x[i],i,0);
+            pushRender(RK_FAUNA,units.fauna.y[i]+.25f,units.fauna.x[i],i,dead?1:0);
         }
         // Keşif unsurları (Aşama 5.1): Kadim Harabeler & Fauna Yuvaları
         int cMinX=(left>>CHUNK_SHIFT)-1, cMaxX=(endX>>CHUNK_SHIFT)+1;
@@ -826,6 +844,8 @@ class Playfield extends ApplicationAdapter {
                     case YuggColonyManager.STATE_GARDEN_WORK -> t("map.bahcedeCalisiyor");
                     case YuggColonyManager.STATE_FEED_PICKUP, YuggColonyManager.STATE_FEED_DROP -> t("map.yemTasiyor");
                     case YuggColonyManager.STATE_SLAUGHTER -> t("map.kesimYapiyor");
+                    case YuggColonyManager.STATE_HUNT_GEAR -> t("map.avTakimiAliyor");
+                    case YuggColonyManager.STATE_CARCASS -> t("map.lesTasiyor");
                     case YuggColonyManager.STATE_DROVE_FETCH, YuggColonyManager.STATE_DROVE_RETURN -> t("map.hayvanGoturuyor");
                     case YuggColonyManager.STATE_DROVE_MINE, YuggColonyManager.STATE_DROVE_DEPOT, YuggColonyManager.STATE_DROVE_UNLOAD -> t("map.kervanCekiyor");
                     default -> "";
@@ -866,7 +886,10 @@ class Playfield extends ApplicationAdapter {
                     if(g.store.isStorageBuilt(i))drawShadow(g.store.getStorageWorldX(i)+.5f,g.store.getStorageWorldY(i)+.64f,1.16f,.78f,.88f);
                 }
                 case RK_ALTAR -> drawShadow(32.5f,32.15f,3.6f,2.0f,.75f);
-                case RK_FAUNA -> drawShadow(units.fauna.x[rA[idx]],units.fauna.y[rA[idx]]+.27f,.86f,.34f,.80f);
+                case RK_FAUNA -> {
+                    boolean big=g.fauna.isBeast(rA[idx]) && rB[idx]==0;
+                    drawShadow(units.fauna.x[rA[idx]],units.fauna.y[rA[idx]]+(big?.33f:.27f),big?1.5f:.86f,big?.5f:.34f,.80f);
+                }
                 case RK_MOUNT -> {
                     float s=.5f+.5f*g.fauna.grown(rA[idx]);
                     drawShadow(units.mounts.x[rA[idx]],units.mounts.y[rA[idx]]+.27f,.86f*s,.34f*s,.80f);
@@ -1104,7 +1127,9 @@ class Playfield extends ApplicationAdapter {
                 case RK_FAUNA -> {
                     int i=rA[idx];
                     UnitAnimator.Track t=units.fauna;
-                    drawAnimal(g.fauna.animalSpecies(i)==Fauna.SPECIES_BEETLE,t.facing[i],t.walking(i),t.frame(i),i,t.x[i],t.y[i]+.28f);
+                    if(rB[idx]==1)drawCarcass(i);
+                    else if(g.fauna.isBeast(i))drawBeast(i);
+                    else drawAnimal(g.fauna.animalSpecies(i)==Fauna.SPECIES_BEETLE,t.facing[i],t.walking(i),t.frame(i),i,t.x[i],t.y[i]+.28f);
                 }
                 case RK_RUIN -> {
                     int cxPos=rA[idx], packed=rB[idx];
@@ -1184,7 +1209,7 @@ class Playfield extends ApplicationAdapter {
                     int i=rA[idx];
                     float x=units.fauna.x[i]-.5f,y=units.fauna.y[i]-.5f;
                     if(g.fauna.order[i]!=0 && tile>16)
-                        tag(g.fauna.order[i]==Fauna.ORDER_TAME?t("map.evcil2"):t("map.av"),sx(x+.5f),sy(y-.25f)-18,g.fauna.order[i]==Fauna.ORDER_TAME?MINT:RED);
+                        tag(g.fauna.order[i]==Fauna.ORDER_TAME?t("map.evcil2"):t("map.av"),sx(x+.5f),sy(y-(g.fauna.isBeast(i)?.85f:.25f))-18,g.fauna.order[i]==Fauna.ORDER_TAME?MINT:RED);
                 }
                 case RK_RUIN -> {
                     int cxPos=rA[idx], packed=rB[idx];

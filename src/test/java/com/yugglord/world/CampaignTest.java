@@ -76,6 +76,14 @@ public class CampaignTest {
         return Math.max(0, wanted + g.demand.remaining(ITEM_STEEL_BEAM) - g.store.getTotalStoredAcrossAll(ITEM_STEEL_BEAM));
     }
 
+    /** Çekirdeğe girebilecek özüt: depoda, atölyede ve elde. Yalnızca depo sayılırsa üretici özütü alınca tarif geri döner ve üretim hiç başlamaz. */
+    private static int extractFor(Game g, int shop) {
+        int n = g.store.getTotalStoredAcrossAll(ITEM_GLOWING_MUSHROOM_EXTRACT);
+        if (g.sites.product[shop] == ITEM_RUNE_CORE) n += g.sites.inB[shop];
+        for (int i = 0; i < g.people.getYuggCount(); i++) if (g.people.getCarriedItemType(i) == ITEM_GLOWING_MUSHROOM_EXTRACT) n += g.people.getCarriedItemAmount(i);
+        return n;
+    }
+
     /** Dördüncü sunudan sonra bütün lordlarda gelişmiş üretim zincirini kurar ve yönetir. chain: {atölye, dökümhane, taş atölyesi, imbik, atık}. */
     private static void advancedChain(Game g, int lord, int m, int[] chain) {
         if (g.demand.level() < 3) return;
@@ -91,7 +99,7 @@ public class CampaignTest {
         if (shop >= 0 && g.sites.built[shop]) {
             byte want = beamsWanted(g, m) > 0 && (need(g, ITEM_MONUMENT_STONE) == 0 || g.store.getTotalStoredAcrossAll(ITEM_STEEL) >= 2) ? ITEM_STEEL_BEAM
                     : need(g, ITEM_MONUMENT_STONE) > 0 ? ITEM_MONUMENT_STONE
-                    : need(g, ITEM_RUNE_CORE) > g.store.getTotalStoredAcrossAll(ITEM_GLOWING_MUSHROOM_EXTRACT) ? ITEM_GLOWING_MUSHROOM_EXTRACT
+                    : need(g, ITEM_RUNE_CORE) > 0 && extractFor(g, shop) < (g.sites.product[shop] == ITEM_RUNE_CORE ? 1 : need(g, ITEM_RUNE_CORE)) ? ITEM_GLOWING_MUSHROOM_EXTRACT
                     : need(g, ITEM_RUNE_CORE) > 0 ? ITEM_RUNE_CORE
                     : need(g, ITEM_GLOWING_MUSHROOM_EXTRACT) > 0 ? ITEM_GLOWING_MUSHROOM_EXTRACT : ITEM_TOOLS;
             if (g.sites.product[shop] != want) g.sites.setProduct(g, shop, want);

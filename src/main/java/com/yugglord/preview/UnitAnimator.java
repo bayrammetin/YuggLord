@@ -200,7 +200,7 @@ final class UnitAnimator {
         } else if (state == YuggColonyManager.STATE_GARDEN_WORK) {
             swing[i] = progress(p.getWorkTicksLeft(i), p.gardenTicks(g, i));
         } else if (state == YuggColonyManager.STATE_HUNT_WALK) {
-            swing[i] = progress(p.getWorkTicksLeft(i), YuggColonyManager.HUNT_DURATION_TICKS);
+            swing[i] = progress((p.getWorkTicksLeft(i) - 1) % YuggColonyManager.HUNT_DURATION_TICKS + 1, YuggColonyManager.HUNT_DURATION_TICKS);
         } else if (still) {
             swing[i] = (i * .37f) % 1f; // Tek karelik ekran görüntüsünde herkes aynı pozda durmasın
         } else {
@@ -247,7 +247,7 @@ final class UnitAnimator {
             }
             case YuggColonyManager.STATE_HUNT_WALK -> {
                 // Sayaç ancak hayvanın yanına varınca işler
-                return p.getWorkTicksLeft(i) < YuggColonyManager.HUNT_DURATION_TICKS ? WORK_SPEAR : -1;
+                return p.getWorkTicksLeft(i) < p.huntTicks(g, i) ? WORK_SPEAR : -1;
             }
             default -> {
                 if (role != TileConstants.JOB_CRAFTER || p.getCarriedItemAmount(i) > 0) return -1;

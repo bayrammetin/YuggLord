@@ -17,7 +17,7 @@ public final class Sites implements java.io.Serializable {
     public static final byte[] POTIONS = {ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL};
     public static final byte[] FOUNDRY_RECIPES = {ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_ANCIENT_ALLOY};
     public static final byte[] WORKSHOP_RECIPES = {ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE,
-            ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE};
+            ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE, ITEM_HUNT_GEAR};
     public static final byte[] WEAVER_RECIPES = {ITEM_FIBER, ITEM_CLOTH};
     /** Dört lif mantarından lif çıkınca kalan posa; hayvan yemi olur. */
     public static final int PULP_PER_CRAFT = 4;
@@ -25,7 +25,7 @@ public final class Sites implements java.io.Serializable {
     /** Bir yapıda üretilebilen bütün ürünler, zincir ekranındaki sırayla. */
     public static final byte[] CRAFTED = {ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_ANCIENT_ALLOY, ITEM_BASALT_BLOCK,
             ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL, ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE,
-            ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE, ITEM_FIBER, ITEM_CLOTH};
+            ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE, ITEM_FIBER, ITEM_CLOTH, ITEM_HUNT_GEAR};
     /** Üretimin neden durduğu; metni STATE_NAMES içinde aynı sıradadır. */
     public static final byte RUNNING = 0, NO_BUILDING = 1, PAUSED = 2, SLAG_FULL = 3, NO_FUEL = 4, NO_INPUT = 5,
             TARGET_MET = 6, NO_SPACE = 7, NO_WORKER = 8;
@@ -185,6 +185,7 @@ public final class Sites implements java.io.Serializable {
             case BARN -> ITEM_PULP;
             case WORKSHOP -> switch (prod) {
                 case ITEM_HARNESS -> ITEM_BRONZE;
+                case ITEM_HUNT_GEAR -> ITEM_CHITIN;
                 case ITEM_STEEL_BEAM -> ITEM_STEEL;
                 case ITEM_MONUMENT_STONE -> ITEM_BASALT_BLOCK;
                 case ITEM_GLOWING_MUSHROOM_EXTRACT -> ITEM_MUSHROOM_LIQUOR;
@@ -208,6 +209,7 @@ public final class Sites implements java.io.Serializable {
         if (t == WORKSHOP) {
             return switch (prod) {
                 case ITEM_HARNESS -> ITEM_REFINED_COPPER;
+                case ITEM_HUNT_GEAR -> ITEM_HIDE;
                 case ITEM_MONUMENT_STONE -> RESOURCE_MARBLE;
                 case ITEM_GLOWING_MUSHROOM_EXTRACT -> ITEM_SALVE;
                 case ITEM_RUNE_CORE -> ITEM_GLOWING_MUSHROOM_EXTRACT;
@@ -322,7 +324,7 @@ public final class Sites implements java.io.Serializable {
             case ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_ANCIENT_ALLOY -> FOUNDRY;
             case ITEM_BASALT_BLOCK -> CUTTER;
             case ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL -> STILL;
-            case ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE, ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE -> WORKSHOP;
+            case ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE, ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE, ITEM_HUNT_GEAR -> WORKSHOP;
             case ITEM_FIBER, ITEM_CLOTH -> WEAVER;
             default -> -1;
         };
@@ -387,7 +389,7 @@ public final class Sites implements java.io.Serializable {
         return switch (t) {
             case FOUNDRY -> new int[]{RESOURCE_MARBLE, upgradeMarbleCost(cur), RESOURCE_BASALT, upgradeBasaltCost(cur)};
             case SHRINE -> new int[]{ITEM_MONUMENT_STONE, upgradeStoneCost(cur)};
-            case HOME -> new int[]{ITEM_CLOTH, 4 + 4 * cur};
+            case HOME -> cur == 1 ? new int[]{ITEM_CLOTH, 8} : new int[]{ITEM_CLOTH, 12, ITEM_HIDE, 4};
             case BARN -> cur == 1 ? new int[]{RESOURCE_MARBLE, 20, RESOURCE_BASALT, 20, ITEM_CLOTH, 4}
                     : new int[]{RESOURCE_MARBLE, 35, RESOURCE_BASALT, 35, ITEM_CLOTH, 6, ITEM_CHITIN, 8};
             default -> new int[0];
