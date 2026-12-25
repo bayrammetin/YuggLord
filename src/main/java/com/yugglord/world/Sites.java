@@ -10,7 +10,7 @@ public final class Sites implements java.io.Serializable {
     public static final String[] NAMES = Lang.list("site.konut", "site.tapinak", "site.dokumhane", "site.tasAtolyesi", "site.atikSahasi", "site.mantarBagi", "site.imbik");
     public static final int[] COST = {8, 12, 15, 12, 6, 10, 12};
     public static final String[] INFO = Lang.list("site.12Yatak", "site.itaatiArtirir", "site.cevherYakitKulceAlasim",
-            "site.4Bazalt2Blok", "site.curufuBosaltir", "site.kayalikVeyaMagaraYakini", "site.4Mantar2Urun");
+            "site.bazaltiIsler", "site.curufuBosaltir", "site.kayalikVeyaMagaraYakini", "site.mantariIsler");
     public static final byte[] POTIONS = {ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL};
     public static final byte[] FOUNDRY_RECIPES = {ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_ANCIENT_ALLOY};
     public static final byte FOUNDRY_MAX_LEVEL = 3;
@@ -204,16 +204,17 @@ public final class Sites implements java.io.Serializable {
         };
     }
 
-    public static String recipeSummary(int t, byte prod) {
-        if (t == FOUNDRY) {
-            return switch (prod) {
-                case ITEM_BRONZE -> t("site.2Bakir2Kalay");
-                case ITEM_STEEL -> t("site.2Demir2Komur");
-                case ITEM_ANCIENT_ALLOY -> t("site.2Bramit2Ramtin");
-                default -> t("site.4Bakir1Yakit");
-            };
-        }
-        return INFO[t];
+    public static String recipeSummary(Game g, int type, byte product) {
+        if (!works(type)) return INFO[type];
+        String output = outputCount(type, product, g) + " " + getResourceDisplayName(product);
+        if (type == FARM) return t("site.hasatMiktari", output);
+
+        String inputs = inputACount(type, product) + " " + getResourceDisplayName(inputA(type, product));
+        int secondInput = inputBCount(type, product);
+        if (secondInput > 0) inputs += " + " + secondInput + " " + getResourceDisplayName(inputB(type, product));
+        int fuel = fuelCost(type, product);
+        if (fuel > 0) inputs += " + " + t("site.yakitMiktari", fuel);
+        return inputs + " → " + output;
     }
 
     public static int upgradeMarbleCost(byte currentLevel) {
@@ -258,6 +259,10 @@ public final class Sites implements java.io.Serializable {
         int wx = x[siteIdx], wy = y[siteIdx];
         byte oldA = inputA(t, oldProd);
         byte oldB = inputB(t, oldProd);
+        int returned = (oldA == RESOURCE_NONE ? 0 : inA[siteIdx])
+                + (oldB == RESOURCE_NONE ? 0 : inB[siteIdx])
+                + (oldProd == RESOURCE_NONE ? 0 : outBuf[siteIdx]);
+        if (!g.canStoreReturnedItems(returned, g.store.getTotalRemainingSpaceAcrossAll(), wx, wy)) return false;
         if (inA[siteIdx] > 0 && oldA != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldA, inA[siteIdx]);
         if (inB[siteIdx] > 0 && oldB != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldB, inB[siteIdx]);
         if (outBuf[siteIdx] > 0 && oldProd != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldProd, outBuf[siteIdx]);
@@ -363,6 +368,11 @@ public final class Sites implements java.io.Serializable {
         int bufBio = Math.min(bioFuel[siteIdx], fuelBuf[siteIdx]);
         int bufCoal = fuelBuf[siteIdx] - bufBio;
         int bufOut = outBuf[siteIdx];
+        int returned = refundMarble + refundBasalt + bufCoal + bufBio;
+        if (oldA != RESOURCE_NONE) returned += bufA;
+        if (oldB != RESOURCE_NONE) returned += bufB;
+        if (oldProd != RESOURCE_NONE) returned += bufOut;
+        if (!g.canStoreReturnedItems(returned, g.store.getTotalRemainingSpaceAcrossAll(), wx, wy)) return false;
 
         Chunk c = g.world.getChunk(wx >> 6, wy >> 6);
         if (c != null) c.setBuildingEntity(wx & 63, wy & 63, NO_ENTITY);

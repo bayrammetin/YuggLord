@@ -101,13 +101,13 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **6.1 — Kayıp Yaşatmayan Oyun:**
   - Yıkım ve şantiye iptalindeki eksik iadelerin düzeltilmesi.
   - Üç kayıt yuvası, ayrı otomatik kayıt, kaydedilmemiş ilerleme sorusu ve bozuk kayda dayanıklı yuva ekranı.
-  - Beş adımlı, atlanabilir başlangıç rehberi.
+  - İlk işlenmiş ürünün sunağa teslimine kadar süren atlanabilir başlangıç rehberi ve ikinci sunuda tıklanabilir ipuçları.
 - [x] **6.2 — Canlı Çalışma ve Binalar:**
   - Mesleğe özel çalışma kareleri; ses, toz ve kıvılcımın vuruş karesine bağlanması.
   - Binalarda hareketli ateş, çark ve duman; üç aşamalı inşaat görünümü.
 - [x] **6.3 — Kalıcı Ayarlar:** Ses, tam ekran, ızgara, yazı boyutu, renk körlüğü paleti ve tuş atama.
 - [x] **6.4 — İngilizce:** Metinlerin `assets/lang` dosyalarına taşınması ve eksik çeviriyi yakalayan `LangTest`.
-- [ ] **6.5 — Belgelerin Güncellenmesi:**
+- [x] **6.5 — Belgelerin Güncellenmesi:**
   - Aşama 2.2'de eklenen kanal, ray ve vagon sistemi sonradan oyundan kaldırıldı. `ARCHITECTURE.md`, `README.md` (4. adım) ve `assets/ART.md` içindeki eski anlatımın temizlenmesi.
   - README'deki sunu ödülleri ile test sayısının güncel oyuna göre düzeltilmesi.
 - [ ] **6.6 — Gömülü Yazı Tipi:**
@@ -116,7 +116,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [ ] **6.7 — Tanıtım:** 30 saniyelik oynanış videosu, ekran görüntüleri ve itch.io sayfa metni. Sayfanın yayımlanması ayrı onay ister.
 - [ ] **6.8 — Yayın Öncesi Denemeler:**
   - Gerçek tam ekran geçişi, Windows'ta çalıştırma, GitHub'daki otomatik derleme ve paketlenmiş uygulamalar henüz denenmedi.
-  - Bütün depolar doluyken yıkım iadesinin sığmayan kısmı kayboluyor, bildirim ise iade edildiğini söylüyor; düzeltilmesi.
+  - Yıkım ve şantiye iptalinde kalan depolar iade ve stok için yetersizse işlemden önce eksik alanı bildiren kontrol eklendi.
 
 ---
 

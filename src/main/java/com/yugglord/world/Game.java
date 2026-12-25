@@ -21,6 +21,8 @@ public final class Game implements Serializable {
     public int ancientLoreCount;
     /** Başlangıç rehberinin adımı (Guide). */
     public byte guideStep;
+    /** Eski kayıtlarda varsayılan false, böylece kapatılmış rehber yeniden açılmaz. */
+    boolean guideHintsEnabled = true;
     public static final String[] HAZARDS = Lang.list("", "game.gazSizintisi", "game.magmaCebi", "game.suBaskini");
     public static final String[] RUIN_NAMES = Lang.list("game.kadimMahzen", "game.runluDikilitas", "game.sonmusKadimOcak");
     public static final String[] RUIN_LORE = Lang.list(
@@ -356,6 +358,7 @@ public final class Game implements Serializable {
         ensureLogInitialized();
         store.ensureMigrated();
         syncBlessingBonuses();
+        Guide.restore(this);
         events().clear();
     }
 
@@ -551,6 +554,14 @@ public final class Game implements Serializable {
         news = s;
         newsUntil = time + 180;
         logEvent(s, tone, wx, wy);
+    }
+
+    /** Depolara geri dönecek malzemeler için işlemden önce yer kontrolü. */
+    boolean canStoreReturnedItems(int amount, int remainingSpace, int wx, int wy) {
+        int shortfall = amount - remainingSpace;
+        if (shortfall <= 0) return true;
+        announce(t("game.iadeIcinDepoYeri", shortfall), EVENT_TONE_RED, wx, wy);
+        return false;
     }
 
     public int collectBottlenecks(String[] outMessages, byte[] outTones) {

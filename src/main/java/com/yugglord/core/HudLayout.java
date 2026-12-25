@@ -196,7 +196,12 @@ public final class HudLayout {
 
     public static boolean useCompactDemand(int h, int quotaRows, boolean miracle, boolean wrath,
                                            boolean structQuota, boolean sacBtn, int blessingRows) {
-        int normalTotal = demandNormalHeight(quotaRows, miracle, wrath, structQuota, sacBtn);
+        return useCompactDemand(h, quotaRows, miracle, wrath, structQuota, sacBtn, blessingRows, 0);
+    }
+
+    public static boolean useCompactDemand(int h, int quotaRows, boolean miracle, boolean wrath,
+                                           boolean structQuota, boolean sacBtn, int blessingRows, int hintHeight) {
+        int normalTotal = demandNormalHeight(quotaRows, miracle, wrath, structQuota, sacBtn) + hintHeight;
         if (blessingRows > 0) {
             normalTotal += 10 + blessingsCardHeight(blessingRows, false);
         }

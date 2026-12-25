@@ -53,21 +53,23 @@ Geliştirme yapmak veya kaynak koddan derlemek için **JDK 21** ve **Maven** kur
 
 ## İlk sunudan yükselişe
 
-Bir Lord seç. **Tab** ile İşçiler panelini açıp **Sunak taşıyıcısı** satırında `+` düğmesine bas. Taşıyıcı eksik malzemeyi depodan alır. Sağdaki panelde kotayı ve bir sonraki ödülü izleyebilirsin.
+Bir Lord seç. **Tab** ile İşçiler panelini açıp **Sunak taşıyıcısı** satırında `+` düğmesine bas. Taşıyıcı, mevcut kotanın eksik malzemesini depodan alır. Sağdaki sunu panelinde teslim edilen miktarı ve sıradaki ödülü izleyebilirsin.
 
 | Lord | İlk sunu | İkinci sunu | Gereken yapı |
 |---|---|---|---|
-| Korhan | 20 bakır | 6 saf bakır | Dökümhane |
-| Taşata | 20 mermer | 6 bazalt blok | Taş atölyesi |
-| Morya | 20 mantar | 6 mantar likörü ve 1 Yugg | İmbik |
+| Korhan | 40 bakır | 40 saf bakır ve 55 bazalt | Dökümhane |
+| Taşata | 40 mermer | 54 bazalt blok, 70 mermer ve 3 anıt puanı | Taş atölyesi |
+| Morya | 40 mantar | 110 mantar likörü, 120 mantar ve 1 kurban | İmbik |
 
 1. **Yiyecek ve yapı malzemesi topla.** Mantar, mermer, bazalt ve bakır toplayıcıları ata. Acil ihtiyaç için yüzey kaynağına tıklayarak en fazla beş birim toplayabilirsin.
-2. **İlk sunudan sonra üretime başla.** **B** ile yapıyı seçip boş bir kareye yerleştir. Üretim işçisi ata. Dökümhanede dört birim cüruf birikirse atık sahası kur. Morya’nın istediği kurban için boşta bir Yugg ayırıp sunu panelindeki düğmeyi kullan.
+2. **İlk sunudan sonra üretime başla.** Açılan lütuf kartlarından birini seç. **B** ile atölyeyi seçip boş bir kareye yerleştir. İnşaat bitince üretim işçisi ata. Dökümhane için kömür veya biyoyakıt sağla. Cüruf üretimi durdurursa atık sahası kur. Taşata için her tamamlanan yapı bir anıt puanı, tapınak iki puan verir. Morya için boşta ve yük taşımayan bir Yugg ayırıp sunu panelindeki kurban düğmesini kullan.
 3. **Madeni geliştir.** **C** ile ilk mağaraya git. 15 mermer ve 15 bazalt harcayarak maden kur. Tüneldeki cevheri seç, tünele madenci ata ve İşçiler panelinden bir maden taşıyıcısı görevlendir.
-4. **Taşımayı hızlandır.** İkinci sunu maden panelindeki kanalı, üçüncü sunu ray yükseltmesini açar. Oyun depoya giden yolu otomatik bulur. Her raylı hat üç lokomotifçi, her sefer bir biyoyakıt gerektirir. İmbiğe tıklayarak ürettiği ürünü değiştirebilirsin.
+4. **Taşımayı düzenle.** Yugg’lar ürünleri yürüyerek veya bineklerle taşır. Ek depoları üretime ve madenlere yakın kur. Yıkım veya şantiye iptalinde iade ve iç stok kalan depolara sığmıyorsa oyun, açman gereken ek alanı gösterir.
 5. **Koloniyi besle.** Mantar bağını kayalığa veya mağara yakınına kur. Mağara çevresindeki hayvanlara tıklayıp avlanabilir ya da onları yük taşımak için evcilleştirebilirsin. Konutlar yatak sayısını, tapınaklar itaati artırır.
 
-Her sunu komşu bir bölgeyi açar. Dördüncü sunu çift hasat, beşinci sunu iki kat taşıma kapasitesi sağlar. Altıncı sunuda yükselişe ulaştıktan sonra aynı dünyada oynamayı sürdürebilirsin.
+Başlangıç rehberi, seçtiğin Lord’un ilk işlenmiş ürünü sunağa ulaşana kadar sürer. İkinci sunuda bir engel sürerse sunu paneli ilgili menüyü açan bir ipucu gösterir. **Atla** seçeneği rehberi ve otomatik ipuçlarını kapatır. Genel yardım **F1** ile açılır.
+
+Her sunu komşu bir bölgeyi açar. İlk sunu işleme ve tarımı açar. İlk beş sununun her birinden sonra sunulan üç lütuftan birini seçebilirsin. Hasat ve taşıma kapasitesi gibi bonuslar seçtiğin lütuflara bağlıdır. Altıncı sunuda yükselişe ulaştıktan sonra aynı dünyada oynamayı sürdürebilirsin.
 
 ## Kontroller ve kayıt
 
@@ -79,7 +81,7 @@ Her sunu komşu bir bölgeyi açar. Dördüncü sunu çift hasat, beşinci sunu 
 | C, N, Home | İlk mağara, son açılan bölgenin ilk mağarası, sunak |
 | H, G | Harita katmanını değiştir, ızgarayı aç veya kapat |
 | Boşluk, üst çubuk | Duraklat veya sürdür, 1× / 2× / 5× hız seç |
-| F1, F11, V | Rehber, teknik bilgi, ses |
+| F1, F11, V | Yardım, teknik bilgi, ses |
 | Sağ tık, Esc | Yerleştirmeyi iptal et veya paneli kapat. Panel kapalıyken Esc menüyü açar. |
 | F5 | Oynanan yuvaya kaydet (yeni oyunda yuva sorar) |
 
@@ -93,7 +95,7 @@ Metinler `assets/lang/tr.properties` ve `assets/lang/en.properties` dosyalarınd
 
 | PowerShell komutu | Sonuç |
 |---|---|
-| `.\run_tests.bat ci` | Grafik penceresi açmadan altı test grubunu çalıştırır. LibGDX bağımlılıkları indirilmişse ekran sınıflarını da derler ve birim animasyonu testini çalıştırır. JDK 21 yeterlidir. |
+| `.\run_tests.bat ci` | Dokuz simülasyon ve kayıt test grubunu çalıştırır. LibGDX bağımlılıkları hazırsa ekran sınıflarını da derler ve animasyon, yapı grafiği, ayarlar ve çeviri olmak üzere dört ek test grubunu çalıştırır. |
 | `.\run_preview.bat --check` | LibGDX ile altı oyun içi görüntü üretir (`build/view0.png` – `build/view5.png`). |
 | `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |
 | `.\package_windows.ps1` | JDK 21 içindeki `jpackage` ile `build/windows/YuggLord/YuggLord.exe` ve çalışma dosyalarını üretir. |

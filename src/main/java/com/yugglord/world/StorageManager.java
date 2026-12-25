@@ -344,6 +344,10 @@ public final class StorageManager implements java.io.Serializable {
             refundBasalt = Math.max(0, buildCost - basaltNeed[slot]);
         }
 
+        int returned = totalStored[slot] + refundMarble + refundBasalt;
+        int remainingSpace = getTotalRemainingSpaceAcrossAll() - getRemainingSpace(slot);
+        if (!g.canStoreReturnedItems(returned, remainingSpace, wx, wy)) return false;
+
         int baseIdx = slot * MAX_ITEM_TYPES;
         for (int k = 0; k < MAX_ITEM_TYPES; k++) {
             tempTransfer[k] = inventory[baseIdx + k];

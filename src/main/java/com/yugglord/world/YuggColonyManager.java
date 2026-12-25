@@ -151,11 +151,38 @@ public final class YuggColonyManager implements java.io.Serializable {
     }
 
     boolean sacrifice(Game g) {
-        for (int i = yuggCount-1; i >= 0; i--) {
-            if (jobRoles[i] == JOB_IDLE && carriedItemAmount[i] == 0) {
-                remove(g, i);
-                return true;
-            }
+        int worker = sacrificeCandidate();
+        if (worker < 0) return false;
+        remove(g, worker);
+        return true;
+    }
+
+    int sacrificeCandidate() {
+        for (int i = yuggCount - 1; i >= 0; i--) {
+            if (jobRoles[i] == JOB_IDLE && carriedItemAmount[i] == 0) return i;
+        }
+        return -1;
+    }
+
+    int cargoForWorkshop(int site, byte item) {
+        int amount = 0;
+        for (int i = 0; i < yuggCount; i++) {
+            if (station[i] == site && carriedItemType[i] == item) amount += carriedItemAmount[i];
+        }
+        return amount;
+    }
+
+    boolean carryingToStorage(byte item) {
+        for (int i = 0; i < yuggCount; i++) {
+            if (states[i] == STATE_WALK_TO_STORAGE_DROP && carriedItemType[i] == item && carriedItemAmount[i] > 0) return true;
+        }
+        return false;
+    }
+
+    boolean gathering(byte item) {
+        for (int i = 0; i < yuggCount; i++) {
+            if (jobToResourceType(jobRoles[i]) == item
+                    && (states[i] == STATE_WALK_TO_RESOURCE || states[i] == STATE_HARVESTING)) return true;
         }
         return false;
     }

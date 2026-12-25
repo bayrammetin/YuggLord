@@ -290,21 +290,7 @@ public final class MineManager implements java.io.Serializable {
         byte lvl = levels[mineSlot];
         int openTunnels = unlockedTunnelCounts[mineSlot];
 
-        // İçerideki veya yoldaki madencileri boşta durumuna çıkar ve diğer maden indekslerini kaydır
-        int last = mineCount - 1;
-        g.people.onMineDemolished(this, mineSlot, last);
-
-        // Maden iç rezervindeki cevherleri sığdığı kadar en yakın depolara aktar
-        int resBase = mineSlot * MAX_ITEM_TYPES;
-        for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
-            int amt = internalReserves[resBase + k];
-            if (amt > 0) {
-                g.store.depositNearest(wx, wy, k, amt);
-                internalReserves[resBase + k] = 0;
-            }
-        }
-
-        // Harcanan kaynakların (inşa + seviye yükseltmeleri + tüneller + varsa hat) iadesini hesapla
+        // Harcanan inşa, seviye yükseltmesi ve tünel maliyetlerinin iadesini hesapla.
         boolean wasBuilt = built[mineSlot];
         int refundMarble;
         int refundBasalt;
@@ -329,6 +315,21 @@ public final class MineManager implements java.io.Serializable {
             refundMarble = Math.max(0, buildCost - marbleNeed[mineSlot]);
             refundBasalt = Math.max(0, buildCost - basaltNeed[mineSlot]);
         }
+        int refundCopper = copperInvested / 2;
+        int returned = totalReserveStored[mineSlot] + refundMarble + refundBasalt + refundCopper;
+        if (!g.canStoreReturnedItems(returned, g.store.getTotalRemainingSpaceAcrossAll(), wx, wy)) return false;
+
+        int last = mineCount - 1;
+        g.people.onMineDemolished(this, mineSlot, last);
+        int resBase = mineSlot * MAX_ITEM_TYPES;
+        for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
+            int amt = internalReserves[resBase + k];
+            if (amt > 0) {
+                g.store.depositNearest(wx, wy, k, amt);
+                internalReserves[resBase + k] = 0;
+            }
+        }
+
         Chunk chunk = g.world.getChunk(WorldGrid.toChunkCoord(wx), WorldGrid.toChunkCoord(wy));
         if (chunk != null) {
             chunk.revertMineToCave(WorldGrid.toLocalCoord(wx), WorldGrid.toLocalCoord(wy));
@@ -395,12 +396,9 @@ public final class MineManager implements java.io.Serializable {
             g.store.depositNearest(wx, wy, RESOURCE_BASALT, refundBasalt);
             g.emit(WorldEvents.EVT_DELIVERY, wx + 0.5f, wy + 0.5f, RESOURCE_BASALT, refundBasalt, 0);
         }
-        if (copperInvested > 0) {
-            int refundCopper = copperInvested / 2;
+        if (refundCopper > 0) {
             g.store.depositNearest(wx, wy, RESOURCE_COPPER, refundCopper);
-            if (refundCopper > 0) {
-                g.emit(WorldEvents.EVT_DELIVERY, wx + 0.5f, wy + 0.5f, RESOURCE_COPPER, refundCopper, 0);
-            }
+            g.emit(WorldEvents.EVT_DELIVERY, wx + 0.5f, wy + 0.5f, RESOURCE_COPPER, refundCopper, 0);
         }
         return true;
     }
