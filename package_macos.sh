@@ -61,6 +61,10 @@ if [[ "$ARCH" != "arm64" && "$ARCH" != "x64" ]]; then
     echo "Invalid --arch value: $ARCH (expected arm64 or x64)" >&2
     exit 1
 fi
+if [[ "$HOST_ARCH" == "arm64" && "$ARCH" == "x64" ]]; then
+    echo "An Intel package requires an x64 shell and JDK. Use an Intel Mac or run the x64 JDK and shell under Rosetta." >&2
+    exit 1
+fi
 
 if [[ ! "$APP_VERSION" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
     echo "Invalid --version value: $APP_VERSION (must be numeric X.Y.Z for macOS jpackage)" >&2

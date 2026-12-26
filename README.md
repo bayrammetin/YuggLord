@@ -30,15 +30,14 @@ Oyunu oynamak veya test etmek için **Java, JDK, Maven veya terminal gerekmez.**
 1. En güncel Windows paketini indir:
    [**YuggLord-Windows-x64.zip indir (GitHub Releases)**](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-Windows-x64.zip)
    *(Tüm sürümler için [Releases](https://github.com/bayrammetin/YuggLord/releases) sayfasına bakabilirsin.)*
-2. İndirdiğin `.zip` dosyasını **tüm içeriğiyle birlikte** masaüstü gibi yazma izni olan bir klasöre çıkar.
-   *(Zip içinden doğrudan çalıştırma; `app` ve `runtime` klasörleri `YuggLord.exe` dosyasının yanında kalmalı.)*
-3. `YuggLord.exe` dosyasına çift tıklayarak oyunu başlat.
+2. İndirdiğin `.zip` dosyasının tamamını çıkar. Arşivden çıkan `YuggLord` klasöründe `YuggLord.exe`, `app` ve `runtime` yan yana durur.
+3. Çıkardığın klasördeki `YuggLord.exe` dosyasına çift tıklayarak oyunu başlat.
    - Uygulama dijital imzalı olmadığı için Windows SmartScreen *"Bilinmeyen yayıncı"* uyarısı gösterirse **Ek bilgi → Yine de çalıştır** seçeneğini kullan.
 
 ### macOS (Apple Silicon & Intel)
 
 1. Mac işlemcine uygun paketi indir:
-   - **Apple Silicon (M1 / M2 / M3 / M4):** [**YuggLord-macOS-arm64.dmg indir (GitHub Releases)**](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-macOS-arm64.dmg)
+   - **Apple Silicon (M serisi):** [**YuggLord-macOS-arm64.dmg indir (GitHub Releases)**](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-macOS-arm64.dmg)
    - **Intel Mac:** [**YuggLord-macOS-x64.dmg indir (GitHub Releases)**](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-macOS-x64.dmg)
 2. İndirdiğin `.dmg` dosyasını aç ve `YuggLord.app` uygulamasını **Applications (Uygulamalar)** klasörüne sürükle.
 3. `YuggLord.app` dosyasına çift tıklayarak oyunu başlat.
@@ -139,14 +138,18 @@ Metinler `assets/lang/tr.properties` ve `assets/lang/en.properties` dosyalarınd
 
 ## Test ve paketleme
 
-| PowerShell komutu | Sonuç |
+| Komut | Sonuç |
 |---|---|
-| `.\run_tests.bat ci` | Grafik penceresi açmadan on bir test sınıfını çalıştırır. LibGDX bağımlılıkları indirilmişse ekran sınıflarını da derler ve altı test sınıfını daha (animasyon, bina görselleri, ayarlar, dil, yazı tipleri, güncelleme denetimi) çalıştırır. JDK 21 yeterlidir. |
+| `java tools/RunTests.java` | Windows ve macOS’ta Maven ile bağımlılıkları hazırlar, tüm kaynakları derler ve 17 test sınıfını grafik penceresi açmadan çalıştırır. Windows’ta `.\run_tests.bat ci` aynı komutu kullanır. |
 | `.\run_preview.bat --check` | LibGDX ile on altı oyun içi görüntü üretir (`build/view0.png` – `build/view15.png`). |
 | `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |
 | `.\package_windows.ps1` | JDK 21 içindeki `jpackage` ile `build/windows/YuggLord/YuggLord.exe` ve çalışma dosyalarını üretir. |
 | `./package_macos.sh` | macOS üzerinde `jpackage`, `codesign` ve `hdiutil` ile `YuggLord.app` ve `YuggLord-macOS-<arch>.dmg` üretir (`--arch arm64` veya `--arch x64`). |
 
 Paketleme betiği mevcut oyun klasörünün üzerine yazmaz. Yeni bir çıktı için Windows'ta `.\package_windows.ps1 -Destination build\yeni`, macOS'ta `./package_macos.sh --dest build/yeni` kullan.
+
+Yayın iş akışı, Windows x64, macOS Intel ve macOS Apple Silicon paketlerinin kendi çalıştırıcılarını proje klasörü dışında açar. Paketteki Java ortamı, GLFW, fontlar, lisanslar ve kayıt yükleme bu aşamada kontrol edilir. GitHub Actions’ta **Release** iş akışını çalıştırırken `release_tag` alanını boş bırakırsan yalnızca paket üretir ve denetler.
+
+Gerçek bir masaüstü oturumunda ayrıca ana menüyü ve tam ekran geçişini denemek için arşivi `tools/check_package.py` betiğine ver. Örneğin Apple Silicon’da `python3 tools/check_package.py build/macos/YuggLord-macOS-arm64.dmg --arch arm64 --graphics` çalıştır. Windows’ta oluşturulan ZIP için `python tools/check_package.py build/YuggLord-Windows-x64.zip --arch x64 --graphics` kullan. Deneme kayıtları geçici klasörde oluşturulur.
 
 [Proje mimarisi](ARCHITECTURE.md) · [Fazlar ve test kapsamı](ROADMAP.md) · [Görseller ve sesler](assets/ART.md)

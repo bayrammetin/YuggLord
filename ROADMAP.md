@@ -120,9 +120,9 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
   - `FontsTest`, oyunda geçebilen bütün harflerin yazı tiplerinde bulunduğunu denetler.
 - [ ] **6.7 — Tanıtım:** 30 saniyelik oynanış videosu, ekran görüntüleri ve itch.io sayfa metni. Sayfanın yayımlanması ayrı onay ister.
 - [ ] **6.8 — Yayın Öncesi Denemeler:**
-  - Denendi: paketlenmiş Windows uygulamasında açılış, kayıt yükleme, tam ekrana geçiş ve geri dönüş, tam ekranda açılış. GitHub'daki otomatik derleme `v0.5.5-test` etiketinde Windows ve macOS paketlerini üretti.
-  - Denemede bulunup düzeltildi: paketlenmiş oyunda kayıt tarihindeki ay adı İngilizce çıkıyordu.
-  - Kalan: paketin gerçek bir Mac'te açılması ve gömülü yazı tipli sürümün GitHub'da derlenmesi.
+  - `java tools/RunTests.java` Windows ve macOS’ta bağımlılıkları hazırlar ve bütün test sınıflarını çalıştırır. Yayın iş akışı her dağıtım paketinde çalıştırıcıyı, gömülü yazı tiplerini ve lisansları, yerel kütüphaneleri ve kayıt yüklemeyi denetler.
+  - Apple Silicon ve Intel disk imajları gerçek bir Apple Silicon Mac’te denendi. Intel paketi Rosetta ile çalıştırıldı. Her iki pakette de ana menü, Türkçe ve İngilizce metin, kayıt yükleme ve tam ekran geçişi doğrulandı.
+  - Paketlenmiş Windows uygulaması önceki sürümde masaüstünde denenmişti. Güncel Windows paketinin ve yeni GitHub yayın iş akışının ilk çalıştırması bekleniyor.
 
 ---
 

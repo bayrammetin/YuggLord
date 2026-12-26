@@ -13,7 +13,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -23,8 +23,7 @@ jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -32,6 +31,10 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
       - name: Check that the tag matches the game version
         shell: bash
@@ -45,29 +48,37 @@ jobs:
             exit 1
           fi
 
-      - name: Run tests
-        shell: pwsh
-        run: |
-          cmd /c run_tests.bat ci
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run all tests
+        run: java tools/RunTests.java
 
-      - name: Package Windows app
+      - name: Build and check the Windows ZIP
         shell: pwsh
         run: |
           .\package_windows.ps1 -Destination build\release-win
           Compress-Archive -Path build\release-win\YuggLord -DestinationPath build\YuggLord-Windows-x64.zip -Force
+          python tools/check_package.py build/YuggLord-Windows-x64.zip --arch x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: YuggLord-Windows-x64
           path: build/YuggLord-Windows-x64.zip
+          if-no-files-found: error
 
   build-macos:
-    runs-on: macos-15-intel
+    name: Build macOS (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: macos-15-intel
+          - arch: arm64
+            runner: macos-15
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -76,243 +87,36 @@ jobs:
           java-version: '21'
           cache: maven
 
-      - name: Run tests and compile preview classes
-        run: |
-          set -euo pipefail
-          mvn -B -ntp org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies -DoutputDirectory=build/lib
-          echo ok > build/lib/ready-1.13.1
-          mkdir -p build/classes
-          javac -encoding UTF-8 --release 21 -d build/classes \
-            src/main/java/com/yugglord/world/*.java \
-            src/main/java/com/yugglord/core/*.java \
-            src/test/java/com/yugglord/world/*.java \
-            src/test/java/com/yugglord/core/*.java
-          javac -encoding UTF-8 --release 21 -cp "build/classes:build/lib/*" -d build/classes \
-            src/main/java/com/yugglord/preview/*.java \
-            src/test/java/com/yugglord/preview/*.java
-          for T in world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest world.Phase7Test world.Phase8Test preview.UnitAnimatorTest preview.BuildingArtTest preview.SettingsTest preview.LangTest preview.FontsTest preview.UpdateCheckTest; do
-            java -cp "build/classes:build/lib/*" "com.yugglord.$T"
-          done
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
-      - name: Compute numeric app version
-        id: ver
+      - name: Run all tests
+        run: java tools/RunTests.java
+
+      - name: Build and check the macOS disk image
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_NAME: ${{ github.ref_name }}
-          INPUT_TAG: ${{ inputs.release_tag }}
-        run: |
-          RAW=""
-          if [[ "$EVENT_NAME" == "push" ]]; then
-            RAW="$REF_NAME"
-          elif [[ -n "$INPUT_TAG" ]]; then
-            RAW="$INPUT_TAG"
-          fi
-          CLEAN="$(echo "$RAW" | sed -E 's/^v//; s/-.*$//')"
-          if [[ ! "$CLEAN" =~ ^[1-9][0-9]*(\.[0-9]+){0,2}$ ]]; then
-            CLEAN="1.0.0"
-          fi
-          echo "app_version=$CLEAN" >> "$GITHUB_OUTPUT"
-          echo "Using app_version=$CLEAN"
-
-      - name: Package and verify macOS x64 and arm64
+          ARCH: ${{ matrix.arch }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
         run: |
           set -euo pipefail
-          chmod +x package_macos.sh run_preview_macos.sh
-          mkdir -p build
+          VERSION="${TAG#v}"
+          VERSION="${VERSION%%-*}"
+          DMG="build/YuggLord-macOS-$ARCH.dmg"
+          ./package_macos.sh --arch "$ARCH" --dest "build/release-mac-$ARCH" --version "${VERSION:-1.0.0}" --dmg "$DMG"
+          python3 tools/check_package.py "$DMG" --arch "$ARCH"
 
-          verify_bundle() {
-            local ARCH="$1"
-            local MACH="$2"
-            local APP="$3"
-            local LAUNCHER="$APP/Contents/MacOS/YuggLord"
-            local RUNTIME_HOME="$APP/Contents/runtime/Contents/Home"
-            local LIBJVM="$RUNTIME_HOME/lib/server/libjvm.dylib"
-            local APP_DIR="$APP/Contents/app"
-            local CFG_FILE="$APP_DIR/YuggLord.cfg"
-
-            file "$LAUNCHER"
-            file "$LAUNCHER" | grep -q "$MACH"
-            file "$LIBJVM"
-            file "$LIBJVM" | grep -q "$MACH"
-
-            if find "$APP_DIR" -name '*natives-windows*' -o -name '*natives-linux*' | grep -q .; then
-              echo "ERROR: Found non-macOS native jars in $APP_DIR" >&2
-              exit 1
-            fi
-            if [[ "$ARCH" == "arm64" ]]; then
-              test -f "$APP_DIR/lwjgl-3.3.3-natives-macos-arm64.jar"
-              if find "$APP_DIR" -name '*-natives-macos.jar' | grep -q .; then
-                echo "ERROR: Found x64 macOS native jar in arm64 bundle" >&2
-                exit 1
-              fi
-            else
-              test -f "$APP_DIR/lwjgl-3.3.3-natives-macos.jar"
-              if find "$APP_DIR" -name '*-natives-macos-arm64.jar' | grep -q .; then
-                echo "ERROR: Found arm64 macOS native jar in x64 bundle" >&2
-                exit 1
-              fi
-            fi
-
-            test -f "$LIBJVM"
-            grep -q "java.desktop" "$RUNTIME_HOME/release"
-            grep -q "jdk.unsupported" "$RUNTIME_HOME/release"
-            grep -q "jdk.charsets" "$RUNTIME_HOME/release"
-            grep -q "jdk.crypto.ec" "$RUNTIME_HOME/release"
-            grep -q -- "-XstartOnFirstThread" "$CFG_FILE"
-            grep -q -- "-Djava.awt.headless=true" "$CFG_FILE"
-
-            local TMP_VERIFY
-            TMP_VERIFY="$(mktemp -d)"
-            mkdir -p "$TMP_VERIFY/com/yugglord/preview"
-            cat > "$TMP_VERIFY/com/yugglord/preview/MacBundleVerify.java" <<'EOF'
-          package com.yugglord.preview;
-
-          import com.yugglord.world.Game;
-          import com.yugglord.world.GameSave;
-          import java.awt.Font;
-          import java.awt.Graphics2D;
-          import java.awt.RenderingHints;
-          import java.awt.image.BufferedImage;
-          import java.nio.file.Files;
-          import java.nio.file.Path;
-
-          public final class MacBundleVerify {
-              public static void main(String[] args) throws Exception {
-                  Path savePath = MapPreviewApp.resolveSavePath();
-                  String expectedSuffix = Path.of("Library", "Application Support", "YuggLord", "saves", "colony.dat").toString();
-                  if (!savePath.toString().endsWith(expectedSuffix)) {
-                      throw new AssertionError("Unexpected macOS save path: " + savePath);
-                  }
-                  System.out.println("Save path OK: " + savePath);
-
-                  if (Fonts.class.getResource("/assets/fonts/" + Fonts.TEXT) == null) {
-                      throw new AssertionError("Bundled fonts missing from game.jar");
-                  }
-                  Font text = Fonts.load(Fonts.TEXT), heading = Fonts.load(Fonts.HEADING);
-                  BufferedImage img = new BufferedImage(2048, 128, BufferedImage.TYPE_INT_ARGB);
-                  Graphics2D g = img.createGraphics();
-                  g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                  g.setFont(text.deriveFont(16f));
-                  g.drawString(Fonts.glyphs(), 8, 40);
-                  g.setFont(heading.deriveFont(23f));
-                  g.drawString("ÇĞİÖŞÜçğıöşü", 8, 90);
-                  g.dispose();
-                  System.out.println("Bundled font rendering OK");
-
-                  Game game = new Game(0);
-                  Path tmpSave = Files.createTempFile("yugglord-verify-", ".dat");
-                  try {
-                      GameSave.write(game, tmpSave);
-                      Game loaded = GameSave.read(tmpSave);
-                      if (loaded.world.getLoadedChunkCount() != game.world.getLoadedChunkCount()) {
-                          throw new AssertionError("GameSave round-trip chunk count mismatch");
-                      }
-                      System.out.println("GameSave round-trip OK");
-                  } finally {
-                      Files.deleteIfExists(tmpSave);
-                  }
-              }
-          }
-          EOF
-
-            if ! javac -encoding UTF-8 --release 21 -cp "$APP_DIR/*" -d "$TMP_VERIFY" "$TMP_VERIFY/com/yugglord/preview/MacBundleVerify.java" 2>&1 | tee "build/verify-$ARCH.log"; then
-              LAST_LINES="$(tail -n 15 "build/verify-$ARCH.log" | tr '\r' ' ' | tr '\n' ' ')"
-              echo "::error title=MacBundleVerify compile failed ($ARCH)::${LAST_LINES}"
-              rm -rf "$TMP_VERIFY"
-              exit 1
-            fi
-            if ! java --limit-modules java.base,java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets,jdk.crypto.ec \
-              -XstartOnFirstThread -Djava.awt.headless=true \
-              -Djpackage.app-path=/Applications/YuggLord.app/Contents/MacOS/YuggLord \
-              -cp "$TMP_VERIFY:$APP_DIR/*" com.yugglord.preview.MacBundleVerify 2>&1 | tee "build/verify-$ARCH.log"; then
-              LAST_LINES="$(tail -n 15 "build/verify-$ARCH.log" | tr '\r' ' ' | tr '\n' ' ')"
-              echo "::error title=MacBundleVerify failed ($ARCH)::${LAST_LINES}"
-              rm -rf "$TMP_VERIFY"
-              exit 1
-            fi
-            rm -rf "$TMP_VERIFY"
-            echo "Verified macOS $ARCH bundle."
-          }
-
-          if ! ./package_macos.sh --dest build/release-mac-x64 --arch x64 --version "${{ steps.ver.outputs.app_version }}" --dmg build/YuggLord-macOS-x64.dmg 2>&1 | tee build/package-macos-x64.log; then
-            LAST_LINES="$(tail -n 15 build/package-macos-x64.log | tr '\r' ' ' | tr '\n' ' ')"
-            echo "::error title=package_macos.sh failed (x64)::${LAST_LINES}"
-            exit 1
-          fi
-          verify_bundle x64 x86_64 build/release-mac-x64/YuggLord.app
-
-          if ! ./package_macos.sh --dest build/release-mac-arm64 --arch arm64 --version "${{ steps.ver.outputs.app_version }}" --dmg build/YuggLord-macOS-arm64.dmg 2>&1 | tee build/package-macos-arm64.log; then
-            LAST_LINES="$(tail -n 15 build/package-macos-arm64.log | tr '\r' ' ' | tr '\n' ' ')"
-            echo "::error title=package_macos.sh failed (arm64)::${LAST_LINES}"
-            exit 1
-          fi
-          verify_bundle arm64 arm64 build/release-mac-arm64/YuggLord.app
-
-      - name: Smoke test x64 launcher (--intro-check)
-        run: |
-          python3 - <<'PY'
-          import os, subprocess, sys
-
-          launcher = os.path.abspath("build/release-mac-x64/YuggLord.app/Contents/MacOS/YuggLord")
-          fatal_markers = [
-              "UnsatisfiedLinkError",
-              "HeadlessException",
-              "XstartOnFirstThread",
-              "NoClassDefFoundError",
-              "ClassNotFoundException",
-          ]
-          try:
-              proc = subprocess.run(
-                  [launcher, "--intro-check"],
-                  capture_output=True,
-                  text=True,
-                  timeout=45,
-              )
-              out = (proc.stdout or "") + "\n" + (proc.stderr or "")
-              print(f"Exit code: {proc.returncode}")
-              if out.strip():
-                  print("--- Launcher Output ---")
-                  print(out)
-              for marker in fatal_markers:
-                  if marker in out:
-                      print(f"ERROR: Fatal runtime marker detected: {marker}", file=sys.stderr)
-                      sys.exit(1)
-              intro_png = os.path.join("build", "intro0.png")
-              if os.path.exists(intro_png):
-                  print(f"Smoke test rendered {intro_png} ({os.path.getsize(intro_png)} bytes)")
-              else:
-                  print("WARNING: build/intro0.png not produced (likely headless CI display limit).")
-          except subprocess.TimeoutExpired as exc:
-              out = ((exc.stdout or b"") if isinstance(exc.stdout, bytes) else (exc.stdout or ""))
-              err = ((exc.stderr or b"") if isinstance(exc.stderr, bytes) else (exc.stderr or ""))
-              if isinstance(out, bytes):
-                  out = out.decode("utf-8", "replace")
-              if isinstance(err, bytes):
-                  err = err.decode("utf-8", "replace")
-              combined = out + "\n" + err
-              print("WARNING: Launcher smoke test timed out after 45s")
-              if combined.strip():
-                  print(combined)
-              for marker in fatal_markers:
-                  if marker in combined:
-                      print(f"ERROR: Fatal runtime marker detected: {marker}", file=sys.stderr)
-                      sys.exit(1)
-          PY
-
-      - name: Upload macOS x64 artifact
+      - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: YuggLord-macOS-x64
-          path: build/YuggLord-macOS-x64.dmg
-
-      - name: Upload macOS arm64 artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: YuggLord-macOS-arm64
-          path: build/YuggLord-macOS-arm64.dmg
+          name: YuggLord-macOS-${{ matrix.arch }}
+          path: build/YuggLord-macOS-${{ matrix.arch }}.dmg
+          if-no-files-found: error
 
   publish-release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     needs: [build-windows, build-macos]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
     steps:
@@ -393,13 +197,13 @@ jobs:
           Oyunu oynamak için **Java, JDK veya Maven kurulumu gerekmez.**
 
           ### Windows (x64)
-          - **`YuggLord-Windows-x64.zip`** dosyasını indirip tüm içeriğiyle birlikte yazma izni olan bir klasöre çıkarın ve `YuggLord.exe` dosyasına çift tıklayın.
+          - **`YuggLord-Windows-x64.zip`** dosyasının tamamını çıkarıp içindeki `YuggLord` klasörünü açın. `YuggLord.exe`, `app` ve `runtime` aynı klasörde kalmalı. Oyunu başlatmak için `YuggLord.exe` dosyasına çift tıklayın.
           - Uygulama imzasız olduğu için SmartScreen uyarısı çıkarsa **Ek bilgi → Yine de çalıştır** seçeneğini kullanın.
 
           - Kayıtlar `%APPDATA%\YuggLord\saves` klasöründedir. v0.5.4 veya öncesinden geçiyorsanız eski `saves` klasörünü yeni `YuggLord.exe` yanına koyup oyunu açın; oyun kayıtları kopyalar.
 
           ### macOS (Apple Silicon & Intel)
-          - **Apple Silicon (M1 / M2 / M3 / M4):** **`YuggLord-macOS-arm64.dmg`**
+          - **Apple Silicon (M serisi):** **`YuggLord-macOS-arm64.dmg`**
           - **Intel Mac:** **`YuggLord-macOS-x64.dmg`**
           - `.dmg` dosyasını açıp `YuggLord.app` uygulamasını **Applications (Uygulamalar)** klasörüne sürükleyin.
           - Uygulama Apple Developer sertifikasıyla imzalanmadığı için ilk açılışta *"doğrulanamadı"* uyarısı çıkabilir:

@@ -76,6 +76,10 @@ public final class MapPreviewApp extends Playfield {
     private String notice="";
     private float lifetime;
     private int capture=-1;
+    private PackageCheck packageGraphics;
+    private int packageGraphicsFrame;
+    private long packageGraphicsDeadline;
+    private boolean packageGraphicsReady;
     private final UpdateCheck updates=new UpdateCheck();
     private boolean checkIntro,checkBlessing,introActive;
     private int introCapture,blessingCapture;
@@ -96,10 +100,24 @@ public final class MapPreviewApp extends Playfield {
     }
 
 
-    public static void main(String[] args){
-        if(isMacOs()){
+    public static void main(String[] args) throws IOException {
+        boolean graphicsCheck=args.length>0 && args[0].equals("--package-graphics-check");
+        boolean packageCheck=graphicsCheck || args.length>0 && args[0].equals("--package-check");
+        if(isMacOs() || packageCheck){
             System.setProperty("java.awt.headless","true");
         }
+        if(packageCheck && args.length!=2)throw new IllegalArgumentException("A package check needs an output directory");
+        PackageCheck check=packageCheck?new PackageCheck(Path.of(args[1])):null;
+        try {
+            if(check!=null)check.verify();
+            if(!packageCheck || graphicsCheck)launch(args,check);
+        } catch(IOException | RuntimeException | LinkageError ex) {
+            if(check!=null)check.recordFailure(ex);
+            throw ex;
+        }
+    }
+
+    private static void launch(String[] args,PackageCheck graphicsCheck){
         Lwjgl3ApplicationConfiguration cfg=new Lwjgl3ApplicationConfiguration();
         cfg.setTitle("Yugg Lord");
         cfg.setWindowedMode(1280,760);
@@ -110,6 +128,8 @@ public final class MapPreviewApp extends Playfield {
             cfg.setWindowIcon("assets/textures/altar_golden_128.png");
         }
         MapPreviewApp app=new MapPreviewApp();
+        app.packageGraphics=graphicsCheck;
+        if(graphicsCheck!=null)cfg.setInitialVisible(false);
         if(args.length>0){
             switch(args[0]){
                 case "--check" -> {app.capture=0;cfg.setInitialVisible(false);}
@@ -247,8 +267,8 @@ public final class MapPreviewApp extends Playfield {
         intro.show();
     }
 
-    /** Pencerede gerçekten oynanıyor; ekran görüntüsü kipleri değil. */
-    private boolean interactive(){return capture<0 && !checkIntro && !checkBlessing && !checkMenu;}
+    /** Pencerede gerçekten oynanıyor; doğrulama kipleri değil. */
+    private boolean interactive(){return capture<0 && !checkIntro && !checkBlessing && !checkMenu && packageGraphics==null;}
     /** Lord seçimi veya üstte açılan bir ekran varken koloni durur. */
     private boolean halted(){return menu || overlay.isOpen();}
 
@@ -506,6 +526,10 @@ public final class MapPreviewApp extends Playfield {
         if(Gdx.graphics.getWidth()<1 || Gdx.graphics.getHeight()<1)return;
         syncSettings(dt);
         if(introActive && intro!=null){
+            if(packageGraphics!=null){
+                openPackageCheckColony();
+                return;
+            }
             audio.update(g,dt,true,true,false,cx,cy,0,0,0,0);
             if(checkIntro){
                 float[] times={1.0f,5.8f,9.0f,15.0f};
@@ -607,7 +631,8 @@ public final class MapPreviewApp extends Playfield {
         }
         if(lifetime>0)tag(notice,w/2,h-126,GOLD);
         batch.end();
-        if(checkBlessing){
+        if(packageGraphics!=null)finishPackageCheckFrame();
+        else if(checkBlessing){
             if(blessingCapture==0){
                 captureImage("blessing0.png");
                 g.demand.pendingChoices[0]=Blessings.SWIFT_MOUNTS;
@@ -623,9 +648,72 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void captureImage(String filename){
+        captureImage(Gdx.files.local("build/"+filename));
+    }
+
+    private void captureImage(com.badlogic.gdx.files.FileHandle file){
         Pixmap frame=Pixmap.createFromFrameBuffer(0,0,Gdx.graphics.getBackBufferWidth(),Gdx.graphics.getBackBufferHeight());
-        PixmapIO.writePNG(Gdx.files.local("build/"+filename),frame,6,true);
-        frame.dispose();
+        try {
+            PixmapIO.writePNG(file,frame,6,true);
+        } finally {
+            frame.dispose();
+        }
+    }
+
+    private void openPackageCheckColony(){
+        try {
+            Lang.use("tr");
+            intro.renderAt(15f);
+            captureImage(Gdx.files.absolute(packageGraphics.file("installed-menu.png").toString()));
+            leaveIntro();
+            start(packageGraphics.loadColony("tr"));
+            engine.getClock().setPaused(true);
+        } catch(IOException ex) {
+            throw new java.io.UncheckedIOException(ex);
+        }
+    }
+
+    private void finishPackageCheckFrame(){
+        try {
+            // GLFW, boyut değişikliği sırasında render'ı yeniden çağırabilir.
+            switch(packageGraphicsFrame){
+                case 0 -> {
+                    packageGraphicsFrame=1;
+                    switchPackageFullscreen(true);
+                }
+                case 1 -> {
+                    if(!packageGraphicsReady || !Gdx.graphics.isFullscreen()){
+                        PackageCheck.require(System.nanoTime()<packageGraphicsDeadline,"Could not enter fullscreen");
+                        return;
+                    }
+                    packageGraphicsFrame=2;
+                    captureImage(Gdx.files.absolute(packageGraphics.file("fullscreen-tr.png").toString()));
+                    Lang.use("en");
+                    start(packageGraphics.loadColony("en"));
+                    engine.getClock().setPaused(true);
+                    switchPackageFullscreen(false);
+                }
+                case 2 -> {
+                    if(!packageGraphicsReady || Gdx.graphics.isFullscreen()){
+                        PackageCheck.require(System.nanoTime()<packageGraphicsDeadline,"Could not return to windowed mode");
+                        return;
+                    }
+                    packageGraphicsFrame=3;
+                    captureImage(Gdx.files.absolute(packageGraphics.file("windowed-en.png").toString()));
+                    packageGraphics.finishGraphics();
+                    Gdx.app.exit();
+                }
+            }
+        } catch(IOException ex) {
+            throw new java.io.UncheckedIOException(ex);
+        }
+    }
+
+    private void switchPackageFullscreen(boolean on){
+        packageGraphicsReady=false;
+        packageGraphicsDeadline=System.nanoTime()+10_000_000_000L;
+        showFullscreen(on);
+        Gdx.app.postRunnable(()->packageGraphicsReady=true);
     }
 
     private void captureMenus(){
