@@ -18,6 +18,7 @@ class KeyedSprites {
         sheet("barn_raw", 3, 1, 144, 136, 140, "barn");
         sheet("bull_raw", 4, 2, 96, 86, 92, "bull");
         sheet("bear_raw", 4, 2, 96, 84, 92, "bear");
+        for (String monster : new String[]{"antalagon", "golem", "dentra", "sapling"}) figures(monster + "_raw", 160, 150, monster);
     }
 
     /** @param fit çizimin en uzun kenarı; bottom çizimin alt kenarı (fit/2 + orta ise ortalanır) */
@@ -64,6 +65,66 @@ class KeyedSprites {
             shrink(src, n % cols * cw, n / cols * ch, cw, ch, left, top, step, out, n % cols * size, n / cols * size, size, name.equals("crops"));
         }
         ImageIO.write(out, "png", new File("assets/textures/" + name + ".png"));
+    }
+
+    /**
+     * 4 × 2 canavar veya asker sayfası: üstte yürüyüş, altta saldırı. Uzanan kol ya da silah gövdeyi kaydırmasın diye
+     * kareler ayakların ortasından hizalanır.
+     */
+    static BufferedImage figures(String raw, int size, int base, String name) throws Exception {
+        File file = new File("assets/textures/" + raw + ".jpg");
+        if (!file.exists()) return null;
+        BufferedImage src = ImageIO.read(file), out = new BufferedImage(4 * size, 2 * size, BufferedImage.TYPE_INT_ARGB);
+        int cw = src.getWidth() / 4, ch = src.getHeight() / 2;
+        double[] middle = new double[8], floor = new double[8];
+        double side = 0, tall = 0;
+        for (int n = 0; n < 8; n++) {
+            int x0 = cw, x1 = 0, y0 = ch, y1 = 0;
+            for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) if (solid(src.getRGB(n % 4 * cw + x, n / 4 * ch + y)) > .6f) {
+                x0 = Math.min(x0, x);
+                x1 = Math.max(x1, x);
+                y0 = Math.min(y0, y);
+                y1 = Math.max(y1, y);
+            }
+            double sum = 0, count = 0;
+            for (int y = y1 - (y1 - y0) / 4; y <= y1; y++) for (int x = x0; x <= x1; x++) if (solid(src.getRGB(n % 4 * cw + x, n / 4 * ch + y)) > .6f) {
+                sum += x;
+                count++;
+            }
+            middle[n] = sum / count + .5;
+            floor[n] = y1 + 1;
+            side = Math.max(side, Math.max(middle[n] - x0, x1 + 1 - middle[n]));
+            tall = Math.max(tall, y1 + 1 - y0);
+        }
+        double step = Math.max(side / (size / 2.0 - 1), tall / (base - 1.0));
+        for (int n = 0; n < 8; n++)
+            shrink(src, n % 4 * cw, n / 4 * ch, cw, ch, middle[n] - size / 2.0 * step, floor[n] - base * step, step, out, n % 4 * size, n / 4 * size, size, false);
+        dropSpecks(out);
+        if (name != null) ImageIO.write(out, "png", new File("assets/textures/" + name + ".png"));
+        return out;
+    }
+
+    /** Komşu kareden taşan birkaç piksellik kırıntıları siler. */
+    private static void dropSpecks(BufferedImage img) {
+        int w = img.getWidth(), h = img.getHeight();
+        boolean[] seen = new boolean[w * h];
+        int[] stack = new int[w * h];
+        for (int s = 0; s < seen.length; s++) {
+            if (seen[s] || img.getRGB(s % w, s / w) >>> 24 == 0) continue;
+            int from = 0, to = 0;
+            seen[s] = true;
+            stack[to++] = s;
+            while (from < to) {
+                int p = stack[from++], x = p % w, y = p / w;
+                for (int k = 0; k < 9; k++) {
+                    int nx = x + k % 3 - 1, ny = y + k / 3 - 1;
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h || seen[ny * w + nx] || img.getRGB(nx, ny) >>> 24 == 0) continue;
+                    seen[ny * w + nx] = true;
+                    stack[to++] = ny * w + nx;
+                }
+            }
+            if (to < 16) for (int k = 0; k < to; k++) img.setRGB(stack[k] % w, stack[k] / w, 0);
+        }
     }
 
     private static void shrink(BufferedImage src, int ox, int oy, int cw, int ch, double left, double top, double step,

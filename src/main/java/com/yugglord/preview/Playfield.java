@@ -364,7 +364,9 @@ class Playfield extends ApplicationAdapter {
 
     boolean wallDrag;
     int wallX,wallY;
-    private static final float[] MONSTER_SCALE={3.6f,3.7f,3.5f,2.3f};
+    private static final float[] MONSTER_SCALE={5f,5.2f,4.8f,3.1f},
+            /** Çizimin kare içindeki boyu. */
+            MONSTER_TALL={.47f,.6f,.7f,.66f};
     /** Canavarların ekrandaki yeri; adımlar arasını yumuşatır. */
     private final float[] monsterX=new float[Siege.LIMIT],monsterY=new float[Siege.LIMIT];
     private final int[] monsterId=new int[Siege.LIMIT];
@@ -386,7 +388,7 @@ class Playfield extends ApplicationAdapter {
     private void drawMonster(int i){
         Siege m=g.siege;
         byte k=m.typeOf(i);
-        float s=tile*MONSTER_SCALE[k],x=monsterX[i],foot=monsterY[i]+.35f,sink=0f,shake=0f;
+        float s=tile*MONSTER_SCALE[k],x=monsterX[i],foot=monsterY[i]+.45f,sink=0f,shake=0f;
         int hit=m.strikeOf(i),row=hit>=0?1:0,frame=hit>=0?Math.min(3,hit*4/(2*Siege.WINDUP)):m.isWalking(i)?(int)(animTime*(k==Siege.GOLEM?4f:6f)+i*2)&3:0;
         if(m.isFallen(i)){ // Dizlerinin üstüne çöker, sarsıntıya dek titrer
             float gone=1f-m.quakeTicksLeft(i)/(float)Siege.QUAKE_DELAY;
@@ -598,7 +600,7 @@ class Playfield extends ApplicationAdapter {
     int monsterUnderMouse(){
         for(int i=0;i<g.siege.size;i++){
             float s=tile*MONSTER_SCALE[g.siege.typeOf(i)];
-            if(!g.siege.isFallen(i) && Math.abs(sx(monsterX[i])-mx)<s*.34f && my<sy(monsterY[i])+s*.12f && my>sy(monsterY[i])-s*.72f)return g.siege.idOf(i);
+            if(!g.siege.isFallen(i) && Math.abs(sx(monsterX[i])-mx)<s*.3f && my<sy(monsterY[i])+s*.1f && my>sy(monsterY[i])-s*MONSTER_TALL[g.siege.typeOf(i)])return g.siege.idOf(i);
         }
         return 0;
     }
@@ -1067,7 +1069,7 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_MONSTER -> {
                     float s=MONSTER_SCALE[g.siege.typeOf(rA[idx])];
-                    drawShadow(monsterX[rA[idx]],monsterY[rA[idx]]+.32f,s*.72f,s*.24f,.85f);
+                    drawShadow(monsterX[rA[idx]],monsterY[rA[idx]]+.32f,s*.62f,s*.17f,.85f);
                     if(g.siege.isFallen(rA[idx])){
                         float r=Siege.QUAKE_RADIUS;
                         sprite(art.mysticRing,sx(monsterX[rA[idx]]-r),sy(monsterY[rA[idx]]-r),2*r*tile,2*r*tile,RED,.45f+.3f*(float)Math.sin(animTime*12f));
@@ -1415,8 +1417,8 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_MONSTER -> {
                     int i=rA[idx],type=g.siege.typeOf(i);
-                    float head=monsterY[i]-MONSTER_SCALE[type]*.86f;
-                    if(!g.siege.isFallen(i))healthBar(monsterX[i],head,MONSTER_SCALE[type]*.5f,g.siege.hpOf(i),g.siege.fullHpOf(i));
+                    float head=monsterY[i]+.2f-MONSTER_SCALE[type]*MONSTER_TALL[type];
+                    if(!g.siege.isFallen(i))healthBar(monsterX[i],head,MONSTER_SCALE[type]*.36f,g.siege.hpOf(i),g.siege.fullHpOf(i));
                     if(tile>18)tag(Siege.NAMES[type],sx(monsterX[i]),sy(head)-26,RED);
                 }
                 case RK_FAUNA -> {

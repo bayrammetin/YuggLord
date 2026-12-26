@@ -204,6 +204,12 @@ public final class YuggColonyManager implements java.io.Serializable {
         if (b < 0) return false;
         float dx = g.siege.x[b] - tilePosX[i], dy = g.siege.y[b] - tilePosY[i];
         if (dx * dx + dy * dy <= Army.RANGE[k] * Army.RANGE[k]) {
+            if (k == Army.GUARD && a.cooldown[i] > 9 && crowded(i)) { // Vuruşlar arasında yanındakinden ayrılıp canavarın çevresine yayılır
+                double angle = i * 2.4;
+                targetTileX[i] = (int) Math.floor(g.siege.x[b] + 1.4 * Math.cos(angle));
+                targetTileY[i] = (int) Math.floor(g.siege.y[b] + 1.4 * Math.sin(angle));
+                if (!Pathfinder.isHardObstacle(g.world, targetTileX[i], targetTileY[i])) moveTowardsTarget(i);
+            }
             states[i] = STATE_SOLDIER_FIGHT;
             if (a.cooldown[i] > 0) return true;
             a.cooldown[i] = (byte) Army.COOLDOWN[k];
@@ -223,6 +229,11 @@ public final class YuggColonyManager implements java.io.Serializable {
         targetTileY[i] = gy;
         moveTowardsTarget(i);
         return true;
+    }
+
+    private boolean crowded(int i) {
+        for (int j = 0; j < yuggCount; j++) if (j != i && jobRoles[j] == JOB_SOLDIER && Math.abs(tilePosX[j] - tilePosX[i]) < .5f && Math.abs(tilePosY[j] - tilePosY[i]) < .4f) return true;
+        return false;
     }
 
     void fall(Game g, int i) { remove(g, i); }
