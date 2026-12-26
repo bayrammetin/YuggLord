@@ -369,6 +369,33 @@ final class VfxSystem {
                     spawnGoldenBurst(x, y, 8, 1.2f, false);
                 }
                 case WorldEvents.EVT_ORDER -> spawnSparkBurst(x, y, 7, extra == 1 ? Playfield.RED : Playfield.MINT, 0.6f, false);
+                case WorldEvents.EVT_BEAST_ARRIVES -> addShake(0.9f);
+                case WorldEvents.EVT_BEAST_HIT -> {
+                    spawnDustBurst(x, y, extra == Siege.GOLEM ? 12 : 7, COLOR_DUST_BASALT, false);
+                    addShake(extra == Siege.GOLEM ? 0.4f : 0.22f);
+                }
+                case WorldEvents.EVT_BEAST_HURT -> spawnSparkBurst(x, y - 0.9f, 3, extra == Siege.GOLEM ? 0xc9ced8 : extra == Siege.ANTALAGON ? COLOR_RED_WARN : 0x86b05a, 0.6f, false);
+                case WorldEvents.EVT_BEAST_DIES -> {
+                    spawnDustBurst(x, y, 16, COLOR_DUST_BASALT, false);
+                    spawnGoldenBurst(x, y - 0.6f, 12, 1.8f, false);
+                    addShake(0.6f);
+                }
+                case WorldEvents.EVT_QUAKE -> {
+                    for (int k = 0; k < 14; k++) {
+                        double a = k * Math.PI / 7, r = Siege.QUAKE_RADIUS * (k % 2 == 0 ? .9 : .5);
+                        spawnDustBurst(x + (float) (Math.cos(a) * r), y + (float) (Math.sin(a) * r), 5, COLOR_DUST_BASALT, false);
+                    }
+                    addShake(1.6f);
+                }
+                case WorldEvents.EVT_COLLAPSE -> {
+                    spawnDustBurst(x, y, 18, COLOR_DUST_STONE, false);
+                    spawnFloat(x, y - 0.8f, t("fx.yikildi"), Playfield.RED, 2.0f);
+                    addShake(0.7f);
+                }
+                case WorldEvents.EVT_SOLDIER_DIES -> {
+                    spawnHazardBurst(x, y, 5, false);
+                    spawnFloat(x, y - 0.6f, "-1 " + Army.NAMES[extra], Playfield.RED, 1.9f);
+                }
                 case WorldEvents.EVT_LAIR_RESOLVED -> {
                     if (extra == 1) {
                         spawnGoldenBurst(x, y, 18, 2.1f, false);

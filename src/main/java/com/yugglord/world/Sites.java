@@ -543,6 +543,7 @@ public final class Sites implements java.io.Serializable {
     public boolean build(Game g, int t, int wx, int wy) {
         int cost = valid(g, t, wx, wy) ? g.siteBuildCost(t) : -1;
         if (cost < 0 || !g.canAffordBlueprint(cost, cost)) return false;
+        g.siege.clearRubble(wx, wy);
         type[size] = t;
         x[size] = wx;
         y[size] = wy;
@@ -608,8 +609,13 @@ public final class Sites implements java.io.Serializable {
     public boolean demolish(Game g, int siteIdx) {
         if (siteIdx < 0 || siteIdx >= size) return false;
         if (g.store.getTotalRemainingSpaceAcrossAll() < demolishSpaceNeeded(g, siteIdx)) return false;
-        raze(g, siteIdx);
+        raze(g, siteIdx, false);
         return true;
+    }
+
+    /** Canavar yıktı: ne bedelden ne tampondan bir şey geri döner. */
+    void collapse(Game g, int siteIdx) {
+        raze(g, siteIdx, true);
     }
 
     public int pulpAt(int i){ return pulp[i]; }
@@ -620,13 +626,13 @@ public final class Sites implements java.io.Serializable {
         for (int i = size - 1; i >= 0; i--) {
             if (type[i] != FARM) continue;
             int wx = x[i], wy = y[i];
-            raze(g, i);
+            raze(g, i, false);
             if (g.gardens.replaceFarm(g, wx, wy) >= 0) made++;
         }
         return made;
     }
 
-    private void raze(Game g, int siteIdx) {
+    private void raze(Game g, int siteIdx, boolean lost) {
         int wx = x[siteIdx], wy = y[siteIdx], t = type[siteIdx];
         boolean wasBuilt = built[siteIdx];
         int cost = paidCost(g, siteIdx);
@@ -691,6 +697,7 @@ public final class Sites implements java.io.Serializable {
         breed[last] = 0;
         culling[last] = false;
 
+        if (lost) refundMarble = refundBasalt = bufA = bufB = bufCoal = bufBio = bufOut = bufPulp = 0;
         if (bufA > 0 && oldA != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldA, bufA);
         if (bufB > 0 && oldB != RESOURCE_NONE) g.store.depositNearest(wx, wy, oldB, bufB);
         if (bufCoal > 0) g.store.depositNearest(wx, wy, RESOURCE_COAL, bufCoal);

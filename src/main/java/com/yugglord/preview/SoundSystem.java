@@ -312,6 +312,18 @@ final class SoundSystem {
                         playWorld(SFX_HAZARD, x, y, cx, cy, halfW, halfH, 0.82f, 0.65f, 0.72f, 1.12f);
                 case WorldEvents.EVT_SOLDIER_READY ->
                         playWorld(SFX_BUILD, x, y, cx, cy, halfW, halfH, 0.8f, 0.4f, 0.4f, 1.25f);
+                case WorldEvents.EVT_BEAST_ARRIVES ->
+                        playWorld(SFX_PANIC, x, y, cx, cy, halfW, halfH, 1.0f, 0.5f, 0.9f, 0.45f);
+                case WorldEvents.EVT_BEAST_HIT ->
+                        playWorld(SFX_STONE, x, y, cx, cy, halfW, halfH, 0.95f, 0.12f, 0.2f, 0.6f);
+                case WorldEvents.EVT_BEAST_HURT ->
+                        playWorld(SFX_PICKAXE, x, y, cx, cy, halfW, halfH, 0.42f, 0.12f, 0f, 1.25f);
+                case WorldEvents.EVT_BEAST_DIES ->
+                        playWorld(SFX_PANIC, x, y, cx, cy, halfW, halfH, 1.0f, 0.3f, 0.6f, 0.38f);
+                case WorldEvents.EVT_QUAKE, WorldEvents.EVT_COLLAPSE ->
+                        playWorld(SFX_HAZARD, x, y, cx, cy, halfW, halfH, 1.0f, 0.3f, 0.7f, 0.7f);
+                case WorldEvents.EVT_SOLDIER_DIES ->
+                        playWorld(SFX_PANIC, x, y, cx, cy, halfW, halfH, 0.6f, 0.3f, 0f, 1.2f);
                 case WorldEvents.EVT_LAIR_RESOLVED ->
                         playWorld(extra == 1 ? SFX_OFFERING : SFX_BUILD, x, y, cx, cy, halfW, halfH, 0.95f, 0.60f, 0.75f, 1.0f);
                 default -> {

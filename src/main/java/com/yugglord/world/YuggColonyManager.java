@@ -176,6 +176,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         if (!a.marching[i] && !g.underAttack() && updatePhysicalNeeds(g, i)) return;
         sleeping[i] = false;
         states[i] = STATE_SOLDIER;
+        if (g.underAttack() && fight(g, i)) return;
         targetTileX[i] = a.postX[i];
         targetTileY[i] = a.postY[i];
         if (moveTowardsTarget(i)) a.marching[i] = false;
@@ -185,6 +186,46 @@ public final class YuggColonyManager implements java.io.Serializable {
             a.postY[i] = (int) Math.floor(tilePosY[i]);
         }
     }
+
+    /** Askerin son vuruşundan beri geçen süre canlandırmada kullanılır. */
+    public static final byte STATE_SOLDIER_FIGHT = 37;
+
+    /** Emredilen veya gördüğü canavara yürür, menzildeyse vurur. Dövüşecek canavar yoksa false. */
+    private boolean fight(Game g, int i) {
+        Army a = g.army;
+        byte k = a.kind[i];
+        int b = a.foe[i] == 0 ? -1 : g.siege.byId(a.foe[i]);
+        if (b < 0) a.foe[i] = 0;
+        if (b < 0 && !a.marching[i]) {
+            b = g.siege.nearest(tilePosX[i], tilePosY[i], Army.SIGHT[k]);
+            // Görev yerinden fazla uzaklaşmaz
+            if (b >= 0 && Math.hypot(g.siege.x[b] - a.postX[i], g.siege.y[b] - a.postY[i]) > Army.SIGHT[k] + 3) b = -1;
+        }
+        if (b < 0) return false;
+        float dx = g.siege.x[b] - tilePosX[i], dy = g.siege.y[b] - tilePosY[i];
+        if (dx * dx + dy * dy <= Army.RANGE[k] * Army.RANGE[k]) {
+            states[i] = STATE_SOLDIER_FIGHT;
+            if (a.cooldown[i] > 0) return true;
+            a.cooldown[i] = (byte) Army.COOLDOWN[k];
+            if (k == Army.THROWER) g.siege.shoot(Siege.SHOT_CIDA, tilePosX[i], tilePosY[i] - .4f, g.siege.x[b], g.siege.y[b] - .6f, g.siege.id[b], Army.DAMAGE[k]);
+            else g.siege.hurt(g, b, Army.DAMAGE[k]);
+            return true;
+        }
+        int gx = (int) Math.floor(g.siege.x[b]), gy = (int) Math.floor(g.siege.y[b]);
+        if (k == Army.GUARD) { // Muhafızlar canavarın çevresine yayılır
+            int ax = (int) Math.floor(g.siege.x[b] + 1.2 * Math.cos(i * 2.4)), ay = (int) Math.floor(g.siege.y[b] + 1.2 * Math.sin(i * 2.4));
+            if (!Pathfinder.isHardObstacle(g.world, ax, ay)) {
+                gx = ax;
+                gy = ay;
+            }
+        }
+        targetTileX[i] = gx;
+        targetTileY[i] = gy;
+        moveTowardsTarget(i);
+        return true;
+    }
+
+    void fall(Game g, int i) { remove(g, i); }
 
     private void train(Game g, int i) {
         Army a = g.army;

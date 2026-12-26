@@ -28,6 +28,9 @@ public final class WorldEvents {
     public static final byte EVT_SOLDIER_READY = 17;
     /** Askerlere yürüme veya (extra 1) saldırı emri. */
     public static final byte EVT_ORDER = 18;
+    /** Saldırı olayları; extra canavar türüdür (asker ölümünde asker türü). */
+    public static final byte EVT_BEAST_ARRIVES = 19, EVT_BEAST_HIT = 20, EVT_BEAST_HURT = 21, EVT_BEAST_DIES = 22,
+            EVT_QUAKE = 23, EVT_COLLAPSE = 24, EVT_SOLDIER_DIES = 25;
 
     private final byte[] kind = new byte[CAPACITY];
     private final float[] wx = new float[CAPACITY];

@@ -41,6 +41,10 @@ final class Art {
     static final int UNIT_CELL = 64, UNIT_BASELINE = 61;
     /** Askerler [muhafız, cidacı][yan, ön, arka yürüyüş, saldırı][kare]. */
     final TextureRegion[][][] soldiers = new TextureRegion[2][4][4];
+    /** Canavarlar [Siege türü][yürüyüş, saldırı][kare]; hepsi sağa bakar. */
+    static final int MONSTER_CELL = 160, MONSTER_BASELINE = 150;
+    final TextureRegion[][][] monsters = new TextureRegion[4][2][4];
+    final TextureRegion rubble, rock;
     final TextureRegion yuggIcon;
     final TextureRegion[][] stoneEdges = new TextureRegion[2][16];
     final TextureRegion white, dirt, stone, cave, altar, glow, smokePuff, spark, buildingPad, contactShadow,
@@ -49,7 +53,8 @@ final class Art {
     final TextureRegion[][] glyphs = new TextureRegion[4][9000];
     final int[][] advances = new int[4][9000];
     final Texture texture;
-    private BufferedImage sheet = new BufferedImage(2048,2048,BufferedImage.TYPE_INT_ARGB);
+    private static final int ATLAS_HEIGHT = 4096;
+    private BufferedImage sheet = new BufferedImage(2048,ATLAS_HEIGHT,BufferedImage.TYPE_INT_ARGB);
     private Graphics2D pen = sheet.createGraphics();
     private int x=1, y=1, row;
 
@@ -106,7 +111,7 @@ final class Art {
     }
 
     Art() throws IOException {
-        texture = new Texture(2048,2048,Pixmap.Format.RGBA8888);
+        texture = new Texture(2048,ATLAS_HEIGHT,Pixmap.Format.RGBA8888);
         white = region(2,2);
         pen.setColor(Color.WHITE);
         pen.fillRect(1,1,2,2);
@@ -173,6 +178,14 @@ final class Art {
             BufferedImage troop = load(ranks[k]);
             for(int v=0;v<4;v++)for(int i=0;i<4;i++)soldiers[k][v][i]=cell(troop,i,v,UNIT_CELL);
         }
+        String[] giants = {"antalagon","golem","dentra","sapling"};
+        for(int k=0;k<4;k++){
+            BufferedImage giant = load(giants[k]);
+            for(int v=0;v<2;v++)for(int i=0;i<4;i++)
+                monsters[k][v][i]=add(giant.getSubimage(i*MONSTER_CELL,v*MONSTER_CELL,MONSTER_CELL,MONSTER_CELL),MONSTER_CELL,MONSTER_CELL);
+        }
+        rubble = add(makeRubble(),48,48);
+        rock = add(makeRock(),20,20);
         String[] big = {"bull","bear"};
         for(int b=0;b<2;b++){
             BufferedImage sheetOf = load(big[b]);
@@ -315,7 +328,7 @@ final class Art {
         makeFont(HEADER, heading.deriveFont(23f), text);
         makeFont(TITLE, heading.deriveFont(56f), text);
         pen.dispose();
-        Pixmap pix = new Pixmap(2048,2048,Pixmap.Format.RGBA8888);
+        Pixmap pix = new Pixmap(2048,ATLAS_HEIGHT,Pixmap.Format.RGBA8888);
         pix.setBlending(Pixmap.Blending.None);
         for(int j=0;j<=y+row;j++) for(int i=0;i<2048;i++){
             int argb=sheet.getRGB(i,j);
@@ -390,6 +403,41 @@ final class Art {
         beam(img, 1, 0, 6, 48, true);
         beam(img, 0, 6, 8, 12, true);
         beam(img, 0, 30, 8, 12, true);
+        return img;
+    }
+
+    /** Bir taş: alttan gölgeli, üstten ışıklı. */
+    private static void stoneChunk(BufferedImage img, double cx, double cy, double rx, double ry, int rgb) {
+        for (int j = 0; j < img.getHeight(); j++) for (int i = 0; i < img.getWidth(); i++) {
+            double dx = (i - cx) / rx, dy = (j - cy) / ry, d = Math.max(Math.abs(dx) * .8 + Math.abs(dy) * .55, Math.max(Math.abs(dx), Math.abs(dy)));
+            if (d > 1) continue;
+            float light = d > .8 ? .35f : dy < -.25 ? 1.3f : dx > .4 || dy > .4 ? .65f : 1f;
+            int r = Math.min(255, (int) ((rgb >> 16 & 255) * light)), g = Math.min(255, (int) ((rgb >> 8 & 255) * light)), b = Math.min(255, (int) ((rgb & 255) * light));
+            img.setRGB(i, j, 0xff000000 | r << 16 | g << 8 | b);
+        }
+    }
+    /** Yıkılan yapının taş ve kırık kiriş yığını. */
+    private static BufferedImage makeRubble() {
+        BufferedImage img = new BufferedImage(48, 48, BufferedImage.TYPE_INT_ARGB);
+        double[][] stones = {{13,25,7,6},{34,24,8,6},{24,20,8,7},{22,30,9,6},{38,33,6,5},{9,35,6,5},{30,37,8,6},{18,39,6,5}};
+        int[] tones = {0x59606e, 0x6d7482, 0x4a505d, 0x7d8492};
+        for (int k = 0; k < stones.length; k++) {
+            stoneChunk(img, stones[k][0], stones[k][1], stones[k][2], stones[k][3], tones[k % 4]);
+            if (k != 3) continue;
+            Graphics2D g = img.createGraphics();
+            g.setStroke(new BasicStroke(5));
+            g.setColor(new Color(0x2a1c14));
+            g.drawLine(8, 17, 29, 33);
+            g.setStroke(new BasicStroke(3));
+            g.setColor(new Color(0x7a5232));
+            g.drawLine(8, 17, 29, 33);
+            g.dispose();
+        }
+        return img;
+    }
+    private static BufferedImage makeRock() {
+        BufferedImage img = new BufferedImage(20, 20, BufferedImage.TYPE_INT_ARGB);
+        stoneChunk(img, 9.5, 9.5, 9, 8, 0x59606e);
         return img;
     }
 

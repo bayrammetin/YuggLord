@@ -499,6 +499,12 @@ public final class MapPreviewApp extends Playfield {
     }
     /** Seçili askerler sağ tıklanan yere yürür. */
     private void command(){
+        int beast=monsterUnderMouse();
+        if(beast>0 && g.army.charge(g,beast)){
+            cue(0);
+            g.events().push(WorldEvents.EVT_ORDER,worldX(mx),worldY(my),RESOURCE_NONE,0,1);
+            return;
+        }
         if(g.army.march(g,tx,ty)){
             cue(0);
             g.events().push(WorldEvents.EVT_ORDER,tx+.5f,ty+.5f,RESOURCE_NONE,0,0);
@@ -524,6 +530,32 @@ public final class MapPreviewApp extends Playfield {
         int i=soldierUnderMouse();
         if(i>=0)g.army.select(g,i);
         else tapWorld();
+    }
+    /** Saldırı sürerken canavarların ve sunağın canı, öncesinde kalan süre. */
+    private void threatBar(){
+        Siege s=g.siege;
+        int top=eventW>0?184:124; // Lordun sözü açıkken onun altına iner
+        if(s.size==0){
+            int ticks=s.ticksToAttack(g);
+            if(ticks>0)tag(t("hud.canavarSuresi",formatTime(ticks/20)),w/2,top+4,RED);
+            else if(s.waitingForArmy(g))tag(t("hud.orduBekleniyor",g.army.count(g,0),Army.READY_SIZE),w/2,top+4,GOLD);
+            return;
+        }
+        int hp=0,full=0,a=400,x=w/2-a/2,y=top;
+        for(int i=0;i<s.size;i++){
+            hp+=s.hpOf(i);
+            full+=s.fullHpOf(i);
+        }
+        card(x,y,a,54);
+        label(Siege.NAMES[s.typeOf(0)],x+16,y+8,SMALL,RED);
+        bar(x+16,y+32,176,hp,full,RED);
+        label(t("hud.sunakCani"),x+208,y+8,SMALL,GOLD);
+        bar(x+208,y+32,176,s.altarHp,Siege.ALTAR_HP,s.altarHp*3<Siege.ALTAR_HP?RED:BAR_GOLD);
+        if(hover(x,y,a,54)){
+            overPanel=true;
+            if(clicked)focus(Math.round(s.xOf(0)),Math.round(s.yOf(0)));
+            clicked=false;
+        }
     }
     private void armyBar(){
         int n=g.army.selectedCount();
@@ -825,6 +857,13 @@ public final class MapPreviewApp extends Playfield {
             case WAR_CAPTURE+1 -> {buildTab=1;open(BUILD);}
             case WAR_CAPTURE+2 -> {selected=0;stockTab=2;open(STOCK);}
             case WAR_CAPTURE+3 -> {stockTab=3;chainItem=ITEM_PLATE_ARMOR;open(STOCK);}
+            case WAR_CAPTURE+4,WAR_CAPTURE+5,WAR_CAPTURE+6 -> {
+                open(0);
+                g.army.clearSelection();
+                g.siege.preview(g,capture-WAR_CAPTURE-5);
+                for(int j=0;j<(capture==WAR_CAPTURE+7?150:75);j++)g.tick();
+                focus(32,37);
+            }
             default -> Gdx.app.exit();
         }
     }
@@ -1043,6 +1082,7 @@ public final class MapPreviewApp extends Playfield {
         minimapWidget();
         if(Guide.active(g))guideCard();
         armyBar();
+        threatBar();
         if(layer==LAYER_PANEL)clicked=true;
         if(panel!=0)management();
         if(layer==LAYER_AUDIO)clicked=true;
@@ -1289,6 +1329,18 @@ public final class MapPreviewApp extends Playfield {
             float fx=HudLayout.worldToMinimapX(p.getTilePosX(i),minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
             float fy=HudLayout.worldToMinimapY(p.getTilePosY(i),minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
             box(Math.round(fx)-1,Math.round(fy)-1,2,2,p.mood[i]!=0?RED:TEXT);
+        }
+        // Harabeler ve canavarlar
+        for(int r=0;r<g.siege.rubble;r++){
+            float fx=HudLayout.worldToMinimapX(g.siege.rubbleX[r]+0.5f,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+            float fy=HudLayout.worldToMinimapY(g.siege.rubbleY[r]+0.5f,minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+            box(Math.round(fx)-1,Math.round(fy)-1,2,2,MUTED);
+        }
+        for(int i=0;i<g.siege.size;i++){
+            float fx=HudLayout.worldToMinimapX(g.siege.xOf(i),minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+            float fy=HudLayout.worldToMinimapY(g.siege.yOf(i),minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+            int big=animTime%.8f<.4f?9:7;
+            box(Math.round(fx)-big/2,Math.round(fy)-big/2,big,big,RED);
         }
         // Merkezi Sunak
         float ax=HudLayout.worldToMinimapX(32.5f,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);

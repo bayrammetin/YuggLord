@@ -23,6 +23,7 @@ public final class Game implements Serializable {
     public Gardens gardens = new Gardens();
     private Growth growth = new Growth();
     public Army army = new Army();
+    public Siege siege = new Siege();
     /** Eski kayıtlarda 0, yani Normal. */
     public static final byte NORMAL = 0, PEACEFUL = 1, HARD = 2;
     public static final String[] DIFFICULTIES = Lang.list("game.normal", "game.bariscil", "game.zor");
@@ -207,6 +208,9 @@ public final class Game implements Serializable {
     public static final byte DEFEAT_COLONY_EXTINCT = 1;
     public static final byte DEFEAT_OBEDIENCE_COLLAPSE = 2;
     public static final byte DEFEAT_LORD_WRATH = 3;
+    public static final byte DEFEAT_ALTAR = 4;
+    /** Lordun sabırsızlandığını söylediği an: son 30 saniye. */
+    public static final int IMPATIENCE_TICKS = 600;
     public static final int OBEDIENCE_COLLAPSE_THRESHOLD = 10;
     public static final int OBEDIENCE_COLLAPSE_TICKS = 600; // 20 TPS'de 30 saniye
     public static final int MIRACLE_DURATION_TICKS = 600; // 20 TPS'de 30 saniye
@@ -360,6 +364,7 @@ public final class Game implements Serializable {
         if (gardens == null) gardens = new Gardens(); // v0.6 kaydı
         if (growth == null) growth = new Growth(); // v0.7 kaydı
         if (army == null) army = new Army();
+        if (siege == null) siege = new Siege();
         if (news == null) news = "";
         if (eventTitle == null) eventTitle = "";
         if (eventBody == null) eventBody = "";
@@ -453,11 +458,12 @@ public final class Game implements Serializable {
             case DEFEAT_COLONY_EXTINCT -> t("game.kolonideHicYuggKalmadi");
             case DEFEAT_OBEDIENCE_COLLAPSE -> t("game.itaatTamamenCoktuVe");
             case DEFEAT_LORD_WRATH -> t("game.sabriTukendi", DivineDemand.GENITIVE[demand.lord]);
+            case DEFEAT_ALTAR -> t("game.sunakYikildi");
             default -> "";
         };
     }
 
-    private void triggerDefeat(byte reason) {
+    void triggerDefeat(byte reason) {
         if (gameOver) return;
         gameOver = true;
         defeatReason = reason;
@@ -510,14 +516,18 @@ public final class Game implements Serializable {
         }
     }
 
-    /** Barışçıl modda sununun süresi yoktur. */
+    /** Barışçıl modda sununun süresi yoktur; ordu beklenirken ve canavar haritadayken süre durur. */
     public boolean patienceRuns() {
-        return difficulty != PEACEFUL;
+        return difficulty != PEACEFUL && !underAttack() && !siege.waitingForArmy(this);
     }
 
     /** Haritada canavar varken göç ve doğum durur. */
     public boolean underAttack() {
-        return false;
+        return siege.size > 0;
+    }
+
+    int celebrateVictory() {
+        return growth.celebrate(this);
     }
 
     private void updatePatienceAndWrath() {
@@ -526,15 +536,16 @@ public final class Game implements Serializable {
         if (isMiracleActive() && time % 2 != 0) return;
         if (demand.patienceTicks > 0) {
             demand.patienceTicks--;
-            if (demand.patienceTicks == 600) {
+            if (demand.patienceTicks == IMPATIENCE_TICKS) {
                 announce(t("game.sabirsizlaniyorSunuIcin30", DivineDemand.NAMES[demand.lord]), EVENT_TONE_RED, 32, 32);
                 triggerLordEvent(t("game.sabirsizlaniyor", DivineDemand.NAMES[demand.lord]),
                         DivineDemand.impatienceQuote(demand.lord),
-                        t("game.sunuIcin30Sn"),
+                        t(difficulty == HARD ? "siege.zorUyari" : "game.sunuIcin30Sn"),
                         EVENT_TONE_RED, LORD_EVENT_DURATION_TICKS);
             } else if (demand.patienceTicks == 0) {
                 applyWrathStrike();
                 demand.wrathCooldownTicks = DivineDemand.WRATH_INTERVAL_TICKS;
+                siege.onPatienceOver(this);
             }
         } else {
             if (--demand.wrathCooldownTicks <= 0) {
@@ -826,6 +837,7 @@ public final class Game implements Serializable {
         fauna.tick(this);
         army.tick(this);
         people.updateGame(this);
+        siege.tick(this);
         updatePatienceAndWrath();
         checkFailStates();
         if (!gameOver && demand.percent() == 100) {
@@ -835,6 +847,7 @@ public final class Game implements Serializable {
             newestY = c.chunkY;
             fauna.populate(c);
             demand.onCycleCompleted();
+            siege.onCycle(this);
             demand.builtStructures = sites.monumentScore();
             int n = demand.level();
             String baseUnlock = n < DivineDemand.BASE_UNLOCKS.length ? DivineDemand.BASE_UNLOCKS[n] : "";

@@ -188,7 +188,152 @@ public class Phase9Test {
         check(g.army.dismiss(g) == 4 && g.people.getJobCount(JOB_SOLDIER) == 0 && g.store.getTotalStoredAcrossAll(ITEM_WAR_AXE) == 2, "Terhis donanımı geri verir");
     }
 
+    /** Kışla beklemeden hazır asker. */
+    private static void soldiers(Game g, int guards, int throwers) {
+        for (int n = 0; n < guards + throwers; n++) {
+            int i = g.people.spawnYugg(32, 36, JOB_SOLDIER);
+            byte k = n < guards ? Army.GUARD : Army.THROWER;
+            g.army.kind[i] = k;
+            g.army.hp[i] = (short) Army.MAX_HP[k];
+            g.army.geared[i] = true;
+            g.army.rally(g, i, 32, 36);
+        }
+    }
+
+    private static int[] battle(byte beast, int guards, int throwers, long seed) {
+        Game g = new Game(0, seed, Game.PEACEFUL);
+        soldiers(g, guards, throwers);
+        calmRun(g, 60);
+        g.siege.spawn(g, beast);
+        int t = 0;
+        for (; t < 6000 && g.siege.size > 0 && !g.gameOver; t++) {
+            if (t % 20 == 0) content(g);
+            // Oyuncu gibi: canavar yaklaşınca bütün orduyla üstüne gider
+            if (t % 40 == 0) for (int b = 0; b < g.siege.size; b++) if (!g.siege.isFallen(b) && Math.hypot(g.siege.x[b] - 32.5, g.siege.y[b] - 31.5) < 11) {
+                g.army.selectAll(g);
+                g.army.charge(g, g.siege.id[b]);
+                break;
+            }
+            g.tick();
+        }
+        return new int[]{g.siege.size == 0 && !g.gameOver ? 1 : 0, g.army.lost, g.siege.altarHp, t};
+    }
+
+    private static void balance() {
+        for (byte k = 0; k < 3; k++) {
+            int wins = 0, lost = 0, alone = 0;
+            StringBuilder log = new StringBuilder();
+            for (int seed = 1; seed <= 6; seed++) {
+                int[] r = battle(k, 5, 5, seed), few = battle(k, 2, 0, seed);
+                wins += r[0];
+                lost += r[1];
+                alone += few[0];
+                log.append(" ").append(java.util.Arrays.toString(r));
+            }
+            System.out.println(Siege.NAMES[k] + ": " + wins + "/6, kayıp " + lost + ", iki muhafız " + alone + "/6" + log);
+            check(wins >= 5 && lost >= 3 && lost <= 36, Siege.NAMES[k] + " on askerle yenilir ama kayıp verdirir");
+            check(alone == 0, Siege.NAMES[k] + " iki askerle yenilmez");
+        }
+    }
+
+    private static void siege() throws Exception {
+        // Savunmasız koloninin sunağı yıkılır
+        Game g = new Game(0, 5, Game.PEACEFUL);
+        g.siege.spawn(g, Siege.ANTALAGON);
+        check(g.underAttack() && !g.patienceRuns() && Growth.birthRate(g) == 0, "Canavar varken artış ve süre durur");
+        calmRun(g, 200);
+        g = reload(g);
+        check(g.siege.size == 1, "Canavar kayıtta kalır");
+        calmRun(g, 5000);
+        check(g.gameOver && g.defeatReason == Game.DEFEAT_ALTAR && g.siege.altarHp == 0, "Sunak yıkılınca koloni kaybeder");
+
+        // Yolundaki yapı yıkılır, harabe kalır; yerine yeniden kurulur
+        g = advanced(Game.PEACEFUL, 12);
+        int s = site(g, Sites.HOME), x = g.sites.x[s], y = g.sites.y[s], homes = g.sites.count[Sites.HOME];
+        int b = g.siege.spawn(g, Siege.ANTALAGON);
+        double d = Math.hypot(x + .5 - 32.5, y + .5 - 31.5);
+        g.siege.x[b] = (float) (x + .5 + (x + .5 - 32.5) / d * 3);
+        g.siege.y[b] = (float) (y + .5 + (y + .5 - 31.5) / d * 3);
+        calmRun(g, 100);
+        check(g.siege.damageAt(g, x, y) > 0 && g.sites.at(x, y) >= 0, "Yapı önce hasar alır");
+        calmRun(g, 500);
+        check(g.sites.at(x, y) < 0 && g.sites.count[Sites.HOME] == homes - 1 && g.siege.rubble == 1 && g.siege.rubbleX[0] == x, "Yıkılan yapının yerinde harabe kalır");
+        while (g.siege.size > 0) {
+            g.siege.hurt(g, 0, 99999);
+        }
+        check(g.sites.build(g, Sites.HOME, x, y) && g.siege.rubble == 0, "Harabenin üstüne yapı kurulur");
+        check(g.siege.victories == 1, "Zafer sayılır");
+
+        // Son depo yıkılmaz, yağmalanır
+        int stock = g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE);
+        check(!g.store.collapse(g, 0) && g.store.getStorageCount() == 1 && g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE) == stock - stock / 4, "Son depo ayakta kalır");
+
+        // Ölüm davranışları
+        g = new Game(0, 5, Game.PEACEFUL);
+        soldiers(g, 3, 0);
+        calmRun(g, 20);
+        g.siege.spawn(g, Siege.GOLEM);
+        g.siege.x[0] = 32;
+        g.siege.y[0] = 38;
+        g.siege.hurt(g, 0, 99999);
+        check(g.siege.size == 1 && g.siege.isFallen(0) && g.siege.nearest(32, 38, 5) < 0, "Golem yıkılınca hemen kaybolmaz");
+        int hp = g.army.getHp(g.people.getYuggCount() - 1);
+        for (int i = 0; i < Siege.QUAKE_DELAY - 1; i++) g.siege.tick(g);
+        check(g.siege.size == 1 && g.army.getHp(g.people.getYuggCount() - 1) == hp, "Sarsıntı üç saniye bekler");
+        g.siege.tick(g);
+        check(g.siege.size == 0 && g.siege.victories == 1 && g.army.getHp(g.people.getYuggCount() - 1) < hp, "Sarsıntı yakındaki askeri yaralar");
+        g.siege.spawn(g, Siege.DENTRA);
+        g.siege.hurt(g, 0, 99999);
+        check(g.siege.size == 2 && g.siege.typeOf(0) == Siege.SAPLING && g.siege.typeOf(1) == Siege.SAPLING && g.siege.fullHpOf(0) < Siege.MAX_HP[Siege.DENTRA] / 2, "Dentra-mûn ikiye bölünür");
+        for (int k = 0; k < 4; k++) check(Siege.SPEED[k] < YuggColonyManager.MOVE_SPEED_TILES_PER_TICK, "Canavarlar Yugglardan yavaştır");
+        check(Siege.SPEED[Siege.DENTRA] < Siege.SPEED[Siege.ANTALAGON] && Siege.SPEED[Siege.GOLEM] < Siege.SPEED[Siege.DENTRA], "Hız sırası");
+    }
+
+    private static void schedule() {
+        // Normal: üçüncü sunudan sonra ordu istenir, süre durur; on askerle canavar gelir
+        Game g = colony(Game.NORMAL, 8);
+        for (int i = 0; i < 2; i++) g.world.getCentralAltar().completeCurrentCycle();
+        g.demand.refresh();
+        int patience = g.demand.patienceTicks;
+        calmRun(g, 100);
+        check(g.demand.patienceTicks == patience - 100 && g.siege.ticksToAttack(g) == 0, "Üçüncü sunuya kadar süre işler");
+        g.world.getCentralAltar().completeCurrentCycle();
+        g.demand.refresh();
+        patience = g.demand.patienceTicks;
+        calmRun(g, 3000);
+        check(g.demand.patienceTicks == patience && g.siege.size == 0, "Ordu kurulana dek süre sınırsız");
+        soldiers(g, 5, 5);
+        calmRun(g, 40);
+        check(g.siege.ticksToAttack(g) > 0 && g.siege.size == 0, "On asker olunca canavar haber verilir");
+        calmRun(g, Siege.NORMAL_WARNING);
+        check(g.siege.size == 1, "Süre dolunca canavar gelir");
+        while (g.siege.size > 0) if (g.siege.isFallen(0)) calmRun(g, 1); else g.siege.hurt(g, 0, 99999);
+        check(g.siege.ticksToAttack(g) == 0, "Zaferden sonra ara verilir");
+        g.siege.onCycle(g);
+        check(g.siege.ticksToAttack(g) == Siege.NORMAL_WARNING, "Sonraki sunu yeni canavar getirir");
+
+        // Zor: süre dolunca canavar gelir
+        g = colony(Game.HARD, 8);
+        g.demand.patienceTicks = Game.IMPATIENCE_TICKS + 2;
+        calmRun(g, 1);
+        check(g.siege.ticksToAttack(g) == 0, "Uyarıdan önce haber yok");
+        calmRun(g, 10);
+        check(g.siege.ticksToAttack(g) > 0 && g.siege.size == 0, "Zor modda uyarıyla birlikte canavar haberi");
+        calmRun(g, Game.IMPATIENCE_TICKS);
+        check(g.siege.size == 1 && !g.patienceRuns(), "Zor modda süre dolunca canavar saldırır");
+
+        g = colony(Game.PEACEFUL, 8);
+        for (int i = 0; i < 4; i++) g.world.getCentralAltar().completeCurrentCycle();
+        g.demand.refresh();
+        soldiers(g, 6, 6);
+        calmRun(g, 3000);
+        check(g.siege.attacks == 0 && g.siege.ticksToAttack(g) == 0, "Barışçıl modda saldırı olmaz");
+    }
+
     public static void main(String[] args) throws Exception {
+        siege();
+        schedule();
+        balance();
         training();
         growth();
         difficulty();

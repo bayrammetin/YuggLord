@@ -117,6 +117,59 @@ public final class Army implements java.io.Serializable {
         clear(last);
     }
 
+    // --- Savaş (Siege çağırır) ---
+
+    static final int[] DAMAGE = {0, 14, 11}, COOLDOWN = {0, 22, 34};
+    static final float[] RANGE = {0, 2f, 5.8f}, SIGHT = {0, 7f, 8f};
+    /** Zırhın geçirdiği hasar, yüzde olarak. */
+    private static final int[] TAKEN = {100, 65, 85};
+
+    int nearestSoldier(Game g, float x, float y, float range) {
+        if (g.people.getJobCount(JOB_SOLDIER) == 0) return -1;
+        int best = -1;
+        float bestDist = range * range;
+        for (int i = 0; i < g.people.getYuggCount(); i++) {
+            if (!isReady(g, i)) continue;
+            float dx = g.people.getTilePosX(i) - x, dy = g.people.getTilePosY(i) - y, d = dx * dx + dy * dy;
+            if (d > bestDist) continue;
+            bestDist = d;
+            best = i;
+        }
+        return best;
+    }
+
+    void hurtArea(Game g, float x, float y, float radius, int damage) {
+        for (int i = g.people.getYuggCount() - 1; i >= 0; i--) {
+            float dx = g.people.getTilePosX(i) - x, dy = g.people.getTilePosY(i) - y;
+            if (!isReady(g, i) || dx * dx + dy * dy > radius * radius) continue;
+            hp[i] -= (short) (damage * TAKEN[kind[i]] / 100);
+            if (hp[i] > 0) continue;
+            lost++;
+            g.deaths++;
+            g.emit(WorldEvents.EVT_SOLDIER_DIES, g.people.getTilePosX(i), g.people.getTilePosY(i), RESOURCE_NONE, 1, kind[i]);
+            g.people.fall(g, i);
+        }
+    }
+
+    /** Saldırı yokken yaralar kapanır. */
+    void rest(Game g) {
+        if (g.people.getJobCount(JOB_SOLDIER) > 0) for (int i = 0; i < g.people.getYuggCount(); i++) if (isReady(g, i) && hp[i] < MAX_HP[kind[i]]) hp[i]++;
+    }
+
+    /** Son vuruştan beri geçen adım. */
+    public int strikeAge(int i) { return COOLDOWN[kind[i]] - cooldown[i]; }
+
+    /** Seçili askerlere canavara saldırma emri. */
+    public boolean charge(Game g, int beastId) {
+        boolean any = false;
+        for (int i = 0; i < g.people.getYuggCount(); i++) if (selected[i]) {
+            foe[i] = beastId;
+            marching[i] = false;
+            any = true;
+        }
+        return any;
+    }
+
     // --- Seçim ve emirler ---
 
     public int selectedCount() {
