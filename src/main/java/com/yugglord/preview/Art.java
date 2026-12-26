@@ -45,6 +45,9 @@ final class Art {
     static final int MONSTER_CELL = 160, MONSTER_BASELINE = 150;
     final TextureRegion[][][] monsters = new TextureRegion[4][2][4];
     final TextureRegion rubble, rock;
+    /** Alçak bazalt sur; dizin komşu surların yönleridir. */
+    static final int WALL_UP=1, WALL_DOWN=2, WALL_LEFT=4, WALL_RIGHT=8;
+    final TextureRegion[] walls = new TextureRegion[16];
     final TextureRegion yuggIcon;
     final TextureRegion[][] stoneEdges = new TextureRegion[2][16];
     final TextureRegion white, dirt, stone, cave, altar, glow, smokePuff, spark, buildingPad, contactShadow,
@@ -144,7 +147,7 @@ final class Art {
         BufferedImage cropSheet = load("crops");
         for(int c=0;c<3;c++) for(int s=0;s<3;s++) crops[c][s]=add(cropSheet.getSubimage(s*48,c*48,48,48),48,48);
         for(int i=0;i<2;i++) soil[i]=add(makeSoil(i==1),32,32);
-        String[] buildings = {"house","temple","smelter","mason","dump",null,"still","workshop","weaver",null,"smithy","armory","barracks"}; // null: eski mantar bağı
+        String[] buildings = {"house","temple","smelter","mason","dump",null,"still","workshop","weaver",null,"smithy","armory","barracks",null,"tower"}; // null: eski mantar bağı
         for(int i=0;i<sites.length;i++) if(buildings[i]!=null) sites[i] = add(buildings[i]);
         BufferedImage barnSheet = load("barn");
         for(int i=1;i<=3;i++) barn[i]=add(barnSheet.getSubimage((i-1)*144,0,144,144),144,144);
@@ -185,6 +188,8 @@ final class Art {
                 monsters[k][v][i]=add(giant.getSubimage(i*MONSTER_CELL,v*MONSTER_CELL,MONSTER_CELL,MONSTER_CELL),MONSTER_CELL,MONSTER_CELL);
         }
         rubble = add(makeRubble(),48,48);
+        for(int m=0;m<16;m++)walls[m]=add(makeWall(m),32,40);
+        sites[Sites.WALL]=walls[WALL_LEFT|WALL_RIGHT];
         rock = add(makeRock(),20,20);
         String[] big = {"bull","bear"};
         for(int b=0;b<2;b++){
@@ -406,6 +411,34 @@ final class Art {
         return img;
     }
 
+    /** 32 × 40: kare alttaki 32 pikseldir, sur 8 piksel yükselir. */
+    private static BufferedImage makeWall(int links) {
+        boolean[][] top = new boolean[40][32];
+        fillTop(top, 9, 9, 23, 23);
+        if ((links & WALL_UP) != 0) fillTop(top, 11, 0, 21, 16);
+        if ((links & WALL_DOWN) != 0) fillTop(top, 11, 16, 21, 32);
+        if ((links & WALL_LEFT) != 0) fillTop(top, 0, 11, 16, 21);
+        if ((links & WALL_RIGHT) != 0) fillTop(top, 16, 11, 32, 21);
+        BufferedImage img = new BufferedImage(32, 40, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 40; y++) for (int x = 0; x < 32; x++) {
+            int n = (x / 2 * 73856093 ^ y / 2 * 19349663) * 1274126177 >>> 28;
+            if (top[y][x]) {
+                boolean rim = y == 0 ? (links & WALL_UP) == 0 : !top[y - 1][x], side = x > 0 && !top[y][x - 1] || x < 31 && !top[y][x + 1];
+                boolean joint = (x + (y / 6 & 1) * 5) % 10 == 0 || y % 6 == 5;
+                img.setRGB(x, y, 0xff000000 | (rim ? 0x9aa3b4 : side ? 0x3a404d : joint ? 0x4b5262 : n < 3 ? 0x7d8698 : n < 6 ? 0x5f6778 : 0x6c7587));
+                continue;
+            }
+            int above = 0;
+            while (above < 9 && y - above > 0 && !top[y - above][x]) above++;
+            if (above == 9 || !top[y - above][x]) continue;
+            boolean joint = above == 5 || (x + (above > 5 ? 4 : 0)) % 9 == 0;
+            img.setRGB(x, y, 0xff000000 | (above >= 8 ? 0x14171e : joint ? 0x20242e : n < 4 ? 0x3b4250 : 0x303643));
+        }
+        return img;
+    }
+    private static void fillTop(boolean[][] top, int x0, int y0, int x1, int y1) {
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) top[y][x] = true;
+    }
     /** Bir taş: alttan gölgeli, üstten ışıklı. */
     private static void stoneChunk(BufferedImage img, double cx, double cy, double rx, double ry, int rgb) {
         for (int j = 0; j < img.getHeight(); j++) for (int i = 0; i < img.getWidth(); i++) {

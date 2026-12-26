@@ -192,6 +192,8 @@ public final class Siege implements java.io.Serializable {
         y[i] = 42;
     }
 
+    public void clearPreview() { size = shots = 0; }
+
     private int add(byte kind, float px, float py, int life) {
         if (size == LIMIT) return -1;
         int i = size++;
@@ -229,6 +231,7 @@ public final class Siege implements java.io.Serializable {
     void tick(Game g) {
         schedule(g);
         moveShots(g);
+        fireTowers(g);
         for (int i = size - 1; i >= 0 && !g.gameOver; i--) act(g, i);
         if (g.time % 20 != 0) return;
         if (size > 0) {
@@ -256,6 +259,11 @@ public final class Siege implements java.io.Serializable {
         int foe = g.army.nearestSoldier(g, x[i], y[i], REACH[type[i]]);
         if (foe >= 0) {
             swing(i, g.people.getTilePosX(foe), g.people.getTilePosY(foe));
+            return;
+        }
+        int tower = towerNear(g, x[i], y[i], REACH[type[i]]);
+        if (tower >= 0) {
+            swing(i, g.sites.x[tower] + .5f, g.sites.y[tower] + .5f);
             return;
         }
         float dx = 32.5f - x[i], dy = 31.5f - y[i], dist = (float) Math.hypot(dx, dy);
@@ -361,6 +369,34 @@ public final class Siege implements java.io.Serializable {
         g.triggerLordEvent(t("siege.zaferBaslik"), t("siege.zaferMetin"), t("siege.zafer", came), Game.EVENT_TONE_MINT, Game.LORD_EVENT_DURATION_TICKS);
     }
 
+    // --- Cidacı kulesi ---
+
+    public static final float TOWER_RANGE = 7.5f;
+    static final int TOWER_DAMAGE = 13, TOWER_PERIOD = 36;
+
+    private static int towerNear(Game g, float px, float py, float range) {
+        if (g.sites.count[Sites.TOWER] > 0) for (int s = 0; s < g.sites.size; s++) {
+            float dx = g.sites.x[s] + .5f - px, dy = g.sites.y[s] + .5f - py;
+            if (g.sites.type[s] == Sites.TOWER && g.sites.built[s] && dx * dx + dy * dy <= range * range) return s;
+        }
+        return -1;
+    }
+
+    /** Kule menzilindeki canavara cida atar; elindeki cida bitince depodan bir tane alır. */
+    private void fireTowers(Game g) {
+        if (size == 0 || g.sites.count[Sites.TOWER] == 0) return;
+        for (int s = 0; s < g.sites.size; s++) {
+            if (g.sites.type[s] != Sites.TOWER || !g.sites.built[s] || g.sites.paused[s] || (g.time + 7L * s) % TOWER_PERIOD != 0) continue;
+            float tx = g.sites.x[s] + .5f, ty = g.sites.y[s] + .5f;
+            int foe = nearest(tx, ty, TOWER_RANGE);
+            if (foe < 0) continue;
+            if (g.sites.inA[s] == 0) g.sites.inA[s] = (short) (Sites.SHOTS_PER_CIDA * g.store.withdrawNearest(g.sites.x[s], g.sites.y[s], ITEM_CIDA, 1));
+            if (g.sites.inA[s] == 0) continue;
+            g.sites.inA[s]--;
+            shoot(SHOT_CIDA, tx, ty - 1.1f, x[foe], y[foe] - .6f, id[foe], TOWER_DAMAGE);
+        }
+    }
+
     // --- Cida ve kaya ---
 
     void shoot(byte kind, float sx, float sy, float tx, float ty, int foe, int damage) {
@@ -417,6 +453,8 @@ public final class Siege implements java.io.Serializable {
     private static int siteHp(int type) {
         return switch (type) {
             case Sites.HOME, Sites.DUMP -> 420;
+            case Sites.WALL -> 360;
+            case Sites.TOWER -> 700;
             case Sites.BARN, Sites.BARRACKS -> 800;
             default -> 550;
         };

@@ -289,6 +289,65 @@ public class Phase9Test {
         check(Siege.SPEED[Siege.DENTRA] < Siege.SPEED[Siege.ANTALAGON] && Siege.SPEED[Siege.GOLEM] < Siege.SPEED[Siege.DENTRA], "Hız sırası");
     }
 
+    private static void defenses() throws Exception {
+        int[] line = Sites.wallLine(3, 3, 7, 5);
+        check(line.length == 14 && line[12] == 7 && line[13] == 5, "Sur hattı köşeleri kapatır: " + line.length);
+        for (int k = 2; k < line.length; k += 2) check(Math.abs(line[k] - line[k - 2]) + Math.abs(line[k + 1] - line[k - 1]) == 1, "Hat kesintisizdir");
+        Game fresh = new Game(0);
+        check(!fresh.sites.valid(fresh, Sites.WALL, 28, 36), "Sur ilk sunudan önce kapalı");
+        Game g = advanced(Game.PEACEFUL, 16);
+        check(!g.sites.valid(g, Sites.TOWER, 28, 36), "Kule ikinci sunudan önce kapalı");
+        g.world.getCentralAltar().completeCurrentCycle();
+        g.demand.refresh();
+        int x = 0, y = 0;
+        for (int yy = 35; yy < 55 && x == 0; yy++) for (int xx = 10; xx < 50 && x == 0; xx++) {
+            boolean open = true;
+            for (int k = 0; k < 5; k++) open &= g.sites.valid(g, Sites.WALL, xx + k, yy);
+            if (open) {
+                x = xx;
+                y = yy;
+            }
+        }
+        int score = g.sites.monumentScore(), marble = g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE);
+        check(g.sites.buildWall(g, x, y, x + 4, y) == 5, "Beş kare sur kurulur");
+        for (int k = 0; k < 3; k++) g.people.assignIdleWorkerToJob(JOB_GATHER_BASALT);
+        calmRun(g, 1500);
+        check(g.sites.count[Sites.WALL] == 5 && g.sites.monumentScore() == score, "Yugglar suru örer, sur anıt sayılmaz: " + g.sites.count[Sites.WALL]);
+        check(g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE) >= marble, "Sur mermer istemez");
+        check(!Pathfinder.isHardObstacle(g.world, x, y) && !g.sites.valid(g, Sites.HOME, x, y) && g.sites.isWall(x, y), "Yugg geçer, yapı kurulmaz");
+        g = reload(g);
+        check(g.sites.isWall(x + 4, y) && g.sites.count[Sites.WALL] == 5, "Sur kayıtta kalır");
+        check(g.sites.demolish(g, g.sites.at(x, y)) && g.sites.valid(g, Sites.HOME, x, y), "Yıkılan surun yeri açılır");
+
+        // Canavar suru yıkmadan geçemez
+        int b = g.siege.spawn(g, Siege.ANTALAGON), wx = x + 2;
+        double d = Math.hypot(wx + .5 - 32.5, y + .5 - 31.5);
+        g.siege.x[b] = (float) (wx + .5 + (wx - 32) / d * 2);
+        g.siege.y[b] = (float) (y + .5 + (y - 31) / d * 2);
+        calmRun(g, 60);
+        check(g.siege.damageAt(g, wx, y) > 0 || g.siege.damageAt(g, wx - 1, y) > 0 || g.siege.damageAt(g, wx + 1, y) > 0, "Canavar sura vurur");
+        calmRun(g, 400);
+        check(g.sites.count[Sites.WALL] < 4 && g.siege.rubble > 0, "Sur yıkılıp harabe olur");
+
+        // Kule cidayla ateş eder
+        g = advanced(Game.PEACEFUL, 8);
+        g.world.getCentralAltar().completeCurrentCycle();
+        g.demand.refresh();
+        int t = site(g, Sites.TOWER);
+        b = g.siege.spawn(g, Siege.GOLEM);
+        g.siege.x[b] = g.sites.x[t] + 5;
+        g.siege.y[b] = g.sites.y[t] + 5;
+        int hp = g.siege.hpOf(b);
+        for (int i = 0; i < 80; i++) g.siege.tick(g);
+        check(g.siege.hpOf(b) == hp, "Cida yoksa kule susar");
+        g.store.deposit(0, ITEM_CIDA, 3);
+        for (int i = 0; i < 120; i++) {
+            g.time++;
+            g.siege.tick(g);
+        }
+        check(g.siege.hpOf(b) < hp && g.store.getTotalStoredAcrossAll(ITEM_CIDA) == 2, "Kule bir cidayla birkaç atış yapar");
+    }
+
     private static void schedule() {
         // Normal: üçüncü sunudan sonra ordu istenir, süre durur; on askerle canavar gelir
         Game g = colony(Game.NORMAL, 8);
@@ -333,6 +392,7 @@ public class Phase9Test {
     public static void main(String[] args) throws Exception {
         siege();
         schedule();
+        defenses();
         balance();
         training();
         growth();

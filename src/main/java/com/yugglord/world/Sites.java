@@ -8,15 +8,15 @@ public final class Sites implements java.io.Serializable {
     private static final long serialVersionUID = 1L;
     /** FARM v0.6'nın mantar bağıdır; artık kurulamaz, yerini Gardens aldı. Numarası eski kayıtlar için durur. */
     public static final int HOME = 0, SHRINE = 1, FOUNDRY = 2, CUTTER = 3, DUMP = 4, FARM = 5, STILL = 6, WORKSHOP = 7, WEAVER = 8, BARN = 9,
-            SMITHY = 10, ARMORY = 11, BARRACKS = 12;
+            SMITHY = 10, ARMORY = 11, BARRACKS = 12, WALL = 13, TOWER = 14;
     /** Ahır 4 × 4 karedir; x, y kapı karesidir: alt sıranın soldan ikincisi. */
     public static final int BARN_SIDE = 4, BARN_HERD = 6;
     public static final String[] NAMES = Lang.list("site.konut", "site.tapinak", "site.dokumhane", "site.tasAtolyesi", "site.atikSahasi", "site.mantarBagi", "site.imbik", "site.atolye", "site.dokumaTezgahi", "site.ahir",
-            "site.silahhane", "site.zirhhane", "site.kisla");
-    public static final int[] COST = {8, 12, 15, 12, 6, 10, 12, 16, 12, 20, 16, 16, 20};
+            "site.silahhane", "site.zirhhane", "site.kisla", "site.sur", "site.kule");
+    public static final int[] COST = {8, 12, 15, 12, 6, 10, 12, 16, 12, 20, 16, 16, 20, 3, 18};
     public static final String[] INFO = Lang.list("site.12Yatak", "site.itaatiArtirir", "site.cevherYakitKulceAlasim",
             "site.4Bazalt2Blok", "site.curufuBosaltir", "", "site.4Mantar2Urun", "site.alasimdanGelismisUrun", "site.liftenKumas", "site.ahirBilgi",
-            "site.silahhaneBilgi", "site.zirhhaneBilgi", "site.kislaBilgi");
+            "site.silahhaneBilgi", "site.zirhhaneBilgi", "site.kislaBilgi", "site.surBilgi", "site.kuleBilgi");
     public static final byte[] POTIONS = {ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL};
     public static final byte[] FOUNDRY_RECIPES = {ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_ANCIENT_ALLOY};
     public static final byte[] WORKSHOP_RECIPES = {ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE,
@@ -41,14 +41,18 @@ public final class Sites implements java.io.Serializable {
     public static final byte FOUNDRY_MAX_LEVEL = 3;
     public static final int INPUT_BUFFER_CAP = 16, FUEL_BUFFER_CAP = 12, OUTPUT_BUFFER_CAP = 12;
     public static final int SLAG_LIMIT = 4;
-    public static final int BUILD_WORK_TICKS = 16;
-    public static final int LIMIT = 256;
+    public static final int BUILD_WORK_TICKS = 16, WALL_WORK_TICKS = 5;
+    /** Kuleye bir kerede çıkan cidanın atış sayısı. */
+    public static final int SHOTS_PER_CIDA = 5;
+    /** Surlar yapı sınırını doldurup koloniyi kilitlemesin diye ayrılan yer. */
+    private static final int WALL_MARGIN = 160;
+    public static final int LIMIT = 512;
     public int size, waste;
     public int smeltCount;
-    public final int[] x = new int[LIMIT], y = new int[LIMIT], type = new int[LIMIT], slag = new int[LIMIT];
-    public final boolean[] paused = new boolean[LIMIT], built = new boolean[LIMIT];
-    public final short[] marbleNeed = new short[LIMIT], basaltNeed = new short[LIMIT], workNeed = new short[LIMIT];
-    public final byte[] product = new byte[LIMIT];
+    public int[] x = new int[LIMIT], y = new int[LIMIT], type = new int[LIMIT], slag = new int[LIMIT];
+    public boolean[] paused = new boolean[LIMIT], built = new boolean[LIMIT];
+    public short[] marbleNeed = new short[LIMIT], basaltNeed = new short[LIMIT], workNeed = new short[LIMIT];
+    public byte[] product = new byte[LIMIT];
     public byte[] level = new byte[LIMIT];
     public short[] inA = new short[LIMIT], inB = new short[LIMIT], fuelBuf = new short[LIMIT], outBuf = new short[LIMIT];
     public boolean[] noFuel = new boolean[LIMIT];
@@ -69,19 +73,30 @@ public final class Sites implements java.io.Serializable {
 
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
-        if (level == null || level.length != LIMIT) level = new byte[LIMIT];
-        if (inA == null || inA.length != LIMIT) inA = new short[LIMIT];
-        if (inB == null || inB.length != LIMIT) inB = new short[LIMIT];
-        if (fuelBuf == null || fuelBuf.length != LIMIT) fuelBuf = new short[LIMIT];
-        if (outBuf == null || outBuf.length != LIMIT) outBuf = new short[LIMIT];
-        if (noFuel == null || noFuel.length != LIMIT) noFuel = new boolean[LIMIT];
-        if (paidCost == null || paidCost.length != LIMIT) paidCost = new short[LIMIT];
-        if (bioFuel == null || bioFuel.length != LIMIT) bioFuel = new short[LIMIT];
-        if (target == null || target.length != LIMIT) target = new short[LIMIT];
-        if (priority == null || priority.length != LIMIT) priority = new byte[LIMIT];
-        if (pulp == null || pulp.length != LIMIT) pulp = new short[LIMIT];
-        if (breed == null || breed.length != LIMIT) breed = new short[LIMIT];
-        if (culling == null || culling.length != LIMIT) culling = new boolean[LIMIT];
+        // Eski kayıtta bazı diziler yok veya daha kısa
+        x = x == null ? new int[LIMIT] : java.util.Arrays.copyOf(x, LIMIT);
+        y = y == null ? new int[LIMIT] : java.util.Arrays.copyOf(y, LIMIT);
+        type = type == null ? new int[LIMIT] : java.util.Arrays.copyOf(type, LIMIT);
+        slag = slag == null ? new int[LIMIT] : java.util.Arrays.copyOf(slag, LIMIT);
+        paused = paused == null ? new boolean[LIMIT] : java.util.Arrays.copyOf(paused, LIMIT);
+        built = built == null ? new boolean[LIMIT] : java.util.Arrays.copyOf(built, LIMIT);
+        noFuel = noFuel == null ? new boolean[LIMIT] : java.util.Arrays.copyOf(noFuel, LIMIT);
+        culling = culling == null ? new boolean[LIMIT] : java.util.Arrays.copyOf(culling, LIMIT);
+        marbleNeed = marbleNeed == null ? new short[LIMIT] : java.util.Arrays.copyOf(marbleNeed, LIMIT);
+        basaltNeed = basaltNeed == null ? new short[LIMIT] : java.util.Arrays.copyOf(basaltNeed, LIMIT);
+        workNeed = workNeed == null ? new short[LIMIT] : java.util.Arrays.copyOf(workNeed, LIMIT);
+        inA = inA == null ? new short[LIMIT] : java.util.Arrays.copyOf(inA, LIMIT);
+        inB = inB == null ? new short[LIMIT] : java.util.Arrays.copyOf(inB, LIMIT);
+        fuelBuf = fuelBuf == null ? new short[LIMIT] : java.util.Arrays.copyOf(fuelBuf, LIMIT);
+        outBuf = outBuf == null ? new short[LIMIT] : java.util.Arrays.copyOf(outBuf, LIMIT);
+        paidCost = paidCost == null ? new short[LIMIT] : java.util.Arrays.copyOf(paidCost, LIMIT);
+        bioFuel = bioFuel == null ? new short[LIMIT] : java.util.Arrays.copyOf(bioFuel, LIMIT);
+        target = target == null ? new short[LIMIT] : java.util.Arrays.copyOf(target, LIMIT);
+        pulp = pulp == null ? new short[LIMIT] : java.util.Arrays.copyOf(pulp, LIMIT);
+        breed = breed == null ? new short[LIMIT] : java.util.Arrays.copyOf(breed, LIMIT);
+        product = product == null ? new byte[LIMIT] : java.util.Arrays.copyOf(product, LIMIT);
+        level = level == null ? new byte[LIMIT] : java.util.Arrays.copyOf(level, LIMIT);
+        priority = priority == null ? new byte[LIMIT] : java.util.Arrays.copyOf(priority, LIMIT);
         if (count.length != NAMES.length) count = java.util.Arrays.copyOf(count, NAMES.length); // Eski kayıtta yeni yapılar yok
         for (int i = 0; i < size; i++) {
             if (level[i] <= 0) level[i] = 1;
@@ -126,7 +141,12 @@ public final class Sites implements java.io.Serializable {
     }
 
     /** Yapının kurulurken ödenen mermer (ve aynı miktarda bazalt) bedeli. */
-    public int paidCost(Game g, int i) {
+    public int paidCost(Game g, int i) { return blueprintCost(g, i); }
+
+    /** Surun bedelinde mermer yoktur. */
+    private int marbleCost(Game g, int i) { return type[i] == WALL ? 0 : blueprintCost(g, i); }
+
+    private int blueprintCost(Game g, int i) {
         if (paidCost[i] > 0) return paidCost[i];
         return Math.max(g.siteBuildCost(type[i]), Math.max(marbleNeed[i], basaltNeed[i]));
     }
@@ -150,7 +170,7 @@ public final class Sites implements java.io.Serializable {
     public int buildProgressPercent(Game g, int i) {
         if (i < 0 || i >= size) return 0;
         if (built[i]) return 100;
-        int total = paidCost(g, i) * 2 + BUILD_WORK_TICKS;
+        int total = paidCost(g, i) + marbleCost(g, i) + (type[i] == WALL ? WALL_WORK_TICKS : BUILD_WORK_TICKS);
         int left = marbleNeed[i] + basaltNeed[i] + workNeed[i];
         return Math.max(0, Math.min(99, 100 * (total - left) / Math.max(1, total)));
     }
@@ -307,6 +327,7 @@ public final class Sites implements java.io.Serializable {
     public int monumentScore() {
         int total = count[SHRINE] + 2 * shrineUpgrades(); // Tapınaklar 2 anıt puanı sayılır
         for (int c : count) total += c;
+        total -= count[WALL]; // Sur anıt sayılmaz
         return total;
     }
 
@@ -446,8 +467,8 @@ public final class Sites implements java.io.Serializable {
 
     /** Yıkımda depoya dönecek toplam miktar: iade ve bütün tamponlar. */
     public int demolishSpaceNeeded(Game g, int siteIdx) {
-        int refund = built[siteIdx] ? 2 * demolishRefund(g, siteIdx)
-                : Math.max(0, paidCost(g, siteIdx) - marbleNeed[siteIdx]) + Math.max(0, paidCost(g, siteIdx) - basaltNeed[siteIdx]);
+        int refund = built[siteIdx] ? (type[siteIdx] == WALL ? 1 : 2) * demolishRefund(g, siteIdx)
+                : Math.max(0, marbleCost(g, siteIdx) - marbleNeed[siteIdx]) + Math.max(0, paidCost(g, siteIdx) - basaltNeed[siteIdx]);
         return refund + productSpaceNeeded(siteIdx) + fuelBuf[siteIdx] + pulp[siteIdx];
     }
 
@@ -506,8 +527,43 @@ public final class Sites implements java.io.Serializable {
         return false;
     }
 
+    /** Yapının açıldığı sunu sayısı. */
+    public static int requiredCycle(int t) { return t < FOUNDRY ? 0 : t == TOWER ? 2 : 1; }
+
+    /** Surla kapatılacak kareler: iki uç arasında köşeleri de kapalı bir çizgi, x ve y sırayla. */
+    public static int[] wallLine(int x0, int y0, int x1, int y1) {
+        int dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0), n = Math.min(WALL_LINE, dx + dy + 1), x = x0, y = y0;
+        int[] line = new int[2 * n];
+        for (int k = 0, ix = 0, iy = 0; k < n; k++) {
+            line[2 * k] = x;
+            line[2 * k + 1] = y;
+            if ((1 + 2 * ix) * dy < (1 + 2 * iy) * dx) {
+                x += Integer.signum(x1 - x0);
+                ix++;
+            } else {
+                y += Integer.signum(y1 - y0);
+                iy++;
+            }
+        }
+        return line;
+    }
+    public static final int WALL_LINE = 40;
+
+    /** Çizgideki uygun karelere sur kurar; kurulan sayıyı döner. */
+    public int buildWall(Game g, int x0, int y0, int x1, int y1) {
+        int made = 0;
+        int[] line = wallLine(x0, y0, x1, y1);
+        for (int k = 0; k < line.length; k += 2) if (build(g, WALL, line[k], line[k + 1])) made++;
+        return made;
+    }
+
+    public boolean isWall(int wx, int wy) {
+        int i = at(wx, wy);
+        return i >= 0 && type[i] == WALL;
+    }
+
     public boolean valid(Game g, int t, int wx, int wy) {
-        return t >= 0 && t < NAMES.length && t != FARM && size < LIMIT && (t < FOUNDRY || g.demand.level() >= 1)
+        return t >= 0 && t < NAMES.length && t != FARM && size < (t == WALL ? LIMIT - WALL_MARGIN : LIMIT) && g.demand.level() >= requiredCycle(t)
             && (t == BARN ? barnFits(g, wx, wy) : open(g, wx, wy));
     }
 
@@ -542,7 +598,8 @@ public final class Sites implements java.io.Serializable {
      */
     public boolean build(Game g, int t, int wx, int wy) {
         int cost = valid(g, t, wx, wy) ? g.siteBuildCost(t) : -1;
-        if (cost < 0 || !g.canAffordBlueprint(cost, cost)) return false;
+        int marble = t == WALL ? 0 : cost;
+        if (cost < 0 || !g.canAffordBlueprint(marble, cost)) return false;
         g.siege.clearRubble(wx, wy);
         type[size] = t;
         x[size] = wx;
@@ -554,13 +611,13 @@ public final class Sites implements java.io.Serializable {
         slag[size] = 0;
         paused[size] = false;
         built[size] = false;
-        marbleNeed[size] = (short) cost;
+        marbleNeed[size] = (short) marble;
         basaltNeed[size] = (short) cost;
         paidCost[size] = (short) cost;
         bioFuel[size] = 0;
         target[size] = (short) (t == BARN ? BARN_HERD : defaultTarget(t));
         priority[size] = 0;
-        workNeed[size] = BUILD_WORK_TICKS;
+        workNeed[size] = (short) (t == WALL ? WALL_WORK_TICKS : BUILD_WORK_TICKS);
         product[size] = switch (t) {
             case FOUNDRY -> ITEM_REFINED_COPPER;
             case CUTTER -> ITEM_BASALT_BLOCK;
@@ -588,7 +645,11 @@ public final class Sites implements java.io.Serializable {
         int left = type[i] == BARN ? 1 : 0, right = type[i] == BARN ? 2 : 0, up = type[i] == BARN ? 3 : 0;
         for (int wy = y[i] - up; wy <= y[i]; wy++) for (int wx = x[i] - left; wx <= x[i] + right; wx++) {
             Chunk c = g.world.getChunk(wx >> 6, wy >> 6);
-            if (c != null) c.setBuildingEntity(wx & 63, wy & 63, entity);
+            if (c == null) continue;
+            if (type[i] != WALL) c.setBuildingEntity(wx & 63, wy & 63, entity);
+            // Alçak surun üstünden Yugglar geçer; yalnızca yeni yapıya kapalıdır
+            else if (entity == NO_ENTITY) c.removeFlag(wx & 63, wy & 63, FLAG_RESERVED);
+            else c.addFlag(wx & 63, wy & 63, FLAG_RESERVED);
         }
     }
 
@@ -636,7 +697,7 @@ public final class Sites implements java.io.Serializable {
         int wx = x[siteIdx], wy = y[siteIdx], t = type[siteIdx];
         boolean wasBuilt = built[siteIdx];
         int cost = paidCost(g, siteIdx);
-        int refundMarble = wasBuilt ? demolishRefund(g, siteIdx) : Math.max(0, cost - marbleNeed[siteIdx]);
+        int refundMarble = t == WALL ? 0 : wasBuilt ? demolishRefund(g, siteIdx) : Math.max(0, cost - marbleNeed[siteIdx]);
         int refundBasalt = wasBuilt ? demolishRefund(g, siteIdx) : Math.max(0, cost - basaltNeed[siteIdx]);
         byte oldProd = product[siteIdx];
         byte oldA = inputA(t, oldProd);

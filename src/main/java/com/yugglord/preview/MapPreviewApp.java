@@ -447,7 +447,7 @@ public final class MapPreviewApp extends Playfield {
     private void open(int tab){
         panel=tab;
         placing=dropdown=-1;
-        gardenDrag=false;
+        gardenDrag=wallDrag=false;
         gardenGrip=0;
         int panelW=tab==STOCK?416:392;
         px=HudLayout.defaultPanelX(Math.max(HudLayout.MIN_VIRTUAL_W,w),panelW,logExpanded || Guide.active(g));
@@ -864,6 +864,22 @@ public final class MapPreviewApp extends Playfield {
                 for(int j=0;j<(capture==WAR_CAPTURE+7?150:75);j++)g.tick();
                 focus(32,37);
             }
+            case WAR_CAPTURE+7 -> {
+                g.siege.preview(g,0);
+                g.siege.clearPreview();
+                g.world.getCentralAltar().completeCurrentCycle();
+                g.demand.refresh();
+                g.store.deposit(0,RESOURCE_BASALT,200);
+                g.sites.buildWall(g,28,41,36,41);
+                g.sites.buildWall(g,36,42,38,45);
+                for(int j=0;j<1200;j++)g.tick();
+                g.sites.buildWall(g,24,41,27,41);
+                g.sites.build(g,Sites.TOWER,34,40);
+                for(int j=0;j<60;j++)g.tick();
+                placing=Sites.WALL;
+                focus(32,40);
+            }
+            case WAR_CAPTURE+8 -> {buildTab=1;open(BUILD);}
             default -> Gdx.app.exit();
         }
     }
@@ -1090,12 +1106,14 @@ public final class MapPreviewApp extends Playfield {
         if(clicked)worldClick();
         if(pressing)boxSelect();
         if(gardenDrag && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))layGarden();
+        if(wallDrag && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))layWall();
         if(gardenGrip!=0 && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))resizeGarden();
         if(g.collapseTicks>0)tag(t("hud.itaatCokuyorKoloniDagilmak"),w/2,h-134,RED);
         else if(g.demand.wrath>0)tag(t("hud.lordOfkeliSunuyuAcilen", g.demand.wrath),w/2,h-134,RED);
         else if(g.store.getTotalRemainingSpaceAcrossAll()==0)tag(t("hud.depolarDoluIleYukselt", settings.keyName(Settings.STOCK)),w/2,h-134,RED);
         else if(g.danger>0)tag(t("hud.itaatDusuyorYiyecekVe"),w/2,h-134,RED);
         if(placing==PLACE_GARDEN)tag(t("hud.bahceCiz",Gardens.MIN_SIDE,Gardens.MAX_SIDE),w/2,75,MINT);
+        else if(placing==Sites.WALL)tag(t("hud.surCiz"),w/2,75,MINT);
         else if(placing>=0)tag(t("hud.bosKareSecSag", (placing==PLACE_STORAGE?t("hud.depo"):Sites.NAMES[placing])),w/2,75,MINT);
         else if(g.time<g.newsUntil && !g.hasActiveLordEvent())tag(g.news,w/2,75,GOLD);
         layoutLordEvent();
@@ -1598,6 +1616,15 @@ public final class MapPreviewApp extends Playfield {
         open(GARDEN);
     }
 
+    /** Fare bırakılınca çizilen hatta sur kurar; sağ tıklanana dek yeni hat çizilebilir. */
+    private void layWall(){
+        wallDrag=false;
+        if(g.sites.buildWall(g,wallX,wallY,tx,ty)>0){
+            audio.playUi(SoundSystem.SFX_BUILD);
+            touched=true;
+        }else flash(t("hud.surOlmaz"));
+    }
+
     /** Fare bırakılınca bahçeyi sürüklenen kenara kadar genişletir veya daraltır. */
     private void resizeGarden(){
         int[] a=gripArea();
@@ -1623,6 +1650,12 @@ public final class MapPreviewApp extends Playfield {
                 selected=slot;
                 open(STOCK);
             }else flash(t("hud.bosAraziyiVeInsa"));
+            return;
+        }
+        if(placing==Sites.WALL){
+            wallDrag=true;
+            wallX=tx;
+            wallY=ty;
             return;
         }
         if(placing>=0){
@@ -1927,17 +1960,17 @@ public final class MapPreviewApp extends Playfield {
     private void buildRows(int x,int y,int[] order){
         for(int row=0;row<order.length;row++){
             int t=order[row],a=y+BUILD_STEP*row;
-            boolean locked=t>=2 && g.demand.level()<1;
-            int cost=g.siteBuildCost(t);
+            int need=Sites.requiredCycle(t),cost=g.siteBuildCost(t),marble=t==Sites.WALL?0:cost;
+            boolean locked=g.demand.level()<need;
             skin.drawInsetSlot(batch,h,x-4,a-3,360,BUILD_STEP-4);
             icon(art.sites[t],x+4,a,36);
             label(Sites.NAMES[t],x+54,a-2,BODY,TEXT);
             String info=t==Sites.FOUNDRY?t("hud.cevherYakitAlasimCuruf"):Sites.INFO[t];
             label(info,x+54,a+18,SMALL,MUTED);
             if(guideAt(Guide.FIRST_BUILDING) && t==Guide.recommendedSite(g.demand.lord))guideGlow(x+274,a+3,76,30);
-            if(button(locked?t("hud.1Sunu"):cost+" + "+cost,x+274,a+3,76,30,locked?MUTED:MINT)){
-                if(locked)flash(t("hud.onceIlkSunuyuTamamla"));
-                else if(!g.canAffordBlueprint(cost,cost))
+            if(button(locked?t("hud.nSunu",need):t==Sites.WALL?t("hud.kareBedeli",cost):cost+" + "+cost,x+274,a+3,76,30,locked?MUTED:MINT)){
+                if(locked)flash(need==1?t("hud.onceIlkSunuyuTamamla"):t("hud.onceNSunu",need));
+                else if(!g.canAffordBlueprint(marble,cost))
                     flash(t("hud.serbestMermerVeBazalt"));
                 else {open(0);placing=t;return;}
             }
@@ -1947,7 +1980,7 @@ public final class MapPreviewApp extends Playfield {
     private int buildTab;
     private static final int BUILD_STEP=45;
     private static final int[] BUILD_ORDER={Sites.HOME,Sites.SHRINE,Sites.FOUNDRY,Sites.CUTTER,Sites.DUMP,Sites.STILL,Sites.WORKSHOP,Sites.WEAVER,Sites.BARN},
-            WAR_ORDER={Sites.SMITHY,Sites.ARMORY,Sites.BARRACKS};
+            WAR_ORDER={Sites.SMITHY,Sites.ARMORY,Sites.BARRACKS,Sites.WALL,Sites.TOWER};
 
     private void garden(int x,int y){
         Gardens f=g.gardens;
@@ -2325,6 +2358,13 @@ public final class MapPreviewApp extends Playfield {
         }else if(t==Sites.BARRACKS){
             barracks(x,y);
             demolishY=y+262;
+        }else if(t==Sites.WALL || t==Sites.TOWER){
+            int full=Siege.buildingHp(g,s.x[selected],s.y[selected]);
+            label(t("hud.dayaniklilik",full-g.siege.damageAt(g,s.x[selected],s.y[selected]),full),x,y+85,BODY,MINT);
+            if(t==Sites.TOWER){
+                int left=s.inA[selected],stock=g.store.getTotalStoredAcrossAll(ITEM_CIDA);
+                label(t("hud.kuleCida",left,stock),x,y+112,SMALL,left+stock==0?RED:TEXT);
+            }
         }else if(t==Sites.DUMP)label(t("hud.toplamCuruf", s.waste),x,y+85,BODY,GOLD);
         else label(t==Sites.HOME?t("hud.yatak", g.beds()):t("hud.itaat2", g.obedience),x,y+85,BODY,MINT);
         if(t==Sites.SHRINE){
@@ -2435,10 +2475,11 @@ public final class MapPreviewApp extends Playfield {
     private void demolishButton(int x,int demolishY){
         Sites s=g.sites;
         int t=s.type[selected],refund=s.demolishRefund(g,selected);
-        if(button(t("hud.yapiyiYikMermerBazalt", refund),x,demolishY,352,34,RED)){
+        boolean wall=t==Sites.WALL;
+        if(button(t(wall?"hud.suruYik":"hud.yapiyiYikMermerBazalt", refund),x,demolishY,352,34,RED)){
             if(!noRoom(s.demolishSpaceNeeded(g,selected)) && s.demolish(g,selected)){
                 audio.playUi(SoundSystem.SFX_STONE);
-                flash(t("hud.yikildiMermerVeBazalt", Sites.NAMES[t], refund));
+                flash(t(wall?"hud.surYikildi":"hud.yikildiMermerVeBazalt", Sites.NAMES[t], refund));
                 open(0);
             }
         }

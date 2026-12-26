@@ -975,7 +975,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 if (g.sites.workNeed[slot] > 0) g.sites.workNeed[slot] = (short) Math.max(0, g.sites.workNeed[slot] - step);
                 if (g.sites.marbleNeed[slot] == 0 && g.sites.basaltNeed[slot] == 0 && g.sites.workNeed[slot] <= 0) {
                     g.sites.completeBuild(slot);
-                    g.emit(WorldEvents.EVT_BUILD_COMPLETE, blueprintX(g, kind, slot) + 0.5f, blueprintY(g, kind, slot) + 0.5f, RESOURCE_NONE, 0, kind);
+                    g.emit(WorldEvents.EVT_BUILD_COMPLETE, blueprintX(g, kind, slot) + 0.5f, blueprintY(g, kind, slot) + 0.5f, RESOURCE_NONE, g.sites.type[slot] == Sites.WALL ? 1 : 0, kind);
                 }
             }
             case BUILD_STORAGE -> {

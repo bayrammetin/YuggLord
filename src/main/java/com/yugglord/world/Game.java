@@ -347,7 +347,7 @@ public final class Game implements Serializable {
 
     void emit(byte kind, float x, float y, byte item, int amount, int extra) {
         events().push(kind, x, y, item, amount, extra);
-        if (kind == WorldEvents.EVT_BUILD_COMPLETE) {
+        if (kind == WorldEvents.EVT_BUILD_COMPLETE && amount == 0) { // Sur parçaları günlüğü doldurmasın
             logEvent(t("game.insaatTamamlandi"), EVENT_TONE_MINT, (int) x, (int) y);
         } else if (kind == WorldEvents.EVT_LAIR_RESOLVED) {
             logEvent(extra == 1 ? t("game.faunaYuvasiYatistirildi") : t("game.faunaYuvasiTemizlendi"), EVENT_TONE_MINT, (int) x, (int) y);
@@ -422,7 +422,7 @@ public final class Game implements Serializable {
 
     public int siteBuildCost(int siteType) {
         int base = Sites.COST[siteType];
-        return demand.hasBlessing(Blessings.PREFAB_MASONRY) ? Math.max(4, base * 80 / 100) : base;
+        return demand.hasBlessing(Blessings.PREFAB_MASONRY) ? Math.min(base, Math.max(4, base * 80 / 100)) : base;
     }
 
     public int storageBuildCost() {

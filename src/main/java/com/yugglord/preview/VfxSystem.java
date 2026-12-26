@@ -327,6 +327,10 @@ final class VfxSystem {
                     addShake(0.85f);
                 }
                 case WorldEvents.EVT_BUILD_COMPLETE -> {
+                    if (amt == 1) { // Sur parçası
+                        spawnDustBurst(x, y, 4, COLOR_DUST_BASALT, false);
+                        continue;
+                    }
                     spawnDustBurst(x, y, 6, COLOR_DUST_MARBLE, false);
                     spawnGoldenBurst(x, y - 0.1f, 6, 1.1f, false);
                     spawnFloat(x, y - 0.55f, t("fx.insaTamamlandi"), Playfield.MINT, 1.65f);

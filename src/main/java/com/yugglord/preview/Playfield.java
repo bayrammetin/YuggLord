@@ -362,6 +362,8 @@ class Playfield extends ApplicationAdapter {
         if(item!=0)unit(art.goods[item],x,y,.34f);
     }
 
+    boolean wallDrag;
+    int wallX,wallY;
     private static final float[] MONSTER_SCALE={3.6f,3.7f,3.5f,2.3f};
     /** Canavarların ekrandaki yeri; adımlar arasını yumuşatır. */
     private final float[] monsterX=new float[Siege.LIMIT],monsterY=new float[Siege.LIMIT];
@@ -416,6 +418,11 @@ class Playfield extends ApplicationAdapter {
             batch.setColor(.93f,.62f,.36f,1f);
             batch.draw(art.white,sx(x)+a*.22f,h-sy(y)-b,-a*.22f,b,a*.28f,b*2f,1f,1f,angle);
         }
+    }
+    private void drawWall(int x,int y,boolean up,boolean down,boolean left,boolean right,int color,float alpha){
+        int x0=sx(x),x1=sx(x+1),y1=sy(y+1);
+        float high=(sy(y+1)-sy(y))*40f/32f;
+        sprite(art.walls[(up?Art.WALL_UP:0)|(down?Art.WALL_DOWN:0)|(left?Art.WALL_LEFT:0)|(right?Art.WALL_RIGHT:0)],x0,y1-high+tile*.12f,x1-x0,high,color,alpha);
     }
     /** Yapının henüz onarılmamış hasarı. */
     private void damageBar(int x,int y,float top){
@@ -1031,6 +1038,7 @@ class Playfield extends ApplicationAdapter {
             int idx=rOrder[k];
             if(rKind[idx]==RK_SITE){
                 int i=rA[idx];
+                if(sites.type[i]==Sites.WALL)continue;
                 if(sites.type[i]!=Sites.BARN)drawPad(sites.x[i],sites.y[i],sites.built[i]?.78f:.42f);
                 else if(tile>=14)drawPen(sites.x[i],sites.y[i]);
                 else box(sx(sites.x[i]-1),sy(sites.y[i]-3),Math.round(tile*4),Math.round(tile*4),0x553f2b);
@@ -1049,6 +1057,7 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_SITE -> {
                     int i=rA[idx];
+                    if(sites.type[i]==Sites.WALL)break;
                     if(sites.type[i]==Sites.BARN){if(sites.built[i])drawShadow(sites.x[i]+1f,sites.y[i]-.5f,1.5f+.35f*sites.level[i],1f,.8f);}
                     else if(sites.built[i])drawShadow(sites.x[i]+.5f,sites.y[i]+.62f,1.08f,.72f,.85f);
                 }
@@ -1251,6 +1260,10 @@ class Playfield extends ApplicationAdapter {
                         else drawScaffoldBody(art.barnStages,x+1f,y-1.6f,BARN_SCALE,x,y,sites.buildProgressPercent(g,i));
                         break;
                     }
+                    if(kind==Sites.WALL){
+                        drawWall(x,y,sites.isWall(x,y-1),sites.isWall(x,y+1),sites.isWall(x-1,y),sites.isWall(x+1,y),sites.built[i]?0xffffff:0x9db4ff,sites.built[i]?1f:.45f);
+                        break;
+                    }
                     if(!sites.built[i])drawScaffoldBody(art.siteStages[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,x,y,sites.buildProgressPercent(g,i));
                     else {
                         byte act=siteActivity[i];
@@ -1383,6 +1396,8 @@ class Playfield extends ApplicationAdapter {
                 case RK_SITE -> {
                     int i=rA[idx],x=sites.x[i],y=sites.y[i],kind=sites.type[i];
                     damageBar(x,y,kind==Sites.BARN?-3f:-.45f);
+                    if(kind==Sites.WALL)break;
+                    if(kind==Sites.TOWER && sites.built[i] && sites.inA[i]==0 && g.store.getTotalStoredAcrossAll(ITEM_CIDA)==0)tag(t("map.cidaYok"),sx(x+.5f),sy(y)-34,RED);
                     if(!sites.built[i]){
                         drawScaffoldTag(x,y,sites.buildProgressPercent(g,i));
                     } else {
@@ -1480,7 +1495,20 @@ class Playfield extends ApplicationAdapter {
                 if(k!=0)unit(art.goods[k],tx+i+.5f,gy+j+.5f,.73f);
             }
             frame(x0,y0,sx(tx+3)-x0,sy(gy+1)-y0,g.sites.valid(g,placing,tx,gy)?MINT:RED);
+        } else if(placing==Sites.WALL) {
+            int[] line=wallDrag?Sites.wallLine(wallX,wallY,tx,ty):new int[]{tx,ty};
+            for(int k=0;k<line.length;k+=2){
+                int x=line[k],y=line[k+1];
+                boolean ok=g.sites.valid(g,Sites.WALL,x,y);
+                drawWall(x,y,false,false,true,true,0xffffff,.6f);
+                frame(sx(x),sy(y),sx(x+1)-sx(x),sy(y+1)-sy(y),ok?MINT:RED);
+            }
+            if(wallDrag)tag(t("map.surUzunlugu",line.length/2,line.length/2*g.siteBuildCost(Sites.WALL)),mx,my-34,GOLD);
         } else if(placing>=0) {
+            if(placing==Sites.TOWER){
+                float r=Siege.TOWER_RANGE;
+                sprite(art.mysticRing,sx(tx+.5f-r*1.35f),sy(ty+.5f-r*1.35f),2.7f*r*tile,2.7f*r*tile,MINT,.35f);
+            }
             unit(art.sites[placing],tx+.5f,ty+SITE_OFFSET_Y,SITE_SCALE);
             frame(fpx,fpy,ftw,fth,g.sites.valid(g,placing,tx,ty)?MINT:RED);
         } else if(gardenOpen<0 && tile>18 && mx>0 && my>0 && g.mines.getMineSlotAt(tx,ty)<0)frame(fpx,fpy,ftw,fth,TEXT);
