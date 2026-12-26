@@ -299,7 +299,9 @@ public class Phase8Test {
         g.sites.setCullAt(b, 5);
         calmRun(g, 2500);
         check(g.fauna.adults(b) == Fauna.KEEP && !g.sites.isCulling(b), "Eşikte kesim başlar, damızlık kalır: " + g.fauna.adults(b));
-        check(stock(g, ITEM_CHITIN) == 3 * Fauna.SLAUGHTER_CHITIN && stock(g, ITEM_MEAT) == 3 * Fauna.SLAUGHTER_MEAT,
+        check(stock(g, ITEM_CHITIN) == 3 * Fauna.SLAUGHTER_CHITIN && stock(g, ITEM_MEAT) <= 3 * Fauna.SLAUGHTER_MEAT
+                        && stock(g, ITEM_MEAT) + g.births >= 3 * Fauna.SLAUGHTER_MEAT, // Her doğum bir et yiyebilir
+               
                 "Et ve kitin depoya taşınır: " + stock(g, ITEM_MEAT) + " / " + stock(g, ITEM_CHITIN));
         g.sites.setCullAt(b, 1);
         check(g.sites.getTarget(b) == 0, "Damızlık sınırının altı kesimi kapatır");

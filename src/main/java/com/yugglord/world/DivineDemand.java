@@ -48,6 +48,8 @@ public final class DivineDemand implements java.io.Serializable {
     private static final byte[] SPECIALTY = {ITEM_REFINED_COPPER, ITEM_BASALT_BLOCK, ITEM_MUSHROOM_LIQUOR};
     public final int lord;
     private final CentralAltar altar;
+    /** Zor modda ürün kotası büyür; eski kayıtlarda 0, yani olağan. */
+    private final int quotaPercent;
     public int[] quota = new int[MAX_ITEM_TYPES];
     public int sacrifices;
     public int maxPatienceTicks;
@@ -328,6 +330,11 @@ public final class DivineDemand implements java.io.Serializable {
     }
 
     public DivineDemand(int lord, CentralAltar altar) {
+        this(lord, altar, 100);
+    }
+
+    public DivineDemand(int lord, CentralAltar altar, int quotaPercent) {
+        this.quotaPercent = quotaPercent;
         this.lord = lord;
         this.altar = altar;
         refresh();
@@ -441,6 +448,7 @@ public final class DivineDemand implements java.io.Serializable {
                 }
             }
         }
+        if (quotaPercent > 100) for (int k = 0; k < quota.length; k++) quota[k] = (quota[k] * quotaPercent + 99) / 100;
         forcedSacrifices = 0;
         wrathStrikes = 0;
         wrathCooldownTicks = 0;

@@ -22,6 +22,8 @@ public final class WorldEvents {
     public static final byte EVT_RUIN_INSPECTED = 13;
     public static final byte EVT_VEIN_HAZARD = 14;
     public static final byte EVT_LAIR_RESOLVED = 15;
+    /** extra 1 doğum, 0 göç. */
+    public static final byte EVT_YUGG_JOINED = 16;
 
     private final byte[] kind = new byte[CAPACITY];
     private final float[] wx = new float[CAPACITY];

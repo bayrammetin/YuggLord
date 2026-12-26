@@ -17,7 +17,7 @@ public class LangTest {
     private static final Pattern KEY = Pattern.compile("[a-z]+\\.[A-Za-z0-9]+");
     private static final Pattern COMMENT_OR_STRING = Pattern.compile("//[^\\n]*|/\\*.*?\\*/|\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)+'", Pattern.DOTALL);
     /** İki dilde de aynı yazılan metinler. */
-    private static final Set<String> SAME = Set.of("Korhan", "Taşata", "Morya", "Bramit", "Ramtin", "Fauna", "Net", "II", "z", "-1 Yugg", "{0}   v");
+    private static final Set<String> SAME = Set.of("Normal", "Korhan", "Taşata", "Morya", "Bramit", "Ramtin", "Fauna", "Net", "II", "z", "-1 Yugg", "{0}   v");
     private static int tests;
 
     private static void check(boolean ok, String message) {

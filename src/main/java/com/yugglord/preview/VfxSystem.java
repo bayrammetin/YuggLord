@@ -360,6 +360,10 @@ final class VfxSystem {
                     }
                     addShake(0.30f);
                 }
+                case WorldEvents.EVT_YUGG_JOINED -> {
+                    spawnFloat(x, y - 0.6f, t(extra == 1 ? "fx.dogum" : "fx.goc"), Playfield.MINT, 2.0f);
+                    spawnSparkBurst(x, y, 6, Playfield.MINT, 0.7f, false);
+                }
                 case WorldEvents.EVT_LAIR_RESOLVED -> {
                     if (extra == 1) {
                         spawnGoldenBurst(x, y, 18, 2.1f, false);

@@ -427,6 +427,7 @@ public class CampaignTest {
         assign(g,JOB_GATHER_BASALT);
         run(g,1100);
         check(g.sites.built[home] && g.fauna.mounts>=1,"Physical house construction and physical taming completed");
+        run(g,1500);
         check(g.births>0 && g.migrants>0 && g.beds()==36,"Housing and growth");
         check(g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM)>50,"Farm harvest");
         Game stress=new Game(2);

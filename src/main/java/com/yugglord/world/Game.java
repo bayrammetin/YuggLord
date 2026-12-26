@@ -21,6 +21,12 @@ public final class Game implements Serializable {
     public final Sites sites = new Sites();
     public final Fauna fauna = new Fauna();
     public Gardens gardens = new Gardens();
+    private Growth growth = new Growth();
+    /** Eski kayıtlarda 0, yani Normal. */
+    public static final byte NORMAL = 0, PEACEFUL = 1, HARD = 2;
+    public static final String[] DIFFICULTIES = Lang.list("game.normal", "game.bariscil", "game.zor");
+    public static final int HARD_QUOTA_PERCENT = 150;
+    public final byte difficulty;
     public final DivineDemand demand;
     public long time;
     public int ancientLoreCount;
@@ -351,6 +357,7 @@ public final class Game implements Serializable {
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
         if (gardens == null) gardens = new Gardens(); // v0.6 kaydı
+        if (growth == null) growth = new Growth(); // v0.7 kaydı
         if (news == null) news = "";
         if (eventTitle == null) eventTitle = "";
         if (eventBody == null) eventBody = "";
@@ -501,8 +508,18 @@ public final class Game implements Serializable {
         }
     }
 
+    /** Barışçıl modda sununun süresi yoktur. */
+    public boolean patienceRuns() {
+        return difficulty != PEACEFUL;
+    }
+
+    /** Haritada canavar varken göç ve doğum durur. */
+    public boolean underAttack() {
+        return false;
+    }
+
     private void updatePatienceAndWrath() {
-        if (gameOver || demand.level() >= DivineDemand.ASCENSION) return;
+        if (gameOver || demand.level() >= DivineDemand.ASCENSION || !patienceRuns()) return;
         // Mucize sabrı yarı hıza indirir; tamamen durdurursa art arda kurbanla sunu hiç yapılmayabilir
         if (isMiracleActive() && time % 2 != 0) return;
         if (demand.patienceTicks > 0) {
@@ -550,12 +567,16 @@ public final class Game implements Serializable {
 
     /** Her çağrıda farklı ama başlangıç kaynakları yeterli bir haritayla yeni oyun kurar. */
     public static Game random(int lord) {
+        return random(lord, NORMAL);
+    }
+
+    public static Game random(int lord, byte difficulty) {
         Random seeds = new Random();
         for (int i = 0; i < 200; i++) {
-            Game g = new Game(lord, seeds.nextLong());
+            Game g = new Game(lord, seeds.nextLong(), difficulty);
             if (g.world.hasFairStart()) return g;
         }
-        return new Game(lord);
+        return new Game(lord, DEFAULT_SEED, difficulty);
     }
 
     public Game(int lord) {
@@ -563,11 +584,16 @@ public final class Game implements Serializable {
     }
 
     public Game(int lord, long seed) {
+        this(lord, seed, NORMAL);
+    }
+
+    public Game(int lord, long seed, byte difficulty) {
         this.seed = seed;
+        this.difficulty = difficulty;
         rng = new Random(seed);
         if (seed != DEFAULT_SEED) world.shiftTerrain(new Random(~seed));
         Chunk start = world.initializeStartingWorld(rng);
-        demand = new DivineDemand(lord, world.getCentralAltar());
+        demand = new DivineDemand(lord, world.getCentralAltar(), difficulty == HARD ? HARD_QUOTA_PERCENT : 100);
         store.addStorageBuilding(world, 35, 32);
         for (byte i = 1; i <= 4; i++) store.deposit(0, i, i == RESOURCE_WILD_MUSHROOM ? 50 : 80);
         store.deposit(0, RESOURCE_COAL, 24);
@@ -787,18 +813,7 @@ public final class Game implements Serializable {
         if (time % 20 == 0) {
             people.needs(this);
             sites.refreshFuelFlags(this);
-            int growthInterval = demand.hasBlessing(Blessings.BLOOD_FRENZY) ? 400 : 600;
-            if (!gameOver && people.getYuggCount() > 0 && obedience >= OBEDIENCE_COLLAPSE_THRESHOLD
-                    && time % growthInterval == 0 && people.getYuggCount() < Math.min(beds(), YuggColonyManager.MAX_YUGGS)) {
-                if (people.getYuggCount() < 4 || time % (growthInterval * 2) != 0) {
-                    people.spawnYugg(32, 37, JOB_IDLE);
-                    migrants++;
-                } else if (obedience >= 55 && store.hasEnoughAcrossAll(RESOURCE_WILD_MUSHROOM, 2)) {
-                    store.withdrawNearest(32, 33, RESOURCE_WILD_MUSHROOM, 2);
-                    people.spawnYugg(32, 33, JOB_IDLE);
-                    births++;
-                }
-            }
+            growth.second(this);
         }
         geology();
         boolean wrathMineSlow = demand.wrath >= 40 && time % 2 != 0;

@@ -755,6 +755,10 @@ public final class MapPreviewApp extends Playfield {
         }
     }
 
+    private static final byte[] DIFFICULTY_ORDER={Game.PEACEFUL,Game.NORMAL,Game.HARD};
+    private static final String[] DIFFICULTY_NOTES=Lang.list("hud.normalNotu","hud.bariscilNotu","hud.zorNotu");
+    private byte difficulty=Game.NORMAL;
+
     private void selection(){
         fill(0,0,w,h,0x06080d,.90f);
         int mid=w/2,top=Math.max(16,h/2-332);
@@ -778,12 +782,17 @@ public final class MapPreviewApp extends Playfield {
             center(DivineDemand.SHORT_TRAITS[i],x+149,y+367,SMALL,color[i]);
             if(hot)skin.drawPanelGlowFrame(batch,h,x,y,298,392,color[i]);
             int lord=i;
-            if(hit(x,y,298,392))overlay.guard(()->start(Game.random(lord)));
+            if(hit(x,y,298,392))overlay.guard(()->start(Game.random(lord,difficulty)));
         }
-        center(t("hud.altiSunuyuTamamlaVe"),mid,top+566,BODY,TEXT);
+        for(int k=0;k<DIFFICULTY_ORDER.length;k++){
+            byte d=DIFFICULTY_ORDER[k];
+            int tone=d==Game.PEACEFUL?MINT:d==Game.HARD?RED:GOLD;
+            if(button(Game.DIFFICULTIES[d],mid-246+k*166,top+562,160,30,d==difficulty?tone:MUTED,d==difficulty))difficulty=d;
+        }
+        center(DIFFICULTY_NOTES[difficulty],mid,top+598,SMALL,TEXT);
         boolean esc=!overlay.isOpen() && escape();
-        if(resume && (menuButton(t("hud.oyunaDon"),mid-105,top+598,210,44)||esc))menu=false;
-        else if(!resume && intro!=null && (menuButton(t("hud.anaMenu"),mid-105,top+598,210,44)||esc))returnToIntroMenu();
+        if(resume && (menuButton(t("hud.oyunaDon"),mid-105,top+622,210,40)||esc))menu=false;
+        else if(!resume && intro!=null && (menuButton(t("hud.anaMenu"),mid-105,top+622,210,40)||esc))returnToIntroMenu();
     }
 
     private void victory(){
@@ -871,7 +880,7 @@ public final class MapPreviewApp extends Playfield {
         center(t("hud.tamamlananSunuSureOlum", g.demand.level(), formatTime((int)(g.time/20)), (g.deaths+g.fled)),x,y+52,SMALL,TEXT);
         skin.drawDivider(batch,h,x-220,y+80,440);
         if(button(t("hud.yeniOyun", DivineDemand.NAMES[g.demand.lord]),x-150,y+98,300,40,GOLD))
-            start(Game.random(g.demand.lord));
+            start(Game.random(g.demand.lord,g.difficulty));
         if(button(t("hud.lordSec"),x-150,y+150,144,36,MINT)){
             resume=false;
             menu=true;
@@ -1341,11 +1350,13 @@ public final class MapPreviewApp extends Playfield {
         label(t("hud.sunu2", (n+1), d.percent()),x+(compact?72:88),y+(compact?36:45),SMALL,TEXT);
         int traitCol=d.lord==DivineDemand.LORD_MORYA?RITUAL:(d.lord==DivineDemand.LORD_KORHAN?RED:GOLD);
         label(DivineDemand.SHORT_TRAITS[d.lord],x+16,y+(compact?64:82),SMALL,traitCol);
+        String level=Game.DIFFICULTIES[g.difficulty];
+        label(level,x+width-16-width(level,SMALL),y+(compact?36:45),SMALL,g.difficulty==Game.PEACEFUL?MINT:g.difficulty==Game.HARD?RED:MUTED);
         skin.drawDivider(batch,h,x+16,y+(compact?84:104),width-32);
         int a=y+(compact?92:114);
         boolean overdue=d.isOverdue();
         int pPct=d.patiencePercent();
-        String pLabel=overdue?t("hud.sureDoldu"):(showMiracle?(t("hud.sabirYavas", formatTime(d.patienceSecondsLeft()))):(t("hud.sabir", formatTime(d.patienceSecondsLeft()))));
+        String pLabel=!g.patienceRuns()?t("hud.sureYok"):overdue?t("hud.sureDoldu"):(showMiracle?(t("hud.sabirYavas", formatTime(d.patienceSecondsLeft()))):(t("hud.sabir", formatTime(d.patienceSecondsLeft()))));
         int pCol=overdue?RED:(showMiracle?RITUAL:(pPct>30?BAR_GOLD:GOLD));
         label(pLabel,x+16,a,SMALL,pCol);
         bar(x+16,a+(compact?18:22),width-32,overdue?100:pPct,100,pCol);
@@ -2172,9 +2183,16 @@ public final class MapPreviewApp extends Playfield {
                 }
             }else label(t("hud.maksimumSeviyeS", Sites.FOUNDRY_MAX_LEVEL),x,y+130,SMALL,MINT);
         }
-        if(t==Sites.HOME)upgradeButton(x,y+124);
+        if(t==Sites.HOME){
+            upgradeButton(x,y+124);
+            int birth=Growth.birthRate(g),migration=Growth.migrationRate(g);
+            label(t("hud.dogumHizi",perMinute(birth),Growth.yuggsPerBirth(g),Growth.variety(g)),x,y+164,SMALL,birth>0?MINT:MUTED);
+            label(t("hud.gocHizi",perMinute(migration),Growth.MIGRATION_OBEDIENCE),x,y+184,SMALL,migration>0?MINT:MUTED);
+        }
         demolishButton(x,demolishY);
     }
+
+    private static String perMinute(int percent){return percent%100==0?""+percent/100:percent/100+(Lang.code().equals("tr")?",":".")+percent%100/10;}
 
     /** Kumaş ve kitin isteyen yükseltmeler: bedeli yapının kendisi söyler. */
     private void upgradeButton(int x,int y){
