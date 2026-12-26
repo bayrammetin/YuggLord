@@ -5,6 +5,8 @@
 - **Build a supply chain:** gather, smelt, cut stone, brew and craft advanced goods, then keep it all moving between mines, depots and workshops.
 - **Dig deeper:** push a six-level mine down to the deepest seam to find Ramtin.
 - **Farm, ranch and hunt:** grow three kinds of mushrooms, raise stone beetles and rock lizards, and hunt the beasts that cannot be tamed.
+- **Raise an army:** forge axes and javelins, train guards and throwers, and select them with a drag box. Three beasts march on your altar: Antalagon the wingless dragon, the Basalite Golem and the two-headed Dentra-mûn.
+- **Pick a difficulty:** Peaceful has no timers and no attacks, Normal teaches combat step by step, Hard sends a beast whenever an offering is late.
 - **Earn your ascension:** each tribute opens a new region and grants a boon. Every new game has a different map.
 
 **Download:** [Windows (x64)](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-Windows-x64.zip) · [macOS (Apple Silicon)](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-macOS-arm64.dmg) · [macOS (Intel)](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-macOS-x64.dmg)
@@ -70,7 +72,7 @@ Geliştirme yapmak veya kaynak koddan derlemek için **JDK 21** ve **Maven** kur
 
 ## İlk sunudan yükselişe
 
-Bir Lord seç. Her yeni oyunun haritası farklıdır. **Tab** ile İşçiler panelini açıp **Sunak taşıyıcısı** satırında `+` düğmesine bas. Taşıyıcı eksik malzemeyi depodan alır. Sağdaki panelde kotayı, sabır sayacını ve bir sonraki ödülü izleyebilirsin.
+Bir Lord ve bir zorluk seç. Her yeni oyunun haritası farklıdır. **Tab** ile İşçiler panelini açıp **Sunak taşıyıcısı** satırında `+` düğmesine bas. Taşıyıcı eksik malzemeyi depodan alır. Sağdaki panelde kotayı, sabır sayacını ve bir sonraki ödülü izleyebilirsin.
 
 ![Üç kadim Lord: Korhan, Taşata ve Morya](docs/lordlar.png)
 
@@ -111,6 +113,36 @@ Bir Lord seç. Her yeni oyunun haritası farklıdır. **Tab** ile İşçiler pan
 
 9. **Depoları ve üretimi ayarla.** **I** ile depo panelini aç. **Filtre** sekmesinde her deponun hangi ürünleri kabul edeceğini seçersin. **Zincir** sekmesi bir ürünün hangi adımda tıkandığını gösterir. Üretim yapısına tıklayınca stok hedefi ve öncelik verebilirsin; stok hedefe ulaşınca yapı durur.
 
+10. **Ordu kur.** İlk sunudan sonra inşa menüsünün **Askeri** sekmesi açılır. Silahhane savaş baltası ve cida, zırhhane örgü ve levha zırh yapar. Kışlada sıraya aldığın Yugg donanımını depodan alır ve eğitimi bitince asker olur.
+
+    | Asker | Donanım | Özelliği |
+    |---|---|---|
+    | Muhafız | Savaş baltası, levha zırh | Yakından vurur, dayanıklıdır |
+    | Cidacı | Cida, örgü zırh | Uzaktan cida atar, zayıftır |
+
+11. **Sunağı koru.** Canavar sunağa düz bir çizgide yürür, önüne çıkan yapıyı yıkıp harabeye çevirir. Sunak yıkılırsa koloni kaybeder. Bazalt suru ilk sunudan sonra fareyle hat çizerek kurarsın; Yugglar üstünden aşar, canavar yıkmak zorunda kalır. Cidacı kulesi ikinci sunudan sonra açılır ve depodaki cidayı kullanır.
+
+    | Canavar | Nasıl dövüşür |
+    |---|---|
+    | Antalagon | Kanatsız ejderha. En hızlı ve en sert vuran odur |
+    | Bazalit Golem | Yavaş ve çok dayanıklı. Uzaktan kaya fırlatır, yıkıldıktan 3 saniye sonra çevresini sarsar |
+    | Dentra-mûn | İki başlı yosun devi. Sarmaşığıyla çevresindeki herkese vurur, yıkılınca iki küçük deve bölünür |
+
+### Zorluk
+
+| Mod | Sunu | Canavar |
+|---|---|---|
+| Barışçıl | Süresizdir | Gelmez |
+| Normal | Sürelidir. Üçüncü sunudan sonra 10 askerin olana dek süre durur | Ordu hazır olunca ilki, sonra her sunudan sonra bir tane gelir; 90 saniye önce haber verilir |
+| Zor | Kotalar yarısı kadar fazladır | İlk sunudan sonra, süresi dolan her sunuda gelir; 30 saniye kala uyarılırsın |
+
+Canavar haritadayken sununun süresi, doğum ve göç durur. Onu yenince yatak varsa üç göçmen birden gelir.
+
+### Nüfus
+
+- **Göç:** İtaat 70 ve üstündeyken dakikada bir Yugg gelir; 80'in üstünde bu daha sık olur.
+- **Doğum:** Besin yetiyorsa dakikada her 20 Yugg için bir doğum olur ve doğumlar dakikaya yayılır. Et ve likör de varsa bu 15 Yugg'a kadar iner. Kıtlıkta doğum azalır, bollukta artar.
+
 Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır (ilk sunudan sonra işleme ve 1 lütuf kartı, sonraki sunularda 3 karttan 1 lütuf seçimi). Altıncı sunuda yükselişe ulaştıktan sonra aynı dünyada oynamayı sürdürebilirsin.
 
 ## Kontroller ve kayıt
@@ -124,6 +156,8 @@ Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır
 | H, G, L | Harita katmanını değiştir, ızgarayı aç/kapat, olay günlüğünü aç/kapat |
 | Boşluk, üst çubuk | Duraklat veya sürdür, 1× / 2× / 5× hız seç |
 | F1, F11, V | Rehber, teknik bilgi, ses |
+| Sol tuşla sürükle, R | Alandaki askerleri seç, bütün orduyu seç (Shift seçime ekler) |
+| Sağ tık (asker seçiliyken) | Askerleri yürüt; canavara tıklarsan saldırt |
 | Sağ tık, Esc | Yerleştirmeyi iptal et veya paneli kapat. Panel kapalıyken Esc menüyü açar. |
 | F5 | Oynanan yuvaya kaydet (yeni oyunda yuva sorar) |
 
@@ -139,7 +173,8 @@ Metinler `assets/lang/tr.properties` ve `assets/lang/en.properties` dosyalarınd
 
 | PowerShell komutu | Sonuç |
 |---|---|
-| `.\run_tests.bat ci` | Grafik penceresi açmadan on bir test sınıfını çalıştırır. LibGDX bağımlılıkları indirilmişse ekran sınıflarını da derler ve altı test sınıfını daha (animasyon, bina görselleri, ayarlar, dil, yazı tipleri, güncelleme denetimi) çalıştırır. JDK 21 yeterlidir. |
+| `.\run_tests.bat ci` | Grafik penceresi açmadan on iki test sınıfını çalıştırır. LibGDX bağımlılıkları indirilmişse ekran sınıflarını da derler ve altı test sınıfını daha (animasyon, bina görselleri, ayarlar, dil, yazı tipleri, güncelleme denetimi) çalıştırır. JDK 21 yeterlidir. |
+| `.\run_preview.bat --war-check` | Zorluk seçimi, ordu, canavar ve sur ekranlarını üretir (`build/view100.png` – `build/view109.png`). |
 | `.\run_preview.bat --check` | LibGDX ile on altı oyun içi görüntü üretir (`build/view0.png` – `build/view15.png`). |
 | `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |
 | `.\package_windows.ps1` | JDK 21 içindeki `jpackage` ile `build/windows/YuggLord/YuggLord.exe` ve çalışma dosyalarını üretir. |

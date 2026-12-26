@@ -8,9 +8,9 @@ Oyun Java 21 ile yazılmıştır. [MapPreviewApp](src/main/java/com/yugglord/pre
 
 [SimulationEngine](src/main/java/com/yugglord/core/SimulationEngine.java) her adımda kayıtlı sistemi çağırır. `Game.tick()` işlemleri şu sırayla yürütür.
 
-1. Oyun zamanını artırır. Her 20 adımda ihtiyaç göstergelerini, 600 adımda nüfus artışını değerlendirir.
+1. Oyun zamanını artırır. Her 20 adımda ihtiyaç göstergelerini, doğumu ve göçü değerlendirir.
 2. Maden kesintilerini günceller. Koloninin ortalama itaatine göre maden üretimi her adımda, iki adımda bir veya dört adımda bir ilerler.
-3. Bahçeleri, mağara hayvanlarını ve sürüleri, ardından işçileri ve taşıdıkları yükleri günceller.
+3. Bahçeleri, mağara hayvanlarını ve sürüleri, ardından kışlayı, işçileri ve askerleri, son olarak canavarları ve havadaki cidaları günceller.
 4. Kota dolmuşsa sunağın dönem sayaçlarını sıfırlar. Bir komşu bölge açar, hayvanları yerleştirir ve yeni kotayı hesaplar.
 
 ## Harita ve bellek düzeni
@@ -61,6 +61,10 @@ Oyun Java 21 ile yazılmıştır. [MapPreviewApp](src/main/java/com/yugglord/pre
 | Atölye | 2 kitin, 1 post | – | 1 av takımı | 85 |
 | Dokuma tezgâhı | 4 lif mantarı | – | 3 lif, 4 posa | 70 |
 | Dokuma tezgâhı | 4 lif | – | 2 kumaş | 90 |
+| Silahhane | 2 saf bakır, 2 bazalt | – | 1 savaş baltası | 90 |
+| Silahhane | 1 saf bakır, 1 bazalt | – | 2 cida | 90 |
+| Zırhhane | 3 lif, 1 saf bakır | – | 1 örgü zırh | 90 |
+| Zırhhane | 4 saf bakır, 1 lif | – | 1 levha zırh | 120 |
 
 Yakıt olarak kömür veya biyoyakıt kullanılır; ikisi de yoksa dökümhane durur. Dökümhanenin S2 yükseltmesi 25, S3 yükseltmesi 50 mermer ve aynı miktarda bazalt harcar. Her eritme 1 cüruf bırakır. Konut yükseltmesi 8 kumaş, sonra 12 kumaş ve 4 post ister; her kat 6 yatak (Taşata'da 9) ekler. Ahır yükseltmesi 20 mermer, 20 bazalt ve 4 kumaş; sonra 35 mermer, 35 bazalt, 6 kumaş ve 8 kitin ister.
 
@@ -108,6 +112,25 @@ Hızlı Hayvanlar lütfu hayvan yükünü 10 birim, hızını %35 artırır. Gü
 
 `Game.nextOre` depodaki miktarı yetersiz olan sunu cevherlerine öncelik verir; sonra depoda 30'un altına düşen cevher, sonra madende en çok biriken gelir. Çevresi binayla kapanan Yugg `escapeEnclosure` ile en yakın açık kareye çıkar.
 
+## Ordu ve kuşatma
+
+[Growth](src/main/java/com/yugglord/world/Growth.java) doğum ve göçü saniyede bir biriktirir; hızlar dakikada yüzde bir Yugg birimindedir. Zorluk `Game.difficulty` alanındadır: Barışçılda süre işlemez, Zorda kota yüzde 150'dir.
+
+[Army](src/main/java/com/yugglord/world/Army.java) askerlerin verisini `YuggColonyManager` ile aynı sırada tutar. Asker `JOB_SOLDIER` işindeki bir Yugg'dır; eğitimi, yürüyüşü ve dövüşü `YuggColonyManager.train`, `soldier` ve `fight` yürütür. Oyuncunun seçimi kayda girmez. Emir yoksa asker 7–8 kare içinde gördüğü canavara saldırır, sonra görev yerine döner.
+
+[Siege](src/main/java/com/yugglord/world/Siege.java) canavarları, cida ve kayaları, sunağın canını (1.600), yapı hasarını ve harabeleri tutar. Canavar yol aramaz; sunağa düz yürür. Önce menzilindeki askere, sonra kuleye, sonra yolunu kapatan yapıya vurur. Yapılara üç kat hasar verir. Her saldırıda canavarın canı yüzde 12 artar. Son depo ve madenler yıkılmaz: depo yağmalanır, maden bir dakika durur.
+
+| Canavar | Can | Hasar | Vuruş aralığı (adım) | Hız (kare/adım) | Menzil |
+|---|---:|---:|---:|---:|---:|
+| Antalagon | 2.300 | 24 | 32 | 0,095 | 2,1 |
+| Bazalit Golem | 3.300 | 17 | 50 | 0,055 | 7 |
+| Dentra-mûn | 1.300 | 20 | 32 | 0,075 | 2,9 |
+| Dentra filizi | 420 | 11 | 26 | 0,085 | 1,7 |
+
+Muhafızın canı 140, hasarı 14; cidacının canı 80, hasarı 11'dir. `Phase9Test.balance` beş muhafız ve beş cidacıyla altı ayrı haritada dövüşür; ordu en az beşini kazanmalıdır.
+
+Sur `FLAG_HAS_BUILDING` yerine `FLAG_RESERVED` kullanır, bu yüzden Yugglar üstünden geçer. Kule bir cidayla beş atış yapar. `Sites.LIMIT` 512'dir; surlar en çok 352 yer tutar.
+
 ## Sunu ve kayıt
 
 [DivineDemand](src/main/java/com/yugglord/world/DivineDemand.java) Lord seçimine ve [CentralAltar](src/main/java/com/yugglord/world/CentralAltar.java) üzerindeki tamamlanan dönem sayısına göre kotaları belirler. Sunak taşıyıcıları yeni yük alırken yoldaki miktarı düşer. Teslim anında kota yeniden kontrol edilir. Artan yük depoya döner.
@@ -133,7 +156,7 @@ Yıkım, tarif değişimi ve harabe ödülü depolara tamamen sığmıyorsa işl
 
 ## Görüntü ve ses
 
-[Art](src/main/java/com/yugglord/preview/Art.java) Türkçe karakterleri ve tüm karanlık fantezi piksel sanat dokularını açılışta 2.048 × 2.048 piksellik tek bir atlasa yerleştirir:
+[Art](src/main/java/com/yugglord/preview/Art.java) Türkçe karakterleri ve tüm karanlık fantezi piksel sanat dokularını açılışta 2.048 × 4.096 piksellik tek bir atlasa yerleştirir:
 - **Yapılar ve birimler:** Merkez altın sunak (`128 × 128`), 6 seviyeli maden binaları (`128 × 128` doku; haritada Seviye 1–2, 3–4 ve 5–6 için kademeli ölçek), 3 seviyeli depo (`64 × 64`), 9 koloni/üretim yapısı (`80 × 80`), 3 seviyeli ahır (`144 × 144`), iri hayvanlar (`96 × 96`), 2'şer karelik taş böceği / kaya kertenkelesi animasyonları (`64 × 64`), 4 karelik Yugg yürüyüş şeridi (`24 × 24`) ve 30 cevher/ürün simgesi.
 - **Çoklu zemin, 3/4 kaya geçişleri ve yaşayan zemin:** Harita mantığında `TERRAIN_DIRT` (`Toprak`) ve `TERRAIN_STONE` (`Kayalık`) tekil kalırken, [Playfield](src/main/java/com/yugglord/preview/Playfield.java) ek bellek kullanmadan deterministik koordinat karmasıyla **3 dikişsiz toprak** ve **3 dikişsiz kayalık** varyasyonu seçer. Kayalıkların toprakla buluştuğu sınırlarda 16'lı bitmask (`2` varyasyon + `4` iç köşe, `stone_edges.png`) ile köşeler yuvarlatılır, güney kenarlarına hafif `3/4` kaya yamacı ve gölge düşürülür. Boş arazi karelerine kuru dağ otları ve yosun kümeleri (`ground_foliage.png`) serpiştirilir; kareye bina kurulduğunda bu detaylar otomatik gizlenir.
 

@@ -148,8 +148,21 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **8.4 — İri Av:** Evcilleşmeyen kaya boğası ve mağara ayısı, post, av takımı.
 - [x] **8.5 — Belgeler ve Sürüm:** Oyun içi rehber, belgeler ve sürüm notu.
 
+---
+
+## Aşama 9: Ordu ve Zorluklar (v0.8)
+*Amaç: Koloniye savunması gereken bir tehdit ve oyuncunun seçtiği bir zorluk vermek.*
+
+- [x] **9.1 — Zorluk ve Nüfus:** Barışçıl, Normal ve Zor modları; doğum nüfusa ve besin çeşidine, göç itaate bağlı.
+- [x] **9.2 — Ordu:** Silahhane, zırhhane, kışla; muhafız ve cidacı; sürükleyerek seçme ve sağ tıkla emir.
+- [x] **9.3 — Canavarlar:** Antalagon, Bazalit Golem ve Dentra-mûn; sunağın canı, yıkılan yapıların harabeleri, saldırı zamanlaması.
+- [x] **9.4 — Savunma:** Hat çizilerek kurulan alçak bazalt sur ve cidacı kulesi.
+- [x] **9.5–9.6 — Çizimler:** Canavar ve asker sayfaları, askeri yapılar, donanım simgeleri.
+- [x] **9.7 — Belgeler:** Oyun içi rehber ve belgeler.
+- [ ] **9.8 — Deneme Sürümü:** v0.8 deneme sürümünün yayımlanması onay bekliyor.
+
 ### Sonraki sürüm için düşünülenler
-- **Savaş donanımı:** Kılıç, kalkan ve zırh. Bugün savaş yalnızca avcılık, in temizleme ve kargaşadan ibaret olduğu için bu eşyalar, onları gerektiren bir tehditle (baskın, savunma, asker rolü) birlikte ele alınmalı.
+- **Öteki koloniler:** Rakip kolonilerle savaş; ordu ve kuşatma kuralları bunun için temel olur.
 
 ---
 

@@ -373,6 +373,12 @@ public class Phase9Test {
 
         // Zor: süre dolunca canavar gelir
         g = colony(Game.HARD, 8);
+        g.demand.patienceTicks = 5;
+        calmRun(g, 20);
+        check(g.siege.attacks == 0, "Zor modda kışla açılmadan canavar gelmez");
+        g = colony(Game.HARD, 8);
+        g.world.getCentralAltar().completeCurrentCycle();
+        g.demand.refresh();
         g.demand.patienceTicks = Game.IMPATIENCE_TICKS + 2;
         calmRun(g, 1);
         check(g.siege.ticksToAttack(g) == 0, "Uyarıdan önce haber yok");

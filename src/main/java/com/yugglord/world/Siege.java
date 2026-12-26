@@ -120,8 +120,13 @@ public final class Siege implements java.io.Serializable {
     }
 
     private static boolean hardWarning(Game g) {
-        return g.difficulty == Game.HARD && g.demand.level() < DivineDemand.ASCENSION
+        return hardAttacks(g)
                 && g.demand.patienceTicks > 0 && g.demand.patienceTicks <= Game.IMPATIENCE_TICKS;
+    }
+
+    /** Zor modda ilk sunudan önce kışla kurulamadığı için canavar da gelmez. */
+    private static boolean hardAttacks(Game g) {
+        return g.difficulty == Game.HARD && g.demand.level() >= 1 && g.demand.level() < DivineDemand.ASCENSION;
     }
 
     private void schedule(Game g) {
@@ -154,7 +159,7 @@ public final class Siege implements java.io.Serializable {
 
     /** Lordun süresi doldu; Zor modda canavar o anda gelir. */
     void onPatienceOver(Game g) {
-        if (g.difficulty == Game.HARD && size == 0) attack(g);
+        if (hardAttacks(g) && size == 0) attack(g);
     }
 
     void attack(Game g) {

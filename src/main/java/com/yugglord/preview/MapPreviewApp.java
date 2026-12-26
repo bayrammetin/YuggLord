@@ -1705,7 +1705,7 @@ public final class MapPreviewApp extends Playfield {
             case BUILD -> 98+BUILD_STEP*(buildTab==0?BUILD_ORDER.length+2:WAR_ORDER.length);
             case WORK -> 442+74;
             case GARDEN -> 362;
-            case HELP -> 498;
+            case HELP -> 548;
             case SITE -> selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.BARN?412:(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.FOUNDRY)?472
                     :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WORKSHOP?476:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WEAVER?382
                     :selected>=0 && selected<g.sites.size && g.sites.built[selected] && Sites.works(g.sites.type[selected])?358:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.BARRACKS?376:322);
@@ -2578,12 +2578,13 @@ public final class MapPreviewApp extends Playfield {
                 t("hud.03DerinMadenler"),t("hud.ileMagarayiBulTunele", settings.keyName(Settings.CAVE)),
                 t("hud.komurS2KalayS3"),
                 t("hud.depoyaTasimakIcinMaden2"),
-                t("hud.04Harita"),t("hud.kameraTekerlekYakinlastir", keyHint(Settings.UP), keyHint(Settings.LEFT), keyHint(Settings.DOWN), settings.keyName(Settings.RIGHT)),
+                t("hud.04Ordu"),t("hud.orduRehberi"),t("hud.orduEmri", settings.keyName(Settings.ARMY)),
+                t("hud.05Harita"),t("hud.kameraTekerlekYakinlastir", keyHint(Settings.UP), keyHint(Settings.LEFT), keyHint(Settings.DOWN), settings.keyName(Settings.RIGHT)),
                 t("hud.makroKatmanIzgaraOlay", settings.keyName(Settings.MACRO), settings.keyName(Settings.LAYER), settings.keyName(Settings.GRID), settings.keyName(Settings.LOG)),
                 t("hud.yeniBolgeDuraklatKaydet", settings.keyName(Settings.NEW_CAVE), settings.keyName(Settings.PAUSE), settings.keyName(Settings.SAVE))};
         for(int i=0;i<lines.length;i++){
             boolean header=lines[i].startsWith("0");
-            label(lines[i],x,y+40+i*26,header?BODY:SMALL,header?GOLD:TEXT);
+            label(lines[i],x,y+40+i*24,header?BODY:SMALL,header?GOLD:TEXT);
         }
     }
 }
