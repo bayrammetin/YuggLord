@@ -362,6 +362,8 @@ class Playfield extends ApplicationAdapter {
         if(item!=0)unit(art.goods[item],x,y,.34f);
     }
 
+    /** Asker kareleri silah sığsın diye daha geniştir; gövde Yugg boyundadır. */
+    private static final float SOLDIER_SCALE=YUGG_SCALE*Art.SOLDIER_CELL/Art.UNIT_CELL;
     boolean wallDrag;
     int wallX,wallY;
     private static final float[] MONSTER_SCALE={5f,5.2f,4.8f,3.1f},
@@ -475,8 +477,8 @@ class Playfield extends ApplicationAdapter {
             int rank=g.army.kindOf(i)-1,full=Army.MAX_HP[rank+1],hp=g.army.getHp(i);
             if(p.getState(i)==YuggColonyManager.STATE_SOLDIER_FIGHT){
                 int foe=g.siege.nearest(x,y,12f);
-                stand(art.soldiers[rank][3][Math.min(3,g.army.strikeAge(i)/3)],x,foot,YUGG_SCALE,foe>=0?g.siege.xOf(foe)<x:left,1f,0f,1f);
-            }else stand(art.soldiers[rank][view][walking?frame:1],x,foot,YUGG_SCALE,left,breathe,bob*tile,1f);
+                stand(art.soldiers[rank][3][Math.min(3,g.army.strikeAge(i)/3)],x,foot,SOLDIER_SCALE,foe>=0?g.siege.xOf(foe)<x:left,1f,0f,1f);
+            }else stand(art.soldiers[rank][view][walking?frame:1],x,foot,SOLDIER_SCALE,left,breathe,bob*tile,1f);
             if(hp<full || g.army.isSelected(i))healthBar(x,foot-.95f,.7f,hp,full);
             return;
         }

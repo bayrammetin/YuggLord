@@ -40,6 +40,7 @@ final class Art {
             flames = new TextureRegion[BuildingArt.FLAMES], saws = new TextureRegion[BuildingArt.SAWS];
     static final int UNIT_CELL = 64, UNIT_BASELINE = 61;
     /** Askerler [muhafız, cidacı][yan, ön, arka yürüyüş, saldırı][kare]. */
+    static final int SOLDIER_CELL = 96;
     final TextureRegion[][][] soldiers = new TextureRegion[2][4][4];
     /** Canavarlar [Siege türü][yürüyüş, saldırı][kare]; hepsi sağa bakar. */
     static final int MONSTER_CELL = 160, MONSTER_BASELINE = 150;
@@ -179,7 +180,7 @@ final class Art {
         String[] ranks = {"soldier_guard","soldier_cida"};
         for(int k=0;k<2;k++){
             BufferedImage troop = load(ranks[k]);
-            for(int v=0;v<4;v++)for(int i=0;i<4;i++)soldiers[k][v][i]=cell(troop,i,v,UNIT_CELL);
+            for(int v=0;v<4;v++)for(int i=0;i<4;i++)soldiers[k][v][i]=add(troop.getSubimage(i*SOLDIER_CELL,v*SOLDIER_CELL,SOLDIER_CELL,SOLDIER_CELL),SOLDIER_CELL,SOLDIER_CELL);
         }
         String[] giants = {"antalagon","golem","dentra","sapling"};
         for(int k=0;k<4;k++){

@@ -2412,7 +2412,7 @@ public final class MapPreviewApp extends Playfield {
         for(byte k=Army.GUARD;k<=Army.THROWER;k++){
             int b=y+102+(k-1)*60,weapon=g.store.getTotalStoredAcrossAll(Army.WEAPON[k]),armor=g.store.getTotalStoredAcrossAll(Army.ARMOR[k]);
             skin.drawInsetSlot(batch,h,x-4,b-3,360,54);
-            icon(art.soldiers[k-1][1][1],x,b+2,44);
+            icon(art.soldiers[k-1][1][1],x-14,b-21,70);
             label(Army.NAMES[k],x+50,b,BODY,TEXT);
             icon(art.goods[Army.WEAPON[k]],x+50,b+24,22);
             label(""+weapon,x+75,b+26,SMALL,weapon>0?MINT:RED);
