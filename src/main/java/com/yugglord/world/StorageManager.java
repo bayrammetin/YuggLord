@@ -804,7 +804,10 @@ public final class StorageManager implements java.io.Serializable {
         return nearestWithSpace(fromWx, fromWy, RESOURCE_NONE);
     }
 
-    private int nearestBuilt(int fromWx, int fromWy) {
+    /** Testler için. */
+    void setLevel(int slot, byte level) { levels[slot] = level; }
+
+    int nearestBuilt(int fromWx, int fromWy) {
         int best = -1, bestDistSq = Integer.MAX_VALUE;
         for (int s = 0; s < storageCount; s++) {
             if (!built[s]) continue;

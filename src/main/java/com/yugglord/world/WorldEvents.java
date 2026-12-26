@@ -24,6 +24,10 @@ public final class WorldEvents {
     public static final byte EVT_LAIR_RESOLVED = 15;
     /** extra 1 doğum, 0 göç. */
     public static final byte EVT_YUGG_JOINED = 16;
+    /** extra asker türü. */
+    public static final byte EVT_SOLDIER_READY = 17;
+    /** Askerlere yürüme veya (extra 1) saldırı emri. */
+    public static final byte EVT_ORDER = 18;
 
     private final byte[] kind = new byte[CAPACITY];
     private final float[] wx = new float[CAPACITY];

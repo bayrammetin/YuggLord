@@ -22,6 +22,7 @@ public final class Game implements Serializable {
     public final Fauna fauna = new Fauna();
     public Gardens gardens = new Gardens();
     private Growth growth = new Growth();
+    public Army army = new Army();
     /** Eski kayıtlarda 0, yani Normal. */
     public static final byte NORMAL = 0, PEACEFUL = 1, HARD = 2;
     public static final String[] DIFFICULTIES = Lang.list("game.normal", "game.bariscil", "game.zor");
@@ -358,6 +359,7 @@ public final class Game implements Serializable {
         in.defaultReadObject();
         if (gardens == null) gardens = new Gardens(); // v0.6 kaydı
         if (growth == null) growth = new Growth(); // v0.7 kaydı
+        if (army == null) army = new Army();
         if (news == null) news = "";
         if (eventTitle == null) eventTitle = "";
         if (eventBody == null) eventBody = "";
@@ -822,6 +824,7 @@ public final class Game implements Serializable {
         }
         gardens.tick(this);
         fauna.tick(this);
+        army.tick(this);
         people.updateGame(this);
         updatePatienceAndWrath();
         checkFailStates();

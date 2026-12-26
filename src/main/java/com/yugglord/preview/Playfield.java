@@ -362,6 +362,17 @@ class Playfield extends ApplicationAdapter {
         if(item!=0)unit(art.goods[item],x,y,.34f);
     }
 
+    private void selectionRing(float x,float foot){
+        float a=tile*.86f,b=tile*.40f;
+        sprite(art.mysticRing,sx(x)-a*.5f,sy(foot)-b*.6f,a,b,MINT,1f);
+        sprite(art.mysticRing,sx(x)-a*.5f,sy(foot)-b*.6f,a,b,MINT,.7f);
+    }
+    void healthBar(float x,float y,float wide,int value,int max){
+        int bw=Math.max(8,Math.round(wide*tile)),bx=sx(x)-bw/2,by=sy(y);
+        box(bx-1,by-1,bw+2,5,0x0b0e14);
+        box(bx,by,Math.max(1,bw*Math.max(0,value)/max),3,value*3<max?RED:value*3<max*2?GOLD:MINT);
+    }
+
     private void drawYugg(YuggColonyManager p,int i){
         UnitAnimator.Track t=units.yuggs;
         float x=t.x[i],y=t.y[i],foot=y+.30f;
@@ -369,6 +380,8 @@ class Playfield extends ApplicationAdapter {
         boolean left=facing==UnitAnimator.LEFT,walking=t.walking(i);
         int frame=t.frame(i),view=view(facing);
 
+        boolean soldier=p.getJobRole(i)==JOB_SOLDIER && !g.army.isTraining(i);
+        if(soldier && g.army.isSelected(i))selectionRing(x,foot);
         if(p.sleeping[i]){
             float s=tile*YUGG_SCALE,breathe=1f+.03f*(float)Math.sin(animTime*1.7f+i);
             batch.setColor(.86f,.88f,.96f,1f);
@@ -385,6 +398,12 @@ class Playfield extends ApplicationAdapter {
         float breathe=walking?1f:1f+.014f*(float)Math.sin(animTime*2.4f+i*1.3f);
         boolean back=facing==UnitAnimator.UP;
         if(back)drawCarried(carried,x+.17f,foot-.50f-bob);
+        if(soldier){
+            int rank=g.army.kindOf(i)-1,full=Army.MAX_HP[rank+1],hp=g.army.getHp(i);
+            stand(art.soldiers[rank][view][walking?frame:1],x,foot,YUGG_SCALE,left,breathe,bob*tile,1f);
+            if(hp<full || g.army.isSelected(i))healthBar(x,foot-.95f,.7f,hp,full);
+            return;
+        }
         stand(art.yugg[view][walking?frame:1],x,foot,YUGG_SCALE,left,breathe,bob*tile,1f);
         if(!back)drawCarried(carried,x+(view==1?0f:(left?-.19f:.19f)),foot-.25f-bob);
     }
@@ -498,6 +517,13 @@ class Playfield extends ApplicationAdapter {
         tile=Math.clamp(next,5f,92f);
         cx+=(mx-w*.5f)*(1/old-1/tile);
         cy+=(my-h*.5f)*(1/old-1/tile);
+    }
+    float worldX(float px){return cx+(px-w*.5f-shakePxX)/tile;}
+    float worldY(float py){return cy+(py-h*.5f-shakePxY)/tile;}
+    int soldierUnderMouse(){
+        for(int i=0;i<g.people.getYuggCount();i++)
+            if(g.army.isReady(g,i) && Math.abs(sx(units.yuggs.x[i])-mx)<tile*.34f && Math.abs(sy(units.yuggs.y[i])-tile*.08f-my)<tile*.46f)return i;
+        return -1;
     }
     void focus(int x,int y){cx=x+.5f;cy=y+.5f;tile=43;}
 
@@ -758,7 +784,7 @@ class Playfield extends ApplicationAdapter {
             if(sites.built[i] && !sites.paused[i]){
                 switch(sites.type[i]){
                     case Sites.FOUNDRY -> {if(!sites.noFuel[i] && sites.slag[i]<slagLimit && hasCrafters)act=1;}
-                    case Sites.CUTTER, Sites.STILL, Sites.WORKSHOP, Sites.WEAVER -> {if(hasCrafters)act=1;}
+                    case Sites.CUTTER, Sites.STILL, Sites.WORKSHOP, Sites.WEAVER, Sites.SMITHY, Sites.ARMORY -> {if(hasCrafters)act=1;}
                     case Sites.SHRINE -> act=(byte)(miracle?2:1);
                     case Sites.HOME -> {if(hasYuggs)act=1;}
                     case Sites.DUMP -> {if(sites.waste>0)act=1;}
@@ -1020,7 +1046,7 @@ class Playfield extends ApplicationAdapter {
                                     int col=sites.product[i]==ITEM_FUEL?0xff9a38:0x5cd8a2;
                                     spot(x+.5f,y+.5f,1.5f*flick,col,act==2?.30f:.18f);
                                 }
-                                case Sites.WORKSHOP, Sites.WEAVER -> spot(x+.5f,y+.5f,1.45f*flick,0xffa04a,act==2?.28f:.15f);
+                                case Sites.WORKSHOP, Sites.WEAVER, Sites.SMITHY, Sites.ARMORY -> spot(x+.5f,y+.5f,1.45f*flick,0xffa04a,act==2?.28f:.15f);
                             }
                         }
                         if(kind==Sites.FOUNDRY && mode==1)spot(x+.5f,y+.5f,6,TINT[1],act>0?.85f:.28f);

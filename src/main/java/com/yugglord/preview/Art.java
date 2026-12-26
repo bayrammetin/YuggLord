@@ -39,6 +39,8 @@ final class Art {
     final TextureRegion[] storeStages = new TextureRegion[BuildingArt.STAGES], mineStages = new TextureRegion[BuildingArt.STAGES],
             flames = new TextureRegion[BuildingArt.FLAMES], saws = new TextureRegion[BuildingArt.SAWS];
     static final int UNIT_CELL = 64, UNIT_BASELINE = 61;
+    /** Askerler [muhafız, cidacı][yan, ön, arka yürüyüş, saldırı][kare]. */
+    final TextureRegion[][][] soldiers = new TextureRegion[2][4][4];
     final TextureRegion yuggIcon;
     final TextureRegion[][] stoneEdges = new TextureRegion[2][16];
     final TextureRegion white, dirt, stone, cave, altar, glow, smokePuff, spark, buildingPad, contactShadow,
@@ -132,12 +134,12 @@ final class Art {
         goods[TileConstants.ITEM_ANCIENT_ALLOY] = add(tint(ingotImg, 0.88f, 0.65f, 1.0f), 24, 24);
         String[] crafted = {"tools","harness","beam","monument","runecore"};
         for(int k=0;k<crafted.length;k++) goods[TileConstants.ITEM_TOOLS+k]=add(crafted[k]+"_24");
-        String[] farmed = {"fibershroom","calmshroom","fiber","pulp","cloth","chitin","hide","huntgear"};
+        String[] farmed = {"fibershroom","calmshroom","fiber","pulp","cloth","chitin","hide","huntgear","waraxe","cida","wovenarmor","platearmor"};
         for(int k=0;k<farmed.length;k++) goods[TileConstants.ITEM_FIBER_MUSHROOM+k]=add(farmed[k]+"_24");
         BufferedImage cropSheet = load("crops");
         for(int c=0;c<3;c++) for(int s=0;s<3;s++) crops[c][s]=add(cropSheet.getSubimage(s*48,c*48,48,48),48,48);
         for(int i=0;i<2;i++) soil[i]=add(makeSoil(i==1),32,32);
-        String[] buildings = {"house","temple","smelter","mason","dump",null,"still","workshop","weaver",null}; // null: eski mantar bağı
+        String[] buildings = {"house","temple","smelter","mason","dump",null,"still","workshop","weaver",null,"smithy","armory","barracks"}; // null: eski mantar bağı
         for(int i=0;i<sites.length;i++) if(buildings[i]!=null) sites[i] = add(buildings[i]);
         BufferedImage barnSheet = load("barn");
         for(int i=1;i<=3;i++) barn[i]=add(barnSheet.getSubimage((i-1)*144,0,144,144),144,144);
@@ -165,6 +167,11 @@ final class Art {
         for(int v=1;v<3;v++)for(int i=0;i<2;i++){
             lizard[v][i]=lizard[v][i+2]=cell(fauna,(v-1)*2+i,2,UNIT_CELL);
             beetle[v][i]=beetle[v][i+2]=cell(fauna,(v-1)*2+i,3,UNIT_CELL);
+        }
+        String[] ranks = {"soldier_guard","soldier_cida"};
+        for(int k=0;k<2;k++){
+            BufferedImage troop = load(ranks[k]);
+            for(int v=0;v<4;v++)for(int i=0;i<4;i++)soldiers[k][v][i]=cell(troop,i,v,UNIT_CELL);
         }
         String[] big = {"bull","bear"};
         for(int b=0;b<2;b++){

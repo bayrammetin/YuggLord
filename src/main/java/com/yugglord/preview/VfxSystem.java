@@ -364,6 +364,11 @@ final class VfxSystem {
                     spawnFloat(x, y - 0.6f, t(extra == 1 ? "fx.dogum" : "fx.goc"), Playfield.MINT, 2.0f);
                     spawnSparkBurst(x, y, 6, Playfield.MINT, 0.7f, false);
                 }
+                case WorldEvents.EVT_SOLDIER_READY -> {
+                    spawnFloat(x, y - 0.7f, "+1 " + Army.NAMES[extra], Playfield.MINT, 2.0f);
+                    spawnGoldenBurst(x, y, 8, 1.2f, false);
+                }
+                case WorldEvents.EVT_ORDER -> spawnSparkBurst(x, y, 7, extra == 1 ? Playfield.RED : Playfield.MINT, 0.6f, false);
                 case WorldEvents.EVT_LAIR_RESOLVED -> {
                     if (extra == 1) {
                         spawnGoldenBurst(x, y, 18, 2.1f, false);

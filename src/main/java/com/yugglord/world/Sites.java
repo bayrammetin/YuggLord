@@ -7,32 +7,37 @@ import static com.yugglord.world.TileConstants.*;
 public final class Sites implements java.io.Serializable {
     private static final long serialVersionUID = 1L;
     /** FARM v0.6'nın mantar bağıdır; artık kurulamaz, yerini Gardens aldı. Numarası eski kayıtlar için durur. */
-    public static final int HOME = 0, SHRINE = 1, FOUNDRY = 2, CUTTER = 3, DUMP = 4, FARM = 5, STILL = 6, WORKSHOP = 7, WEAVER = 8, BARN = 9;
+    public static final int HOME = 0, SHRINE = 1, FOUNDRY = 2, CUTTER = 3, DUMP = 4, FARM = 5, STILL = 6, WORKSHOP = 7, WEAVER = 8, BARN = 9,
+            SMITHY = 10, ARMORY = 11, BARRACKS = 12;
     /** Ahır 4 × 4 karedir; x, y kapı karesidir: alt sıranın soldan ikincisi. */
     public static final int BARN_SIDE = 4, BARN_HERD = 6;
-    public static final String[] NAMES = Lang.list("site.konut", "site.tapinak", "site.dokumhane", "site.tasAtolyesi", "site.atikSahasi", "site.mantarBagi", "site.imbik", "site.atolye", "site.dokumaTezgahi", "site.ahir");
-    public static final int[] COST = {8, 12, 15, 12, 6, 10, 12, 16, 12, 20};
+    public static final String[] NAMES = Lang.list("site.konut", "site.tapinak", "site.dokumhane", "site.tasAtolyesi", "site.atikSahasi", "site.mantarBagi", "site.imbik", "site.atolye", "site.dokumaTezgahi", "site.ahir",
+            "site.silahhane", "site.zirhhane", "site.kisla");
+    public static final int[] COST = {8, 12, 15, 12, 6, 10, 12, 16, 12, 20, 16, 16, 20};
     public static final String[] INFO = Lang.list("site.12Yatak", "site.itaatiArtirir", "site.cevherYakitKulceAlasim",
-            "site.4Bazalt2Blok", "site.curufuBosaltir", "", "site.4Mantar2Urun", "site.alasimdanGelismisUrun", "site.liftenKumas", "site.ahirBilgi");
+            "site.4Bazalt2Blok", "site.curufuBosaltir", "", "site.4Mantar2Urun", "site.alasimdanGelismisUrun", "site.liftenKumas", "site.ahirBilgi",
+            "site.silahhaneBilgi", "site.zirhhaneBilgi", "site.kislaBilgi");
     public static final byte[] POTIONS = {ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL};
     public static final byte[] FOUNDRY_RECIPES = {ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_ANCIENT_ALLOY};
     public static final byte[] WORKSHOP_RECIPES = {ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE,
             ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE, ITEM_HUNT_GEAR};
     public static final byte[] WEAVER_RECIPES = {ITEM_FIBER, ITEM_CLOTH};
+    public static final byte[] SMITHY_RECIPES = {ITEM_WAR_AXE, ITEM_CIDA}, ARMORY_RECIPES = {ITEM_WOVEN_ARMOR, ITEM_PLATE_ARMOR};
     /** Dört lif mantarından lif çıkınca kalan posa; hayvan yemi olur. */
     public static final int PULP_PER_CRAFT = 4;
     static final int PULP_LOAD = 8, PULP_CAP = 40;
     /** Bir yapıda üretilebilen bütün ürünler, zincir ekranındaki sırayla. */
     public static final byte[] CRAFTED = {ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_ANCIENT_ALLOY, ITEM_BASALT_BLOCK,
             ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL, ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE,
-            ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE, ITEM_FIBER, ITEM_CLOTH, ITEM_HUNT_GEAR};
+            ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE, ITEM_FIBER, ITEM_CLOTH, ITEM_HUNT_GEAR,
+            ITEM_WAR_AXE, ITEM_CIDA, ITEM_WOVEN_ARMOR, ITEM_PLATE_ARMOR};
     /** Üretimin neden durduğu; metni STATE_NAMES içinde aynı sıradadır. */
     public static final byte RUNNING = 0, NO_BUILDING = 1, PAUSED = 2, SLAG_FULL = 3, NO_FUEL = 4, NO_INPUT = 5,
             TARGET_MET = 6, NO_SPACE = 7, NO_WORKER = 8;
     public static final String[] STATE_NAMES = Lang.list("site.uretiliyor", "site.yapisiYok", "site.durduruldu", "site.curufDolu",
             "site.yakitYok", "site.malzemeEksik", "site.hedefTamam", "site.depodaYerYok", "site.isciYok");
     /** Atölye pahalı ürün yapar; oyuncu hedef vermediyse stoku bu sayıda durur, ham madde boşa gitmez. */
-    public static final int TARGET_MAX = 990, WORKSHOP_TARGET = 20;
+    public static final int TARGET_MAX = 990, WORKSHOP_TARGET = 20, MILITARY_TARGET = 10;
     public static final byte FOUNDRY_MAX_LEVEL = 3;
     public static final int INPUT_BUFFER_CAP = 16, FUEL_BUFFER_CAP = 12, OUTPUT_BUFFER_CAP = 12;
     public static final int SLAG_LIMIT = 4;
@@ -165,7 +170,12 @@ public final class Sites implements java.io.Serializable {
         return best;
     }
 
-    public static boolean works(int t) { return t == FOUNDRY || t == CUTTER || t == STILL || t == WORKSHOP || t == WEAVER; }
+    public static boolean works(int t) { return t == FOUNDRY || t == CUTTER || t == STILL || t == WORKSHOP || t == WEAVER || isMilitary(t); }
+
+    /** Asker donanımı yapan atölyeler. */
+    public static boolean isMilitary(int t) { return t == SMITHY || t == ARMORY; }
+
+    private static int defaultTarget(int t) { return t == WORKSHOP ? WORKSHOP_TARGET : isMilitary(t) ? MILITARY_TARGET : 0; }
 
     public static byte input(int t) {
         return inputA(t, t == FOUNDRY ? ITEM_REFINED_COPPER : RESOURCE_NONE);
@@ -183,6 +193,8 @@ public final class Sites implements java.io.Serializable {
             case STILL -> RESOURCE_WILD_MUSHROOM;
             case WEAVER -> prod == ITEM_CLOTH ? ITEM_FIBER : ITEM_FIBER_MUSHROOM;
             case BARN -> ITEM_PULP;
+            case SMITHY -> ITEM_REFINED_COPPER;
+            case ARMORY -> prod == ITEM_WOVEN_ARMOR ? ITEM_FIBER : ITEM_REFINED_COPPER;
             case WORKSHOP -> switch (prod) {
                 case ITEM_HARNESS -> ITEM_BRONZE;
                 case ITEM_HUNT_GEAR -> ITEM_CHITIN;
@@ -200,6 +212,8 @@ public final class Sites implements java.io.Serializable {
         return switch (t) {
             case FOUNDRY -> prod == ITEM_REFINED_COPPER ? 4 : 2;
             case CUTTER, STILL, WEAVER -> 4;
+            case SMITHY -> prod == ITEM_CIDA ? 1 : 2;
+            case ARMORY -> prod == ITEM_WOVEN_ARMOR ? 3 : 4;
             case WORKSHOP -> prod == ITEM_MONUMENT_STONE ? 3 : prod == ITEM_RUNE_CORE ? 1 : 2;
             default -> 0;
         };
@@ -217,6 +231,8 @@ public final class Sites implements java.io.Serializable {
             };
         }
         if (t == BARN) return ITEM_CHITIN;
+        if (t == SMITHY) return RESOURCE_BASALT;
+        if (t == ARMORY) return prod == ITEM_WOVEN_ARMOR ? ITEM_REFINED_COPPER : ITEM_FIBER;
         if (t != FOUNDRY) return RESOURCE_NONE;
         return switch (prod) {
             case ITEM_BRONZE -> RESOURCE_TIN;
@@ -228,6 +244,7 @@ public final class Sites implements java.io.Serializable {
 
     public static int inputBCount(int t, byte prod) {
         if (t == WORKSHOP) return prod == ITEM_MONUMENT_STONE ? 2 : 1;
+        if (t == ARMORY || prod == ITEM_CIDA) return 1;
         return inputB(t, prod) == RESOURCE_NONE ? 0 : 2;
     }
 
@@ -271,6 +288,7 @@ public final class Sites implements java.io.Serializable {
         if (t == STILL && lord == DivineDemand.LORD_MORYA) return 3;
         if (t == WORKSHOP) return prod == ITEM_TOOLS ? 2 : 1;
         if (t == WEAVER) return prod == ITEM_FIBER ? 3 : 2;
+        if (isMilitary(t)) return prod == ITEM_CIDA ? 2 : 1;
         return works(t) ? 2 : 0;
     }
 
@@ -310,7 +328,7 @@ public final class Sites implements java.io.Serializable {
                 default -> t("site.4Bakir1Yakit");
             };
         }
-        if (t == WORKSHOP) {
+        if (t == WORKSHOP || isMilitary(t)) {
             return t("site.tarif", inputACount(t, prod), getResourceDisplayName(inputA(t, prod)),
                     inputBCount(t, prod), getResourceDisplayName(inputB(t, prod)), outputCount(t, prod, 0));
         }
@@ -326,6 +344,8 @@ public final class Sites implements java.io.Serializable {
             case ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL -> STILL;
             case ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE, ITEM_GLOWING_MUSHROOM_EXTRACT, ITEM_RUNE_CORE, ITEM_HUNT_GEAR -> WORKSHOP;
             case ITEM_FIBER, ITEM_CLOTH -> WEAVER;
+            case ITEM_WAR_AXE, ITEM_CIDA -> SMITHY;
+            case ITEM_WOVEN_ARMOR, ITEM_PLATE_ARMOR -> ARMORY;
             default -> -1;
         };
     }
@@ -444,8 +464,8 @@ public final class Sites implements java.io.Serializable {
             if (!allowed) return false;
         } else if (t == WORKSHOP) {
             if (producerOf(newProd) != WORKSHOP) return false;
-        } else if (t == WEAVER) {
-            if (producerOf(newProd) != WEAVER) return false;
+        } else if (t == WEAVER || isMilitary(t)) {
+            if (producerOf(newProd) != t) return false;
         } else {
             return false;
         }
@@ -462,7 +482,7 @@ public final class Sites implements java.io.Serializable {
         inB[siteIdx] = 0;
         outBuf[siteIdx] = 0;
         product[siteIdx] = newProd;
-        target[siteIdx] = (short) (t == WORKSHOP ? WORKSHOP_TARGET : 0);
+        target[siteIdx] = (short) defaultTarget(t);
         noFuel[siteIdx] = false;
         return true;
     }
@@ -537,7 +557,7 @@ public final class Sites implements java.io.Serializable {
         basaltNeed[size] = (short) cost;
         paidCost[size] = (short) cost;
         bioFuel[size] = 0;
-        target[size] = (short) (t == WORKSHOP ? WORKSHOP_TARGET : t == BARN ? BARN_HERD : 0);
+        target[size] = (short) (t == BARN ? BARN_HERD : defaultTarget(t));
         priority[size] = 0;
         workNeed[size] = BUILD_WORK_TICKS;
         product[size] = switch (t) {
@@ -547,6 +567,8 @@ public final class Sites implements java.io.Serializable {
             case WORKSHOP -> ITEM_TOOLS;
             case WEAVER -> ITEM_FIBER;
             case BARN -> ITEM_MEAT;
+            case SMITHY -> ITEM_WAR_AXE;
+            case ARMORY -> ITEM_PLATE_ARMOR;
             default -> RESOURCE_NONE;
         };
         level[size] = 1;

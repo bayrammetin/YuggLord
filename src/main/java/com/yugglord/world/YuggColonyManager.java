@@ -136,6 +136,83 @@ public final class YuggColonyManager implements java.io.Serializable {
         timerTicks[i] = 0;
     }
 
+    // --- ASKERLER (Aşama 9) ---
+    /** Eğitim: önce depodan donanımını alır, sonra kışlada çalışır. Hazır asker görev yerinde durur veya emirle yürür. */
+    public static final byte STATE_RECRUIT_FETCH = 34, STATE_RECRUIT_TRAIN = 35, STATE_SOLDIER = 36;
+
+    int recruitsAt(int barracks) {
+        int n = 0;
+        if (jobCounts[JOB_SOLDIER] > 0) for (int i = 0; i < yuggCount; i++) if (jobRoles[i] == JOB_SOLDIER && station[i] == barracks) n++;
+        return n;
+    }
+
+    /** Kışlaya en yakın eli boş Yugg'ı askere alır; yoksa -1. */
+    int recruit(Sites sites, int barracks) {
+        int best = -1;
+        float bestDist = Float.MAX_VALUE;
+        for (int i = 0; i < yuggCount; i++) {
+            if (jobRoles[i] != JOB_IDLE || carriedItemAmount[i] > 0) continue;
+            float dx = tilePosX[i] - sites.x[barracks], dy = tilePosY[i] - sites.y[barracks], d = dx * dx + dy * dy;
+            if (d >= bestDist) continue;
+            bestDist = d;
+            best = i;
+        }
+        if (best < 0) return -1;
+        setJob(best, JOB_SOLDIER);
+        station[best] = barracks;
+        states[best] = STATE_RECRUIT_FETCH;
+        return best;
+    }
+
+    void discharge(int i) { setJob(i, JOB_IDLE); }
+
+    private void soldier(Game g, int i) {
+        Army a = g.army;
+        if (a.training[i] > 0) {
+            train(g, i);
+            return;
+        }
+        if (a.cooldown[i] > 0) a.cooldown[i]--;
+        if (!a.marching[i] && !g.underAttack() && updatePhysicalNeeds(g, i)) return;
+        sleeping[i] = false;
+        states[i] = STATE_SOLDIER;
+        targetTileX[i] = a.postX[i];
+        targetTileY[i] = a.postY[i];
+        if (moveTowardsTarget(i)) a.marching[i] = false;
+        else if (wpLen[i] < 0) { // Yol yoksa olduğu yerde kalır
+            a.marching[i] = false;
+            a.postX[i] = (int) Math.floor(tilePosX[i]);
+            a.postY[i] = (int) Math.floor(tilePosY[i]);
+        }
+    }
+
+    private void train(Game g, int i) {
+        Army a = g.army;
+        if (!a.geared[i]) {
+            states[i] = STATE_RECRUIT_FETCH;
+            int slot = g.store.nearestBuilt((int) tilePosX[i], (int) tilePosY[i]);
+            if (slot >= 0) {
+                targetTileX[i] = g.store.getStorageWorldX(slot);
+                targetTileY[i] = g.store.getStorageWorldY(slot);
+            }
+            if (slot < 0 || moveTowardsTarget(i)) a.geared[i] = true;
+            return;
+        }
+        states[i] = STATE_RECRUIT_TRAIN;
+        if (station[i] < 0 || station[i] >= g.sites.size || g.sites.type[station[i]] != Sites.BARRACKS) {
+            station[i] = g.sites.findNearestBuiltOfType(Sites.BARRACKS, (int) tilePosX[i], (int) tilePosY[i]);
+            if (station[i] < 0) return; // Kışlası yıkıldı; yenisini bekler
+        }
+        int b = station[i];
+        targetTileX[i] = g.sites.x[b];
+        targetTileY[i] = g.sites.y[b];
+        if (!moveTowardsTarget(i) || g.sites.paused[b] || --a.training[i] > 0) return;
+        station[i] = -1;
+        a.rally(g, i, g.sites.x[b], g.sites.y[b] + 2);
+        a.marching[i] = true;
+        g.emit(WorldEvents.EVT_SOLDIER_READY, g.sites.x[b] + .5f, g.sites.y[b] + .5f, RESOURCE_NONE, 1, a.kind[i]);
+    }
+
     /** Yatak numaraları değiştiği için çalışan bahçıvanlar yatağını yeniden seçer. */
     void onGardenResized(int gd) {
         for (int i = 0; i < yuggCount; i++) if (garden[i] == gd && states[i] == STATE_GARDEN_WORK) {
@@ -334,6 +411,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         toolLife[last] = 0;
         garden[i] = garden[last];
         g.fauna.onYuggRemoved(i, last);
+        g.army.onRemoved(i, last);
         wpLen[i] = wpLen[last];
         wpIdx[i] = wpIdx[last];
         pathGoalX[i] = pathGoalX[last];
@@ -382,6 +460,8 @@ public final class YuggColonyManager implements java.io.Serializable {
             };
         } else if (siteType == Sites.WEAVER) {
             base = product == ITEM_CLOTH ? 90 : 70;
+        } else if (Sites.isMilitary(siteType)) {
+            base = product == ITEM_PLATE_ARMOR ? 120 : 90;
         } else {
             base = 65;
         }
@@ -457,6 +537,11 @@ public final class YuggColonyManager implements java.io.Serializable {
             int fearPenalty = isMorya ? (fear[i] * 4 / 5) : (fear[i] * 2 / 3);
             obedience[i] = clamp(30 + satisfaction[i]*7/10 - fearPenalty + faith*3 + monumentObedience);
             mood[i] = obedience[i] >= 40 ? CALM : obedience[i] >= 25 ? PANIC : obedience[i] >= 10 ? FIGHT : MAD;
+            if (jobRoles[i] == JOB_SOLDIER) { // Asker korkmaz, sıradan ayrılmaz
+                fear[i] = 0;
+                obedience[i] = (byte) Math.max(60, obedience[i]);
+                mood[i] = CALM;
+            }
             if (mood[i] == FIGHT && yuggCount > 1) {
                 int victim = (i+1)%yuggCount;
                 energy[victim] = clamp(energy[victim]-12);
@@ -2075,7 +2160,7 @@ public final class YuggColonyManager implements java.io.Serializable {
      * @return Boşta işçi bulunup atandıysa true, boşta işçi yoksa false.
      */
     public boolean assignIdleWorkerToJob(byte newJob) {
-        if (newJob <= JOB_IDLE || newJob >= TOTAL_JOB_TYPES || newJob == JOB_MINE_WORKER || jobCounts[JOB_IDLE] <= 0) {
+        if (newJob <= JOB_IDLE || newJob >= TOTAL_JOB_TYPES || newJob == JOB_MINE_WORKER || newJob == JOB_SOLDIER || jobCounts[JOB_IDLE] <= 0) {
             return false;
         }
         for (int i = 0; i < yuggCount; i++) {
@@ -2099,7 +2184,7 @@ public final class YuggColonyManager implements java.io.Serializable {
      * @return Görevden alınan işçi varsa true, o görevde kimse yoksa false.
      */
     public boolean unassignWorkerFromJob(byte currentJob) {
-        if (currentJob <= JOB_IDLE || currentJob >= TOTAL_JOB_TYPES || currentJob == JOB_MINE_WORKER || jobCounts[currentJob] <= 0) {
+        if (currentJob <= JOB_IDLE || currentJob >= TOTAL_JOB_TYPES || currentJob == JOB_MINE_WORKER || currentJob == JOB_SOLDIER || jobCounts[currentJob] <= 0) {
             return false;
         }
         for (int i = yuggCount - 1; i >= 0; i--) {
@@ -2251,6 +2336,10 @@ public final class YuggColonyManager implements java.io.Serializable {
         if (game != null) mineManager.clearTooled();
         for (int i = 0; i < yuggCount; i++) {
             byte role = jobRoles[i];
+            if (game != null && role == JOB_SOLDIER) {
+                soldier(game, i);
+                continue;
+            }
             if (game != null) {
                 if (toolLife[i] > 0 && isYuggInsideMine(i)) {
                     wearTool(i, 1);

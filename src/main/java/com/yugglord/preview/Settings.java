@@ -15,12 +15,12 @@ import java.util.Properties;
 final class Settings {
     /** Atanabilir işlevler; sıra ayar ekranındaki sıradır. */
     static final int UP = 0, DOWN = 1, LEFT = 2, RIGHT = 3, PAUSE = 4, SAVE = 5, WORKERS = 6, BUILD = 7, STOCK = 8, MOUNTS = 9,
-            CAVE = 10, NEW_CAVE = 11, HOME = 12, MACRO = 13, LAYER = 14, GRID = 15, LOG = 16, MUTE = 17, HELP = 18, ACTIONS = 19;
+            CAVE = 10, NEW_CAVE = 11, HOME = 12, MACRO = 13, LAYER = 14, GRID = 15, LOG = 16, MUTE = 17, HELP = 18, ARMY = 19, ACTIONS = 20;
     /** Dosyadaki adlar; değişirse eski ayar dosyaları okunamaz. */
     private static final String[] IDS = {"up", "down", "left", "right", "pause", "save", "workers", "build", "stock", "mounts",
-            "cave", "newCave", "home", "macro", "layer", "grid", "log", "mute", "help"};
+            "cave", "newCave", "home", "macro", "layer", "grid", "log", "mute", "help", "army"};
     private static final int[] DEFAULT_KEYS = {Keys.W, Keys.S, Keys.A, Keys.D, Keys.SPACE, Keys.F5, Keys.TAB, Keys.B, Keys.I, Keys.P,
-            Keys.C, Keys.N, Keys.HOME, Keys.M, Keys.H, Keys.G, Keys.L, Keys.V, Keys.F1};
+            Keys.C, Keys.N, Keys.HOME, Keys.M, Keys.H, Keys.G, Keys.L, Keys.V, Keys.F1, Keys.R};
     static final int[] TEXT_SCALES = {100, 115, 130, 150};
 
     int ambient = 50, sfx = 75, textScale = 100;

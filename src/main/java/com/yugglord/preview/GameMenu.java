@@ -22,7 +22,7 @@ final class GameMenu {
             "menu.ay7", "menu.ay8", "menu.ay9", "menu.ay10", "menu.ay11", "menu.ay12");
     private static final String[] ACTION_NAMES = Lang.list("menu.kameraYukari", "menu.kameraAsagi", "menu.kameraSola", "menu.kameraSaga", "menu.duraklat", "menu.kaydet",
             "menu.isciler", "menu.insa", "menu.depo", "menu.binekler", "menu.ilkMagara", "menu.sonBolgeninMagarasi", "menu.sunagaDon", "menu.makroGorunum",
-            "menu.haritaKatmani", "menu.izgara", "menu.olayGunlugu", "menu.sesAcKapat", "menu.yardim");
+            "menu.haritaKatmani", "menu.izgara", "menu.olayGunlugu", "menu.sesAcKapat", "menu.yardim", "menu.orduSec");
 
     private final MapPreviewApp app;
     private final SaveSlots.Info[] infos = new SaveSlots.Info[SaveSlots.COUNT];

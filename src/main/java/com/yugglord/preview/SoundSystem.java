@@ -310,6 +310,8 @@ final class SoundSystem {
                         playWorld(SFX_ASCENT, x, y, cx, cy, halfW, halfH, 0.95f, 0.80f, 0.80f, 1.05f);
                 case WorldEvents.EVT_VEIN_HAZARD ->
                         playWorld(SFX_HAZARD, x, y, cx, cy, halfW, halfH, 0.82f, 0.65f, 0.72f, 1.12f);
+                case WorldEvents.EVT_SOLDIER_READY ->
+                        playWorld(SFX_BUILD, x, y, cx, cy, halfW, halfH, 0.8f, 0.4f, 0.4f, 1.25f);
                 case WorldEvents.EVT_LAIR_RESOLVED ->
                         playWorld(extra == 1 ? SFX_OFFERING : SFX_BUILD, x, y, cx, cy, halfW, halfH, 0.95f, 0.60f, 0.75f, 1.0f);
                 default -> {
