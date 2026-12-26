@@ -57,7 +57,7 @@ Birim kareleri Gemini ile üretilen `yugg_sheet_raw.jpg` ve `yugg_jobs_raw.jpg` 
 
 Atölye yapısı ve ürün simgeleri Gemini ile üretilen `workshop_raw.jpg` ve `workshop_goods_raw.jpg` (macenta zemin) görsellerinden `java tools/KeyedSprites.java` ile kesilir. Tarım ürünleri (`goods_farm_raw.jpg`), Gemini ve Codex ile üretilen ekin, dokuma tezgâhı, ahır, boğa ve ayı sayfaları da (`crops_raw`, `weaver_raw`, `barn_raw`, `bull_raw`, `bear_raw`) aynı araçla kesilir. Canavarlar da (`antalagon_raw`, `golem_raw`, `dentra_raw`, `sapling_raw`) Gemini ile üretildi: 4 × 2 kare, üstte yürüyüş, altta saldırı, hepsi sağa bakar.
 
-Askerlerin yan yürüyüşü ve saldırısı Gemini sayfalarından (`soldier_guard_raw`, `soldier_cida_raw`) kesilir. Önden ve arkadan görünüşlerini, askeri yapıları ve donanım simgelerini `java tools/WarArt.java` üretir.
+Askerlerin yan yürüyüşü ve saldırısı Gemini sayfalarından (`soldier_guard_raw`, `soldier_cida_raw`), önden ve arkadan yürüyüşleri (`soldier_guard_turn_raw`, `soldier_cida_turn_raw`), askeri yapılar (`war_buildings_raw`) ve donanım simgeleri (`war_goods_raw`) Codex sayfalarından yine `java tools/KeyedSprites.java` ile kesilir.
 
 Alev, testere ve üç inşaat aşaması ayrı dosya değildir; [BuildingArt.java](../src/main/java/com/yugglord/preview/BuildingArt.java) bunları açılışta yapı görsellerinden üretir. Bir yapı görseli değişirse aynı dosyadaki alev ve baca konumları da güncellenmelidir; `BuildingArtTest` uyuşmazlığı yakalar.
 

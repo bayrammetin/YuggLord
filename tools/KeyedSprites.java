@@ -19,6 +19,9 @@ class KeyedSprites {
         sheet("bull_raw", 4, 2, 96, 86, 92, "bull");
         sheet("bear_raw", 4, 2, 96, 84, 92, "bear");
         for (String monster : new String[]{"antalagon", "golem", "dentra", "sapling"}) figures(monster + "_raw", 160, 150, monster);
+        for (String soldier : new String[]{"soldier_guard", "soldier_cida"}) soldier(soldier);
+        convert("war_buildings_raw", 2, 2, 80, 78, 78, "smithy", "armory", "barracks", "tower");
+        convert("war_goods_raw", 2, 2, 40, 38, 20, "waraxe_24", "cida_24", "wovenarmor_24", "platearmor_24");
     }
 
     /** @param fit çizimin en uzun kenarı; bottom çizimin alt kenarı (fit/2 + orta ise ortalanır) */
@@ -102,6 +105,47 @@ class KeyedSprites {
         dropSpecks(out);
         if (name != null) ImageIO.write(out, "png", new File("assets/textures/" + name + ".png"));
         return out;
+    }
+
+    /**
+     * Asker sayfası: yan, ön, arka yürüyüş ve saldırı. Yan ile saldırı _raw, ön ile arka _turn_raw dosyasından gelir;
+     * ölçek yürüyüş karelerinin boyundan hesaplanır, asker öteki Yugglar gibi 46 piksel olur.
+     */
+    static void soldier(String name) throws Exception {
+        int size = 96, base = 92, tall = 46;
+        BufferedImage out = new BufferedImage(4 * size, 4 * size, BufferedImage.TYPE_INT_ARGB);
+        String[] files = {name + "_raw", name + "_turn_raw"};
+        int[][] rows = {{0, 3}, {1, 2}};
+        for (int f = 0; f < 2; f++) {
+            BufferedImage src = ImageIO.read(new File("assets/textures/" + files[f] + ".jpg"));
+            int cw = src.getWidth() / 4, ch = src.getHeight() / 2;
+            double[] step = new double[2], middle = new double[8], floor = new double[8];
+            for (int n = 0; n < 8; n++) {
+                int y0 = ch, y1 = 0;
+                double sum = 0, count = 0;
+                for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) if (solid(src.getRGB(n % 4 * cw + x, n / 4 * ch + y)) > .6f) {
+                    // Yukarı uzanan silah boyu büyütmesin: ön ve arkada yalnızca gövdenin orta şeridi ölçülür
+                    if (f == 0 || Math.abs(x - cw / 2) < cw / 8) y0 = Math.min(y0, y);
+                    y1 = Math.max(y1, y);
+                }
+                // Yanda ayaklardan, ön ve arkada kalkan ayak kaydırmasın diye baştan hizalanır
+                int from = f == 0 ? y1 - (y1 - y0) / 4 : y0, to = f == 0 ? y1 : y0 + (y1 - y0) / 5, reach = f == 0 ? cw / 2 : cw / 8;
+                for (int y = from; y <= to; y++) for (int x = cw / 2 - reach; x < cw / 2 + reach; x++) if (solid(src.getRGB(n % 4 * cw + x, n / 4 * ch + y)) > .6f) {
+                    sum += x;
+                    count++;
+                }
+                middle[n] = sum / count + .5;
+                floor[n] = y1 + 1;
+                step[n / 4] = Math.max(step[n / 4], (y1 + 1 - y0) / (double) tall);
+            }
+            if (f == 0) step[1] = step[0]; // Kalkan balta saldırı karesini küçültmesin
+            for (int n = 0; n < 8; n++) {
+                double s = step[n / 4];
+                shrink(src, n % 4 * cw, n / 4 * ch, cw, ch, middle[n] - size / 2.0 * s, floor[n] - base * s, s, out, n % 4 * size, rows[f][n / 4] * size, size, false);
+            }
+        }
+        dropSpecks(out);
+        ImageIO.write(out, "png", new File("assets/textures/" + name + ".png"));
     }
 
     /** Komşu kareden taşan birkaç piksellik kırıntıları siler. */
