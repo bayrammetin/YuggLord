@@ -167,6 +167,8 @@ Oyun açılırken GitHub'daki son sürümü sorar; daha yenisi varsa ana menüde
 
 **Ayarlar** hem ana menüde hem duraklatma menüsündedir: ses, tam ekran, ızgara, arayüz ve yazı boyutu, renk körlüğü paleti, dil (Türkçe, İngilizce) ve tuş atama. İlk açılışta dil bilgisayarın diline göre seçilir. Seçimler `saves/settings.properties` dosyasında kalır. Yukarıdaki tablo varsayılan tuşları gösterir; Esc, F11, yön tuşları ve sol Shift sabittir.
 
+**Geliştirici modu** ayarların en altındadır. Açılınca haritanın üstünde **Geliştirici** düğmesi çıkar: süreyi 15× hızlandırır veya 5 dakikaya kadar atlar, depoyu doldurur, inşaatları ve sunuyu bitirir, asker ekler, canavar çağırır. Denemeler için konmuştur, oyunun dengesini bozar.
+
 Metinler `assets/lang/tr.properties` ve `assets/lang/en.properties` dosyalarındadır. Eksik çeviriyi, kullanılmayan anahtarı ve koda yazılmış metni `LangTest` yakalar.
 
 ## Test ve paketleme

@@ -90,7 +90,7 @@ jobs:
           javac -encoding UTF-8 --release 21 -cp "build/classes:build/lib/*" -d build/classes \
             src/main/java/com/yugglord/preview/*.java \
             src/test/java/com/yugglord/preview/*.java
-          for T in world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest world.Phase7Test world.Phase8Test preview.UnitAnimatorTest preview.BuildingArtTest preview.SettingsTest preview.LangTest preview.FontsTest preview.UpdateCheckTest; do
+          for T in world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest world.Phase7Test world.Phase8Test world.Phase9Test preview.UnitAnimatorTest preview.BuildingArtTest preview.SettingsTest preview.LangTest preview.FontsTest preview.UpdateCheckTest; do
             java -cp "build/classes:build/lib/*" "com.yugglord.$T"
           done
 
@@ -341,6 +341,20 @@ jobs:
           fi
 
           : > notes.md
+          if [[ "$TAG" == v0.8* ]]; then
+          cat > notes.md <<'EOF'
+          ## v0.8: Ordu ve Zorluklar (deneme sürümü)
+
+          - **Zorluk:** Yeni oyunda Barışçıl, Normal veya Zor seç. Barışçılda süre ve saldırı yok; Normal savaşı üçüncü sunudan sonra öğretir; Zorda geciken her sunu canavar getirir.
+          - **Ordu:** Silahhane ve zırhhanede donanım yap, kışlada muhafız ve cidacı yetiştir. Askerleri fareyle kutu çizerek seç, sağ tıkla yürüt veya saldırt.
+          - **Üç canavar:** Kanatsız ejderha Antalagon, kaya fırlatan Bazalit Golem ve yıkılınca ikiye bölünen Dentra-mûn. Yollarındaki yapıları harabeye çevirip sunağa yürürler; sunak yıkılırsa koloni kaybeder.
+          - **Savunma:** Çizerek kurulan alçak bazalt sur ve cidacı kulesi.
+          - **Nüfus:** Doğum nüfusa ve besin çeşidine, göç itaate bağlı.
+          - **Geliştirici modu:** Ayarların en altında. Süreyi atlatır, malzeme ve asker verir, sunuyu tamamlar, canavar çağırır.
+          - Eski kayıtlar Normal zorlukta açılır. Bu bir deneme sürümüdür; önemli kayıtlarını yedekle.
+
+          EOF
+          fi
           if [[ "$TAG" == v0.7* ]]; then
           cat > notes.md <<'EOF'
           ## v0.7: Tarım ve Hayvancılık

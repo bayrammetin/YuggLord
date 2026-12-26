@@ -24,7 +24,7 @@ final class Settings {
     static final int[] TEXT_SCALES = {100, 115, 130, 150};
 
     int ambient = 50, sfx = 75, textScale = 100;
-    boolean ambientMuted, sfxMuted, fullscreen, grid, colorBlind;
+    boolean ambientMuted, sfxMuted, fullscreen, grid, colorBlind, developer;
     /** İlk açılışta bilgisayarın dili; Türkçe değilse İngilizce. */
     String language = Locale.getDefault().getLanguage().equals("tr") ? "tr" : "en";
     final int[] keys = DEFAULT_KEYS.clone();
@@ -52,6 +52,7 @@ final class Settings {
         s.fullscreen = flag(p, "fullscreen");
         s.grid = flag(p, "grid");
         s.colorBlind = flag(p, "colorBlind");
+        s.developer = flag(p, "developer");
         String language = p.getProperty("language", "").trim();
         if (Lang.supported(language)) s.language = language;
         int scale = number(p, "textScale", 100);
@@ -91,7 +92,7 @@ final class Settings {
     private String text() {
         StringWriter out = new StringWriter();
         out.write("language=" + language + "\nambient=" + ambient + "\nambientMuted=" + ambientMuted + "\nsfx=" + sfx + "\nsfxMuted=" + sfxMuted
-                + "\nfullscreen=" + fullscreen + "\ngrid=" + grid + "\ntextScale=" + textScale + "\ncolorBlind=" + colorBlind + "\n");
+                + "\nfullscreen=" + fullscreen + "\ngrid=" + grid + "\ntextScale=" + textScale + "\ncolorBlind=" + colorBlind + "\ndeveloper=" + developer + "\n");
         for (int a = 0; a < ACTIONS; a++) out.write("key." + IDS[a] + "=" + keys[a] + "\n");
         return out.toString();
     }

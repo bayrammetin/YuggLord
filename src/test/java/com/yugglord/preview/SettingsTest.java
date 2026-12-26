@@ -26,7 +26,7 @@ public class SettingsTest {
         check(!s.changed() && !Files.exists(file), "Değişiklik yokken dosya yazılmaz");
         s.ambient = 25;
         s.sfx = 100;
-        s.sfxMuted = s.fullscreen = s.grid = s.colorBlind = true;
+        s.sfxMuted = s.fullscreen = s.grid = s.colorBlind = s.developer = true;
         s.textScale = 130;
         s.language = s.language.equals("tr") ? "en" : "tr";
         check(s.bind(Settings.BUILD, Keys.K), "K atanabilir");
@@ -34,7 +34,7 @@ public class SettingsTest {
         s.save();
         check(!s.changed(), "Kayıttan sonra temiz");
         Settings r = Settings.load(file);
-        check(r.ambient == 25 && r.sfx == 100 && !r.ambientMuted && r.sfxMuted && r.fullscreen && r.grid && r.colorBlind
+        check(r.ambient == 25 && r.sfx == 100 && !r.ambientMuted && r.sfxMuted && r.fullscreen && r.grid && r.colorBlind && r.developer
                 && r.textScale == 130 && r.language.equals(s.language) && r.keys[Settings.BUILD] == Keys.K && !r.changed(), "Bütün ayarlar geri gelir");
         try (var list = Files.list(file.getParent())) {
             check(list.count() == 1, "Geçici dosya kalmaz");

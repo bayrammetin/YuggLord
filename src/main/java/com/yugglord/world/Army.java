@@ -159,6 +159,19 @@ public final class Army implements java.io.Serializable {
     /** Son vuruştan beri geçen adım. */
     public int strikeAge(int i) { return COOLDOWN[kind[i]] - cooldown[i]; }
 
+    /** Eğitimi atlayıp hazır asker yapar. */
+    void enlist(Game g, int i, byte k) {
+        clear(i);
+        kind[i] = k;
+        hp[i] = (short) MAX_HP[k];
+        geared[i] = true;
+        rally(g, i, 32, 36);
+    }
+
+    void healAll(Game g) {
+        for (int i = 0; i < g.people.getYuggCount(); i++) if (isReady(g, i)) hp[i] = (short) MAX_HP[kind[i]];
+    }
+
     /** Seçili askerlere canavara saldırma emri. */
     public boolean charge(Game g, int beastId) {
         boolean any = false;

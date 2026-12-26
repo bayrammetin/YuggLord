@@ -50,7 +50,7 @@ public final class MapPreviewApp extends Playfield {
 
     private static final Path SAVE = resolveSavePath();
     private static final int WORK=1, BUILD=2, STOCK=3, HELP=4, MINE=5, SITE=6, ANIMAL=7, CAVE=8, MOUNTS=9,
-            RUIN=10, VEIN=11, LAIR=12, GARDEN=13;
+            RUIN=10, VEIN=11, LAIR=12, GARDEN=13, DEV=14;
     private static final String[] JOBS = Lang.list("hud.bosta","hud.bakir","hud.mermer","hud.bazalt","hud.mantar","hud.sunakTasiyicisi",
             "hud.madenci","hud.madenTasiyicisi","hud.uretimIscisi","hud.avciBakici","hud.bahcivan","hud.kervanci","hud.asker");
     private final SimulationEngine engine=new SimulationEngine();
@@ -710,7 +710,12 @@ public final class MapPreviewApp extends Playfield {
             case 1 -> overlay.openLoad(GameMenu.PAUSE);
             case 2 -> overlay.guard(()->{});
             case 3 -> {overlay.close();overlay.openSettings(GameMenu.PAUSE);}
-            case 4 -> overlay.openKeys();
+            case 4 -> {settings.developer=true;overlay.openKeys();}
+            case 5 -> {
+                overlay.close();
+                menu=false;
+                open(DEV);
+            }
             default -> Gdx.app.exit();
         }
     }
@@ -1096,6 +1101,11 @@ public final class MapPreviewApp extends Playfield {
         overPanel=false;
         eventLogWidget();
         minimapWidget();
+        if(settings.developer){
+            int dy=HudLayout.minimapY(h,minimapCollapsed)-38;
+            if(button(t("dev.baslik"),HudLayout.MINIMAP_X,dy,HudLayout.MINIMAP_W,30,RITUAL,panel==DEV))open(panel==DEV?0:DEV);
+            if(hover(HudLayout.MINIMAP_X,dy,HudLayout.MINIMAP_W,30)){overPanel=true;clicked=false;}
+        }
         if(Guide.active(g))guideCard();
         armyBar();
         threatBar();
@@ -1706,6 +1716,7 @@ public final class MapPreviewApp extends Playfield {
             case WORK -> 442+74;
             case GARDEN -> 362;
             case HELP -> 548;
+            case DEV -> 440;
             case SITE -> selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.BARN?412:(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.FOUNDRY)?472
                     :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WORKSHOP?476:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WEAVER?382
                     :selected>=0 && selected<g.sites.size && g.sites.built[selected] && Sites.works(g.sites.type[selected])?358:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.BARRACKS?376:322);
@@ -1733,7 +1744,7 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void management(){
-        String[] titles={"",t("hud.isciler"),t("hud.insa"),t("hud.depoEkonomi"),t("hud.rehber2"),t("hud.maden"),t("hud.yapi"),t("hud.fauna"),t("hud.magara"),t("hud.binekler"),t("hud.kadimHarabe"),t("hud.zenginDamar"),t("hud.faunaYuvasi"),t("hud.mantarBahcesi")};
+        String[] titles={"",t("hud.isciler"),t("hud.insa"),t("hud.depoEkonomi"),t("hud.rehber2"),t("hud.maden"),t("hud.yapi"),t("hud.fauna"),t("hud.magara"),t("hud.binekler"),t("hud.kadimHarabe"),t("hud.zenginDamar"),t("hud.faunaYuvasi"),t("hud.mantarBahcesi"),t("dev.baslik")};
         int height=panelHeight(),width=panelWidth();
         if(!Gdx.input.isButtonPressed(Input.Buttons.LEFT))dragging=false;
         if(dragging){px=mx-dragX;py=my-dragY;}
@@ -1754,6 +1765,7 @@ public final class MapPreviewApp extends Playfield {
             case SITE -> site(x,y);
             case MOUNTS -> mountsPanel(x,y);
             case GARDEN -> garden(x,y);
+            case DEV -> developer(x,y);
             case ANIMAL -> {
                 if(selected<0 || selected>=g.fauna.size || g.fauna.respawn[selected]!=0){open(0);break;}
                 if(g.fauna.isBeast(selected)){beastPanel(x,y);break;}
@@ -2252,6 +2264,40 @@ public final class MapPreviewApp extends Playfield {
         label(t("hud.filtreAciklama"),x,y+36+((j+1)/2)*FILTER_STEP+3,SMALL,MUTED);
     }
     private static final int FILTER_STEP=19;
+
+    /** Geliştirici modu kapanınca paneli de kapanır, hız normale döner. */
+    void setDeveloper(boolean on){
+        settings.developer=on;
+        if(on)return;
+        if(panel==DEV)open(0);
+        if(engine.getClock().getSpeedMultiplier()>5)engine.getClock().setSpeedMultiplier(1);
+    }
+    private static final int DEV_SPEED=15;
+    private static final int[] DEV_SKIPS={30,120,300};
+    /** Deneme kısayolları: zaman, malzeme, sunu ve savaş. */
+    private void developer(int x,int y){
+        var clock=engine.getClock();
+        label(t("dev.zaman"),x,y,SMALL,GOLD);
+        boolean fast=clock.getSpeedMultiplier()==DEV_SPEED && !clock.isPaused();
+        if(button(DEV_SPEED+"×",x,y+20,82,30,fast?GOLD:TEXT,fast)){clock.setSpeedMultiplier(fast?1:DEV_SPEED);clock.setPaused(false);}
+        for(int i=0;i<3;i++)if(button(t("dev.atla",formatTime(DEV_SKIPS[i])),x+90+i*90,y+20,82,30,TEXT)){
+            int done=Cheats.skip(g,DEV_SKIPS[i]*20);
+            g.events().clear(); // Atlanan sürenin sesleri ve parıltıları bir anda patlamasın
+            flash(t("dev.atlandi",formatTime(done/20)));
+        }
+        label(t("dev.koloni"),x,y+62,SMALL,GOLD);
+        if(button(t("dev.depo"),x,y+82,172,30,TEXT))Cheats.stock(g,100);
+        if(button(t("dev.insaat"),x+180,y+82,172,30,TEXT))Cheats.finishBuildings(g);
+        if(button(t("dev.yugg"),x,y+118,172,30,TEXT))Cheats.addYuggs(g,5);
+        if(button(t("dev.iyilestir"),x+180,y+118,172,30,TEXT))Cheats.heal(g);
+        label(t("dev.sunu"),x,y+160,SMALL,GOLD);
+        if(button(t("dev.sunuTamam"),x,y+180,172,30,MINT))Cheats.finishOffering(g);
+        if(button(t("dev.sureBitir"),x+180,y+180,172,30,RED))Cheats.endPatience(g);
+        label(t("dev.savas"),x,y+222,SMALL,GOLD);
+        for(byte k=Army.GUARD;k<=Army.THROWER;k++)if(button("+5 "+Army.NAMES[k],x+(k-1)*180,y+242,172,30,TEXT))Cheats.addSoldiers(g,k,5);
+        for(byte k=0;k<3;k++)if(button(Siege.NAMES[k],x+k*120,y+278,112,30,RED))Cheats.summon(g,k);
+        if(button(t("dev.canavarYen"),x,y+314,352,30,MINT))Cheats.slay(g);
+    }
 
     private static String beams(int n){return n==0?"":t("hud.kiris",n);}
 

@@ -395,7 +395,49 @@ public class Phase9Test {
         check(g.siege.attacks == 0 && g.siege.ticksToAttack(g) == 0, "Barışçıl modda saldırı olmaz");
     }
 
+    /** Geliştirici modunun kısayolları olağan kuralları kullanır. */
+    private static void cheats() throws Exception {
+        Game g = new Game(0, 5, Game.HARD);
+        check(Cheats.skip(g, 200) == 200 && g.time == 200, "Süre atlanır");
+        Cheats.stock(g, 100);
+        for (byte k = 1; k <= LAST_ITEM; k++) check(k == ITEM_SLAG || g.store.getTotalStoredAcrossAll(k) >= 100, "Depo dolar: " + k);
+        check(g.sites.build(g, Sites.HOME, 28, 36), "Konut şantiyesi");
+        Cheats.finishBuildings(g);
+        check(g.sites.count[Sites.HOME] == 1, "Şantiye biter");
+        for (int lord = 0; lord < 3; lord++) {
+            Game o = new Game(lord, 5, Game.NORMAL);
+            for (int n = 1; n <= DivineDemand.ASCENSION; n++) {
+                Cheats.finishOffering(o);
+                o.tick();
+                check(o.demand.level() == n && !o.gameOver, "Sunu tamamlanır: " + lord + ", " + n);
+                if (o.demand.hasPendingBlessingChoice()) {
+                    check(Cheats.skip(o, 50) == 0, "Lütuf seçimi süreyi durdurur");
+                    o.demand.chooseBlessing(o.demand.getPendingChoice(0));
+                }
+            }
+        }
+        Cheats.finishOffering(g);
+        g.tick();
+        while (g.demand.hasPendingBlessingChoice()) g.demand.chooseBlessing(g.demand.getPendingChoice(0));
+        Cheats.addSoldiers(g, Army.GUARD, 5);
+        Cheats.addSoldiers(g, Army.THROWER, 5);
+        check(g.army.count(g, Army.GUARD) == 5 && g.army.count(g, Army.THROWER) == 5, "Hazır asker gelir");
+        Cheats.endPatience(g);
+        Cheats.skip(g, 5);
+        check(g.siege.size == 1, "Süre bitince Zor modda canavar gelir");
+        for (byte k = 0; k < 3; k++) Cheats.summon(g, k);
+        check(g.siege.size == 4, "Canavar çağrılır");
+        for (int i = 0; i < 4 && g.siege.size > 0; i++) {
+            Cheats.slay(g);
+            Cheats.skip(g, Siege.QUAKE_DELAY + 1);
+        }
+        check(g.siege.size == 0 && g.siege.victories == 1 && !g.gameOver, "Canavarlar yenilir");
+        Cheats.heal(g);
+        check(g.siege.altarHp == Siege.ALTAR_HP && reload(g).time == g.time, "Oyun kaydedilebilir kalır");
+    }
+
     public static void main(String[] args) throws Exception {
+        cheats();
         siege();
         schedule();
         defenses();

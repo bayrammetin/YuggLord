@@ -162,7 +162,7 @@ final class GameMenu {
     private void settings() {
         Settings s = app.settings;
         boolean intro = settingsBack == INTRO;
-        int cw = 560, ch = 472, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
+        int cw = 560, ch = 514, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
         app.card(x, y, cw, ch);
         app.center(t("menu.ayarlar"), app.w / 2, y + 16, HEADER, GOLD);
         app.skin.drawDivider(app.batch, app.h, x + 24, y + 52, cw - 48);
@@ -187,6 +187,7 @@ final class GameMenu {
             Lang.use(s.language);
         }
         if (choice(t("menu.tuslar"), t("menu.tuslariDegistir"), lx, rx, row + 294)) openKeys();
+        if (toggle(t("menu.gelistiriciModu"), s.developer, lx, rx, row + 336)) app.setDeveloper(!s.developer);
         int by = y + ch - 54;
         if (intro && app.button(t("menu.acilisiIzle"), lx, by, 150, 34, TEXT)) {
             close();

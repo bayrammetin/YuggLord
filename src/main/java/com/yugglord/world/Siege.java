@@ -166,6 +166,12 @@ public final class Siege implements java.io.Serializable {
         spawn(g, (byte) g.rng.nextInt(KINDS));
     }
 
+    void summon(Game g, byte beast) {
+        countdown = 0;
+        summoned = true;
+        spawn(g, beast);
+    }
+
     /** Açık bölgelerin kenarında, sunağa düz yolu olan bir yerden canavar çıkarır. */
     int spawn(Game g, byte kind) {
         float bestX = 32.5f, bestY = 60f, best = 0;

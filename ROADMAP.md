@@ -159,7 +159,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **9.4 — Savunma:** Hat çizilerek kurulan alçak bazalt sur ve cidacı kulesi.
 - [x] **9.5–9.6 — Çizimler:** Canavar ve asker sayfaları, askeri yapılar, donanım simgeleri.
 - [x] **9.7 — Belgeler:** Oyun içi rehber ve belgeler.
-- [ ] **9.8 — Deneme Sürümü:** v0.8 deneme sürümünün yayımlanması onay bekliyor.
+- [x] **9.8 — Geliştirici Modu ve Deneme Sürümü:** Denemeyi hızlandıran geliştirici paneli; `v0.8-test` etiketiyle deneme sürümü.
 
 ### Sonraki sürüm için düşünülenler
 - **Öteki koloniler:** Rakip kolonilerle savaş; ordu ve kuşatma kuralları bunun için temel olur.
