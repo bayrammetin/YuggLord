@@ -9,13 +9,18 @@ import static com.yugglord.world.TileConstants.*;
 /** Complete state of one colony. No rendering or wall-clock dependencies. */
 public final class Game implements Serializable {
     private static final long serialVersionUID = 1L;
-    public final Random rng = new Random(421337L);
+    /** Testlerin ve ekran görüntülerinin kullandığı sabit harita. */
+    public static final long DEFAULT_SEED = 421337L;
+    /** Haritayı ve olay sırasını belirler, koloniyi kayıtlarda ayırt eder. Eski kayıtlarda 0'dır. */
+    public final long seed;
+    public final Random rng;
     public final WorldGrid world = new WorldGrid();
     public final StorageManager store = new StorageManager();
     public final MineManager mines = new MineManager();
     public final YuggColonyManager people = new YuggColonyManager();
     public final Sites sites = new Sites();
     public final Fauna fauna = new Fauna();
+    public Gardens gardens = new Gardens();
     public final DivineDemand demand;
     public long time;
     public int ancientLoreCount;
@@ -34,6 +39,13 @@ public final class Game implements Serializable {
     public final byte[] hazard = new byte[MineManager.MAX_MINES];
     public final int[] downtime = new int[MineManager.MAX_MINES];
 
+    private static final int RUIN_FORGE_COAL = 8;
+
+    /** Harabe ödülünün depolarda kaplayacağı yer. */
+    public static int ruinSpaceNeeded(Chunk c, int slot) {
+        return c.getRuinRewardAmount(slot) + (c.getRuinKind(slot) == RUIN_FORGE ? RUIN_FORGE_COAL : 0);
+    }
+
     public boolean inspectRuin(int wx, int wy) {
         if (gameOver) return false;
         Chunk c = world.getChunk(WorldGrid.toChunkCoord(wx), WorldGrid.toChunkCoord(wy));
@@ -42,6 +54,8 @@ public final class Game implements Serializable {
         int slot = c.getRuinSlot(lx, ly);
         if (slot < 0 || c.isRuinInspected(slot)) return false;
 
+        // Ödül tek seferliktir; sığmıyorsa harabe incelenmemiş kalır
+        if (store.getTotalRemainingSpaceAcrossAll() < ruinSpaceNeeded(c, slot)) return false;
         c.markRuinInspected(slot);
         byte kind = c.getRuinKind(slot);
         byte rewardOre = c.getRuinRewardOre(slot);
@@ -58,7 +72,7 @@ public final class Game implements Serializable {
                 bonusText = t("game.sabir45SnOfke");
             }
             case RUIN_FORGE -> {
-                int coalStored = store.depositNearest(wx, wy, RESOURCE_COAL, 8);
+                int coalStored = store.depositNearest(wx, wy, RESOURCE_COAL, RUIN_FORGE_COAL);
                 people.applyCalmWave(12, 6);
                 bonusText = t("game.komurKorku12", coalStored);
             }
@@ -162,23 +176,27 @@ public final class Game implements Serializable {
     /** Leave space for incoming processed items and newly unlocked ores across all active storages. */
     int stockLimit(byte item) {
         int totalCap = Math.max(STORAGE_CAPACITY_LVL1, store.getTotalCapacityAcrossAll());
-        int limit = item <= RESOURCE_WILD_MUSHROOM ? totalCap / 5
-                : (item == RESOURCE_COAL || item == ITEM_FUEL) ? totalCap / 8 : totalCap / 12;
+        int limit = item <= RESOURCE_WILD_MUSHROOM || Gardens.isCrop(item) ? totalCap / 5
+                : (item == RESOURCE_COAL || item == ITEM_FUEL || item == ITEM_PULP) ? totalCap / 8 : totalCap / 12;
         return Math.max(limit, Math.min(totalCap / 2, demand.remaining(item)));
     }
 
+    /** Önce sunu için eksik olan, sonra depoda tükenmek üzere olan, sonra madende en çok biriken cevher. */
     byte nextOre(int mine) {
         byte best = RESOURCE_NONE;
         int amount = 0;
         for (byte k=1; k<MAX_ITEM_TYPES; k++) {
             int n = mines.getReserveAmount(mine,k);
             int stored = store.getTotalStoredAcrossAll(k);
-            if (n == 0 || stored >= stockLimit(k)) continue;
+            if (n == 0 || stored >= stockLimit(k) || store.getRemainingSpaceFor(k) == 0) continue;
             if (demand.remaining(k) > stored) return k;
+            if (stored < SCARCE_ORE) n += 1_000_000 - stored * 10_000; // Zincir, madende bekleyen cevher yüzünden durmasın
             if (n > amount) { best = k; amount = n; }
         }
         return best;
     }
+
+    private static final int SCARCE_ORE = 30;
 
     public static final byte DEFEAT_NONE = 0;
     public static final byte DEFEAT_COLONY_EXTINCT = 1;
@@ -334,6 +352,7 @@ public final class Game implements Serializable {
 
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
+        if (gardens == null) gardens = new Gardens(); // v0.6 kaydı
         if (news == null) news = "";
         if (eventTitle == null) eventTitle = "";
         if (eventBody == null) eventBody = "";
@@ -359,6 +378,8 @@ public final class Game implements Serializable {
         store.ensureMigrated();
         syncBlessingBonuses();
         Guide.restore(this);
+        int replaced = sites.replaceFarms(this);
+        if (replaced > 0) announce(t("game.baglarBahceOldu", replaced), EVENT_TONE_MINT, 32, 32);
         events().clear();
     }
 
@@ -485,7 +506,8 @@ public final class Game implements Serializable {
 
     private void updatePatienceAndWrath() {
         if (gameOver || demand.level() >= DivineDemand.ASCENSION) return;
-        if (isMiracleActive()) return;
+        // Mucize sabrı yarı hıza indirir; tamamen durdurursa art arda kurbanla sunu hiç yapılmayabilir
+        if (isMiracleActive() && time % 2 != 0) return;
         if (demand.patienceTicks > 0) {
             demand.patienceTicks--;
             if (demand.patienceTicks == 600) {
@@ -529,7 +551,24 @@ public final class Game implements Serializable {
         }
     }
 
+    /** Her çağrıda farklı ama başlangıç kaynakları yeterli bir haritayla yeni oyun kurar. */
+    public static Game random(int lord) {
+        Random seeds = new Random();
+        for (int i = 0; i < 200; i++) {
+            Game g = new Game(lord, seeds.nextLong());
+            if (g.world.hasFairStart()) return g;
+        }
+        return new Game(lord);
+    }
+
     public Game(int lord) {
+        this(lord, DEFAULT_SEED);
+    }
+
+    public Game(int lord, long seed) {
+        this.seed = seed;
+        rng = new Random(seed);
+        if (seed != DEFAULT_SEED) world.shiftTerrain(new Random(~seed));
         Chunk start = world.initializeStartingWorld(rng);
         demand = new DivineDemand(lord, world.getCentralAltar());
         store.addStorageBuilding(world, 35, 32);
@@ -556,14 +595,6 @@ public final class Game implements Serializable {
         logEvent(s, tone, wx, wy);
     }
 
-    /** Depolara geri dönecek malzemeler için işlemden önce yer kontrolü. */
-    boolean canStoreReturnedItems(int amount, int remainingSpace, int wx, int wy) {
-        int shortfall = amount - remainingSpace;
-        if (shortfall <= 0) return true;
-        announce(t("game.iadeIcinDepoYeri", shortfall), EVENT_TONE_RED, wx, wy);
-        return false;
-    }
-
     public int collectBottlenecks(String[] outMessages, byte[] outTones) {
         int max = Math.min(outMessages.length, outTones.length);
         int n = 0;
@@ -575,6 +606,11 @@ public final class Game implements Serializable {
         } else if (n < max && totalCap > 0 && store.getTotalStoredAcrossAll() * 100 >= totalCap * 90) {
             outMessages[n] = t("game.depolar90DoluKapasite");
             outTones[n++] = EVENT_TONE_GOLD;
+        }
+        byte blocked = remSpace == 0 ? RESOURCE_NONE : itemWithoutSpace();
+        if (n < max && blocked != RESOURCE_NONE) {
+            outMessages[n] = t("game.urunIcinYerYok", getResourceDisplayName(blocked));
+            outTones[n++] = EVENT_TONE_RED;
         }
         int noFuel = 0, slagJam = 0, activeWorkshops = 0;
         int slagLimit = Sites.slagLimit(this);
@@ -613,7 +649,7 @@ public final class Game implements Serializable {
             outMessages[n] = t("game.yiyecekEksiliyorDk", foodNet);
             outTones[n++] = EVENT_TONE_GOLD;
         }
-        if (n < max && mineReserve >= 20 && people.getJobCount(JOB_MINE_HAULER) == 0) {
+        if (n < max && mineReserve >= 20 && people.getJobCount(JOB_MINE_HAULER) + people.getJobCount(JOB_DROVER) == 0) {
             outMessages[n] = t("game.madenRezerviBekliyorMaden", mineReserve);
             outTones[n++] = EVENT_TONE_GOLD;
         }
@@ -650,11 +686,41 @@ public final class Game implements Serializable {
         }
         return n;
     }
+
+    /** Koloninin topladığı, kazdığı veya ürettiği hâlde kabul eden depolarda yeri kalmayan ilk ürün. */
+    public byte itemWithoutSpace() {
+        for (byte k = 1; k <= LAST_ITEM; k++) {
+            if (StorageManager.isStorable(k) && store.getRemainingSpaceFor(k) == 0 && isProduced(k)) return k;
+        }
+        return RESOURCE_NONE;
+    }
+
+    public boolean isProduced(byte item) {
+        for (byte role = JOB_GATHER_COPPER; role <= JOB_GATHER_MUSHROOM; role++) {
+            if (YuggColonyManager.jobToResourceType(role) == item && people.getJobCount(role) > 0) return true;
+        }
+        for (int i = 0; i < sites.size; i++) {
+            if (sites.built[i] && !sites.paused[i] && sites.product[i] == item) return true;
+        }
+        for (int m = 0; m < mines.getMineCount(); m++) {
+            if (mines.getReserveAmount(m, item) > 0) return true;
+            for (int k = 0; k < mines.getUnlockedTunnelCount(m); k++) {
+                if (mines.getTunnelAssignedWorkers(m, k) > 0 && mines.getTunnelResource(m, k) == item) return true;
+            }
+        }
+        if (item == ITEM_PULP) return isProduced(ITEM_FIBER);
+        if ((item == ITEM_MEAT || item == ITEM_CHITIN) && people.getJobCount(JOB_HUNTER) > 0) {
+            for (int i = 0; i < sites.size; i++) if (sites.type[i] == Sites.BARN && sites.product[i] == ITEM_MEAT && sites.getTarget(i) > 0 && fauna.herd(i) > 1) return true;
+        }
+        for (int i = 0; i < gardens.size; i++) if (gardens.crop[i] == item && people.getFarmerCount(i) > 0) return true;
+        return (item == ITEM_MEAT || item == ITEM_HIDE) && people.getJobCount(JOB_HUNTER) > 0;
+    }
+
     public int beds() {
         int extraPerHome = demand.hasBlessing(Blessings.SANCTUARY_HYMN) ? 6 : 0;
         return demand.lord == DivineDemand.LORD_TASATA
-                ? (18 + sites.count[Sites.HOME] * (18 + extraPerHome))
-                : (14 + sites.count[Sites.HOME] * (12 + extraPerHome));
+                ? (18 + sites.count[Sites.HOME] * (18 + extraPerHome) + 9 * sites.homeUpgrades())
+                : (14 + sites.count[Sites.HOME] * (12 + extraPerHome) + 6 * sites.homeUpgrades());
     }
 
     /**
@@ -742,6 +808,7 @@ public final class Game implements Serializable {
         if (!wrathMineSlow && (time % 4 == 0 || obedience >= 60 || (obedience >= 30 && time % 2 == 0))) {
             mines.updateTick(downtime, demand.lord, isMiracleActive(), time, demand.hasBlessing(Blessings.DEEP_DRILLS), this);
         }
+        gardens.tick(this);
         fauna.tick(this);
         people.updateGame(this);
         updatePatienceAndWrath();

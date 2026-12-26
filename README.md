@@ -1,8 +1,25 @@
 # Yugg Lord
 
+**Yugg Lord** is a dark fantasy colony and logistics game in 2D pixel art, set in a mountain world. You serve one of three ancient Lords, start with twelve Yuggs and feed the golden altar with what your colony produces.
+
+- **Build a supply chain:** gather, smelt, cut stone, brew and craft advanced goods, then keep it all moving between mines, depots and workshops.
+- **Dig deeper:** push a six-level mine down to the deepest seam to find Ramtin.
+- **Farm, ranch and hunt:** grow three kinds of mushrooms, raise stone beetles and rock lizards, and hunt the beasts that cannot be tamed.
+- **Earn your ascension:** each tribute opens a new region and grants a boon. Every new game has a different map.
+
+**Download:** [Windows (x64)](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-Windows-x64.zip) · [macOS (Apple Silicon)](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-macOS-arm64.dmg) · [macOS (Intel)](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-macOS-x64.dmg)
+
+The game is playable in English and Turkish, and you do not need to install Java. The builds are unsigned, so Windows or macOS may warn you on first launch. Built with Java and LibGDX.
+
+*The rest of this page is in Turkish.*
+
+---
+
+## Türkçe
+
 Yugg Lord, dağlık bir dünyada geçen karanlık fantezi temalı 2D izometrik/üstten piksel sanatlı bir koloni ve lojistik oyunudur. On iki Yugg ile başlarsın; yosunlu ve kuru otlu vadi topraklarından kademeli dağ kayalıklarına uzanan haritada ilk sunuyu depodaki malzemelerle tamamlayabilirsin. Altıncı sunu içinse 6 kademeli madeni en derin seviyeye indirip Ramtin çıkarman gerekir.
 
-![Taşata'nın ilk sunusu, işçi atamaları ve merkezdeki altın sunak](docs/koloni.png)
+![Yugg Lord ana menüsü: dağlık vadi, raylar, dökümhaneler ve altın sunak](docs/menu.png)
 
 ## İndirme ve Kurulum (Windows & macOS)
 
@@ -33,7 +50,7 @@ Oyunu oynamak veya test etmek için **Java, JDK, Maven veya terminal gerekmez.**
 
 Oyun hilal aylı gece gökyüzünden karanlık dağ sırtları, altın sunak ve dökümhaneler üzerinden inen 16-bit açılış sinematiğiyle başlar ve canlı ana menüye (**Yeni Oyun**, **Devam Et**, **Ayarlar**) yerleşir. İniş sırasında **Space**, **Enter**, **Esc** veya sol tık ile doğrudan ana menüye geçebilirsin.
 
-> **Not:** Oyun kayıtları (`saves` klasörü) Windows paketinde `YuggLord.exe` dosyasının bulunduğu yerde, macOS paketinde ise `~/Library/Application Support/YuggLord/saves` konumunda otomatik olarak oluşturulur.
+> **Not:** Oyun kayıtları (`saves` klasörü) Windows paketinde `%APPDATA%\YuggLord\saves`, macOS paketinde ise `~/Library/Application Support/YuggLord/saves` konumunda otomatik olarak oluşturulur. Yeni sürüm kayıtları kendiliğinden bulur. v0.5.4 ve öncesinde kayıtlar Windows'ta `YuggLord.exe` yanındaydı: eski `saves` klasörünü yeni `YuggLord.exe` yanına koyup oyunu aç; oyun onları yeni yere kopyalar.
 
 ## Kaynak Koddan Çalıştırma (Geliştiriciler)
 
@@ -53,23 +70,50 @@ Geliştirme yapmak veya kaynak koddan derlemek için **JDK 21** ve **Maven** kur
 
 ## İlk sunudan yükselişe
 
-Bir Lord seç. **Tab** ile İşçiler panelini açıp **Sunak taşıyıcısı** satırında `+` düğmesine bas. Taşıyıcı, mevcut kotanın eksik malzemesini depodan alır. Sağdaki sunu panelinde teslim edilen miktarı ve sıradaki ödülü izleyebilirsin.
+Bir Lord seç. Her yeni oyunun haritası farklıdır. **Tab** ile İşçiler panelini açıp **Sunak taşıyıcısı** satırında `+` düğmesine bas. Taşıyıcı eksik malzemeyi depodan alır. Sağdaki panelde kotayı, sabır sayacını ve bir sonraki ödülü izleyebilirsin.
+
+Başlangıç rehberi, Lord’un istediği ilk işlenmiş ürün sunağa ulaşana kadar sürer. İkinci sunuda bir engel devam ederse ilgili menüyü açan bir ipucu gösterilir. **Atla** rehberi ve otomatik ipuçlarını kapatır.
+
+![Üç kadim Lord: Korhan, Taşata ve Morya](docs/lordlar.png)
 
 | Lord | İlk sunu | İkinci sunu | Gereken yapı |
 |---|---|---|---|
-| Korhan | 40 bakır | 40 saf bakır ve 55 bazalt | Dökümhane |
-| Taşata | 40 mermer | 54 bazalt blok, 70 mermer ve 3 anıt puanı | Taş atölyesi |
-| Morya | 40 mantar | 110 mantar likörü, 120 mantar ve 1 kurban | İmbik |
+| Korhan | 40 bakır | 40 saf bakır, 55 bazalt | Dökümhane |
+| Taşata | 40 mermer | 54 bazalt blok, 70 mermer, 3 anıt puanı | Taş atölyesi |
+| Morya | 40 mantar | 110 mantar likörü, 120 mantar, 1 kurban | İmbik |
 
 1. **Yiyecek ve yapı malzemesi topla.** Mantar, mermer, bazalt ve bakır toplayıcıları ata. Acil ihtiyaç için yüzey kaynağına tıklayarak en fazla beş birim toplayabilirsin.
-2. **İlk sunudan sonra üretime başla.** Açılan lütuf kartlarından birini seç. **B** ile atölyeyi seçip boş bir kareye yerleştir. İnşaat bitince üretim işçisi ata. Dökümhane için kömür veya biyoyakıt sağla. Cüruf üretimi durdurursa atık sahası kur. Taşata için her tamamlanan yapı bir anıt puanı, tapınak iki puan verir. Morya için boşta ve yük taşımayan bir Yugg ayırıp sunu panelindeki kurban düğmesini kullan.
+2. **İlk sunudan sonra üretime başla.** **B** ile yapıyı seçip boş bir kareye yerleştir. Üretim işçisi ata. Dökümhanede dört birim cüruf birikirse atık sahası kur. Morya’nın istediği kurban için boşta bir Yugg ayırıp sunu panelindeki düğmeyi kullan.
 3. **Madeni geliştir.** **C** ile ilk mağaraya git. 15 mermer ve 15 bazalt harcayarak maden kur. Tüneldeki cevheri seç, tünele madenci ata ve İşçiler panelinden bir maden taşıyıcısı görevlendir.
-4. **Taşımayı düzenle.** Yugg’lar ürünleri yürüyerek veya bineklerle taşır. Ek depoları üretime ve madenlere yakın kur. Yıkım veya şantiye iptalinde iade ve iç stok kalan depolara sığmıyorsa oyun, açman gereken ek alanı gösterir.
-5. **Koloniyi besle.** Mantar bağını kayalığa veya mağara yakınına kur. Mağara çevresindeki hayvanlara tıklayıp avlanabilir ya da onları yük taşımak için evcilleştirebilirsin. Konutlar yatak sayısını, tapınaklar itaati artırır.
+4. **Taşımayı hızlandır.** Cevheri maden taşıyıcıları ve kervancılar depoya götürür. Kervancı ahırdan bir kaya kertenkelesi alır, iple peşinden götürür ve yükü ona taşıtır. Önce en çok malzemenin biriktiği yerden başlar; maden ve depo panellerindeki **Kervan** düğmesiyle nerelere uğrayacağını seçersin. Hayvan yetmezse kervancı elde taşır. **Güçlü Taşıyıcılar** ve **Hızlı Hayvanlar** lütufları taşıma kapasitesini ve hızını artırır. Madene yakın ikinci bir depo yolu kısaltır.
+5. **Bahçe aç.** İnşa menüsünden **Mantar bahçesi** seçip haritada istediğin boyda bir alan çiz (2 × 2 ile 8 × 8 arası). Bahçıvan ata: eker, hasat eder ve depoya taşır. Bahçeye tıklayıp çitinin kenarından veya köşesinden sürükleyerek sonradan genişletip daraltabilirsin; dışarıda kalan yatakların ekini gider.
 
-Başlangıç rehberi, seçtiğin Lord’un ilk işlenmiş ürünü sunağa ulaşana kadar sürer. İkinci sunuda bir engel sürerse sunu paneli ilgili menüyü açan bir ipucu gösterir. **Atla** seçeneği rehberi ve otomatik ipuçlarını kapatır. Genel yardım **F1** ile açılır.
+   | Mantar | Ne işe yarar |
+   |---|---|
+   | Mantar | Yiyecek; imbikte likör, merhem ve biyoyakıt olur |
+   | Lif mantarı | Dokuma tezgâhında life, lif de kumaşa dönüşür. Artan posa hayvan yemidir |
+   | Sakin mantar | Korkmuş Yugg'ı sakinleştirir |
 
-Her sunu komşu bir bölgeyi açar. İlk sunu işleme ve tarımı açar. İlk beş sununun her birinden sonra sunulan üç lütuftan birini seçebilirsin. Hasat ve taşıma kapasitesi gibi bonuslar seçtiğin lütuflara bağlıdır. Altıncı sunuda yükselişe ulaştıktan sonra aynı dünyada oynamayı sürdürebilirsin.
+   Kumaş, konutu ve ahırı yükseltir. Konutlar yatak sayısını, tapınaklar itaati artırır.
+6. **Hayvan yetiştir.** Mağara hayvanlarını 6 mantarla evcilleştir ve 4 × 4 karelik bir ahır kur (altında, arkasında ve kapısının önünde kaynak olmamalı); her ahır tek türe ayrılır. Bakıcı yem taşır: bir mantar iki posanın yerini tutar, ama posa bedavaya çıkar. Tok hayvanlar büyür ve ürer. Taş böceği sürüsü seçtiğin sayıya ulaşınca kesilir, iki damızlık kalır; et ve kitin verir. Kertenkele ahırı kervancılara yük hayvanı yetiştirir. Ahır büyüdükçe 6, 12 ve 18 hayvan alır.
+7. **İri av.** Kaya boğası ve mağara ayısı evcilleşmez, yalnızca avlanır; çok et ve post verir. Avı birkaç seferde taşınır. Atölyede kitin ve posttan yapılan av takımı avı kısaltır ve avcıyı korur.
+8. **Atölye kur.** Külçe, blok ve iksirlerden gelişmiş ürün yapar:
+
+   | Ürün | Ne işe yarar |
+   |---|---|
+   | Alet takımı | Toplayıcı ve madenciler depodan kendiliğinden alır, daha hızlı çalışır; zamanla eskir |
+   | Koşum | Kaya kertenkelesinin yükünü 15 birim artırır |
+   | Çelik kiriş | Madenin 5. ve 6. seviyesi ile deponun son seviyesi için gerekir; Korhan sunuda da ister |
+   | Oyma anıt taşı | Tapınağı yükseltir; Taşata sunuda da ister |
+   | Mantar özütü | Korkmuş Yugg'ı bir kerede sakinleştirir; Morya sunuda da ister |
+   | Rünlü çekirdek | Korhan'ın son sunusu |
+   | Av takımı | Kaya boğası ve mağara ayısı avında harcanır |
+
+   İmbiğe tıklayarak ürettiği ürünü değiştirebilirsin.
+
+9. **Depoları ve üretimi ayarla.** **I** ile depo panelini aç. **Filtre** sekmesinde her deponun hangi ürünleri kabul edeceğini seçersin. **Zincir** sekmesi bir ürünün hangi adımda tıkandığını gösterir. Üretim yapısına tıklayınca stok hedefi ve öncelik verebilirsin; stok hedefe ulaşınca yapı durur.
+
+Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır (ilk sunudan sonra işleme ve 1 lütuf kartı, sonraki sunularda 3 karttan 1 lütuf seçimi). Altıncı sunuda yükselişe ulaştıktan sonra aynı dünyada oynamayı sürdürebilirsin.
 
 ## Kontroller ve kayıt
 
@@ -77,15 +121,17 @@ Her sunu komşu bir bölgeyi açar. İlk sunu işleme ve tarımı açar. İlk be
 |---|---|
 | WASD veya yön tuşları, sol Shift | Kamerayı hareket ettir, hızlandır |
 | Fare tekerleği, M | Yakınlaştır veya uzaklaştır, makro görünüme geç |
-| Tab, B, I, P | İşçiler, inşa, depo, evcil binek yönetimi |
+| Tab, B, I, P | İşçiler, inşa, depo, evcil hayvan yönetimi |
 | C, N, Home | İlk mağara, son açılan bölgenin ilk mağarası, sunak |
-| H, G | Harita katmanını değiştir, ızgarayı aç veya kapat |
+| H, G, L | Harita katmanını değiştir, ızgarayı aç/kapat, olay günlüğünü aç/kapat |
 | Boşluk, üst çubuk | Duraklat veya sürdür, 1× / 2× / 5× hız seç |
-| F1, F11, V | Yardım, teknik bilgi, ses |
+| F1, F11, V | Rehber, teknik bilgi, ses |
 | Sağ tık, Esc | Yerleştirmeyi iptal et veya paneli kapat. Panel kapalıyken Esc menüyü açar. |
 | F5 | Oynanan yuvaya kaydet (yeni oyunda yuva sorar) |
 
-Üç kayıt yuvası ve ayrı bir otomatik kayıt vardır. Oyun 3 dakikada bir ve her sunudan sonra kendiliğinden kaydeder; kaydedilmemiş ilerleme varken pencere kapatılırsa, ana menüye dönülürse ya da yeni oyun başlatılırsa önce sorar. Esc duraklatma menüsünü açar; kaydetme ve yükleme ekranları oradadır, ana menüde ise **Devam Et** düğmesi kayıtları listeler. Dosyalar `saves` klasöründedir: `colony.dat` (1. yuva), `colony-2.dat`, `colony-3.dat` ve `autosave.dat`. Klasör kaynak sürümde proje kökünde, Windows paketinde `YuggLord.exe` yanında, macOS paketinde `~/Library/Application Support/YuggLord/` altındadır.
+Oyun açılırken GitHub'daki son sürümü sorar; daha yenisi varsa ana menüde **Yeni sürüm** düğmesi çıkar ve indirme sayfasını açar. Bu istek oyuncu veya kayıtlar hakkında bilgi göndermez, internet yoksa oyun aynen çalışır.
+
+Üç kayıt yuvası ve ayrı bir otomatik kayıt vardır. Yeni bir koloni otomatik kaydedilince önceki koloninin otomatik kaydı silinmez, yükleme ekranında ayrı bir satırda durur. Oyun 3 dakikada bir ve her sunudan sonra kendiliğinden kaydeder; kaydedilmemiş ilerleme varken pencere kapatılırsa, ana menüye dönülürse ya da yeni oyun başlatılırsa önce sorar. Esc duraklatma menüsünü açar; kaydetme ve yükleme ekranları oradadır, ana menüde ise **Devam Et** düğmesi kayıtları listeler. Dosyalar `saves` klasöründedir: `colony.dat` (1. yuva), `colony-2.dat`, `colony-3.dat`, `autosave.dat` ve `autosave-prev.dat`. Klasör kaynak sürümde proje kökünde, Windows paketinde `%APPDATA%\YuggLord\` altında, macOS paketinde `~/Library/Application Support/YuggLord/` altındadır.
 
 **Ayarlar** hem ana menüde hem duraklatma menüsündedir: ses, tam ekran, ızgara, arayüz ve yazı boyutu, renk körlüğü paleti, dil (Türkçe, İngilizce) ve tuş atama. İlk açılışta dil bilgisayarın diline göre seçilir. Seçimler `saves/settings.properties` dosyasında kalır. Yukarıdaki tablo varsayılan tuşları gösterir; Esc, F11, yön tuşları ve sol Shift sabittir.
 
@@ -95,8 +141,8 @@ Metinler `assets/lang/tr.properties` ve `assets/lang/en.properties` dosyalarınd
 
 | PowerShell komutu | Sonuç |
 |---|---|
-| `.\run_tests.bat ci` | Dokuz simülasyon ve kayıt test grubunu çalıştırır. LibGDX bağımlılıkları hazırsa ekran sınıflarını da derler ve animasyon, yapı grafiği, ayarlar ve çeviri olmak üzere dört ek test grubunu çalıştırır. |
-| `.\run_preview.bat --check` | LibGDX ile altı oyun içi görüntü üretir (`build/view0.png` – `build/view5.png`). |
+| `.\run_tests.bat ci` | Grafik penceresi açmadan on bir test sınıfını çalıştırır. LibGDX bağımlılıkları indirilmişse ekran sınıflarını da derler ve altı test sınıfını daha (animasyon, bina görselleri, ayarlar, dil, yazı tipleri, güncelleme denetimi) çalıştırır. JDK 21 yeterlidir. |
+| `.\run_preview.bat --check` | LibGDX ile on altı oyun içi görüntü üretir (`build/view0.png` – `build/view15.png`). |
 | `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |
 | `.\package_windows.ps1` | JDK 21 içindeki `jpackage` ile `build/windows/YuggLord/YuggLord.exe` ve çalışma dosyalarını üretir. |
 | `./package_macos.sh` | macOS üzerinde `jpackage`, `codesign` ve `hdiutil` ile `YuggLord.app` ve `YuggLord-macOS-<arch>.dmg` üretir (`--arch arm64` veya `--arch x64`). |

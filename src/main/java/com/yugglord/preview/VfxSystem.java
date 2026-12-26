@@ -263,7 +263,7 @@ final class VfxSystem {
                     if (amt > 0 && item > RESOURCE_NONE && item < MAX_ITEM_TYPES) {
                         spawnFloat(x, y - 0.45f, "+" + amt + " " + getResourceDisplayName(item), Playfield.GOLD, 1.55f);
                     }
-                    if (extra == Sites.FOUNDRY) {
+                    if (extra == Sites.FOUNDRY || extra == Sites.WORKSHOP) {
                         spawnSparkBurst(x + 0.12f, y - 0.58f, 6, COLOR_EMBER, 0.9f, false);
                         spawn(x + 0.12f, y - 0.62f, range(-0.2f, 0.25f), range(-1.1f, -0.65f), -0.15f,
                                 1.15f, 0.30f, 0.92f, 0.68f, COLOR_SMOKE, SHAPE_SMOKE, false);
@@ -607,7 +607,7 @@ final class VfxSystem {
                 case UnitAnimator.WORK_GATHER -> spawnDustBurst(x, y, 1, COLOR_DUST_DIRT, true);
                 case UnitAnimator.WORK_SPEAR -> spawnDustBurst(x, y, 2, COLOR_DUST_DIRT, true);
                 default -> {
-                    if (on == Sites.FOUNDRY) spawnSparkBurst(x, y - 0.12f, 4, COLOR_EMBER, 0.75f, true);
+                    if (on == Sites.FOUNDRY || on == Sites.WORKSHOP) spawnSparkBurst(x, y - 0.12f, 4, COLOR_EMBER, 0.75f, true);
                     else if (on == Sites.CUTTER) spawnDustBurst(x, y, 2, COLOR_DUST_BASALT, true);
                 }
             }

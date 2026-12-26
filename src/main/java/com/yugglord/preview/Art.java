@@ -8,13 +8,14 @@ import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import com.badlogic.gdx.Gdx;
+import com.yugglord.world.Sites;
 import com.yugglord.world.TileConstants;
 import java.io.IOException;
 
 /** One nearest-neighbour atlas. Rasterize Turkish UI glyphs once at launch. */
 final class Art {
     static final int SMALL = 0, BODY = 1, HEADER = 2, TITLE = 3;
-    final TextureRegion[] goods = new TextureRegion[TileConstants.MAX_ITEM_TYPES], sites = new TextureRegion[7],
+    final TextureRegion[] goods = new TextureRegion[TileConstants.MAX_ITEM_TYPES], sites = new TextureRegion[Sites.NAMES.length],
             mines = new TextureRegion[7], stores = new TextureRegion[4],
             lords = new TextureRegion[3],
             dirts = new TextureRegion[3], stones = new TextureRegion[3],
@@ -22,13 +23,22 @@ final class Art {
     /** İş pozları: [UnitAnimator iş türü][kare]. */
     final TextureRegion[][] yuggWork = new TextureRegion[5][4];
     /** Yürüyüş kareleri [görünüm][kare]; görünüm: 0 yan (sağa bakar), 1 ön, 2 arka. */
-    final TextureRegion[][] yugg = new TextureRegion[3][4], rider = new TextureRegion[3][1],
+    final TextureRegion[][] yugg = new TextureRegion[3][4],
             lizard = new TextureRegion[3][4], beetle = new TextureRegion[3][4];
+    /** İri hayvanlar: [boğa, ayı][yan, ön, arka][kare]. */
+    static final int BEAST_CELL = 96, BEAST_BASELINE = 92;
+    final TextureRegion[][][] beasts = new TextureRegion[2][3][4];
     /** İnşaat aşamaları [yapı][aşama]; BuildingArt üretir. */
-    final TextureRegion[][] siteStages = new TextureRegion[7][BuildingArt.STAGES];
+    final TextureRegion[][] siteStages = new TextureRegion[Sites.NAMES.length][BuildingArt.STAGES];
+    /** Bahçe ekinleri [Gardens.CROPS sırası][filiz, yarım, olgun] ve toprak: sıradan, bereketli. */
+    final TextureRegion[][] crops = new TextureRegion[3][3];
+    final TextureRegion[] soil = new TextureRegion[2];
+    /** Ahır [seviye], inşaat aşamaları, ağıl zemini ve çit parçaları. */
+    final TextureRegion[] barn = new TextureRegion[4], barnStages = new TextureRegion[BuildingArt.STAGES];
+    final TextureRegion penFloor, fence, fenceSide, gate;
     final TextureRegion[] storeStages = new TextureRegion[BuildingArt.STAGES], mineStages = new TextureRegion[BuildingArt.STAGES],
             flames = new TextureRegion[BuildingArt.FLAMES], saws = new TextureRegion[BuildingArt.SAWS];
-    static final int UNIT_CELL = 64, UNIT_BASELINE = 61, RIDER_HEIGHT = 48;
+    static final int UNIT_CELL = 64, UNIT_BASELINE = 61;
     final TextureRegion yuggIcon;
     final TextureRegion[][] stoneEdges = new TextureRegion[2][16];
     final TextureRegion white, dirt, stone, cave, altar, glow, smokePuff, spark, buildingPad, contactShadow,
@@ -93,24 +103,6 @@ final class Art {
         for (int s = 0; s < into.length; s++) into[s] = add(BuildingArt.construction(full, s, embers), full.getWidth(), full.getHeight());
     }
 
-    private static final String TURKISH_LETTERS = "ÇĞİÖŞÜçğıöşüâîû";
-    static final String EXTRA_GLYPHS = "ÇĞİÖŞÜçğıöşüâîû•×→–";
-
-    private static Font pickFont(int size, String fallbackFamily, String... families) {
-        String[] available = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
-        for (String family : families) {
-            for (String name : available) {
-                if (name.equalsIgnoreCase(family)) {
-                    Font candidate = new Font(name, Font.BOLD, size);
-                    if (candidate.canDisplayUpTo(TURKISH_LETTERS) == -1) {
-                        return candidate;
-                    }
-                }
-            }
-        }
-        return new Font(fallbackFamily, Font.BOLD, size);
-    }
-
     Art() throws IOException {
         texture = new Texture(2048,2048,Pixmap.Format.RGBA8888);
         white = region(2,2);
@@ -138,11 +130,26 @@ final class Art {
         goods[TileConstants.ITEM_BRONZE] = add(tint(ingotImg, 0.85f, 0.56f, 0.28f), 24, 24);
         goods[TileConstants.ITEM_STEEL] = add(tint(ingotImg, 0.72f, 0.82f, 0.94f), 24, 24);
         goods[TileConstants.ITEM_ANCIENT_ALLOY] = add(tint(ingotImg, 0.88f, 0.65f, 1.0f), 24, 24);
-        String[] buildings = {"house","temple","smelter","mason","dump","farm","still"};
-        for(int i=0;i<sites.length;i++) sites[i] = add(buildings[i]);
+        String[] crafted = {"tools","harness","beam","monument","runecore"};
+        for(int k=0;k<crafted.length;k++) goods[TileConstants.ITEM_TOOLS+k]=add(crafted[k]+"_24");
+        String[] farmed = {"fibershroom","calmshroom","fiber","pulp","cloth","chitin","hide","huntgear"};
+        for(int k=0;k<farmed.length;k++) goods[TileConstants.ITEM_FIBER_MUSHROOM+k]=add(farmed[k]+"_24");
+        BufferedImage cropSheet = load("crops");
+        for(int c=0;c<3;c++) for(int s=0;s<3;s++) crops[c][s]=add(cropSheet.getSubimage(s*48,c*48,48,48),48,48);
+        for(int i=0;i<2;i++) soil[i]=add(makeSoil(i==1),32,32);
+        String[] buildings = {"house","temple","smelter","mason","dump",null,"still","workshop","weaver",null}; // null: eski mantar bağı
+        for(int i=0;i<sites.length;i++) if(buildings[i]!=null) sites[i] = add(buildings[i]);
+        BufferedImage barnSheet = load("barn");
+        for(int i=1;i<=3;i++) barn[i]=add(barnSheet.getSubimage((i-1)*144,0,144,144),144,144);
+        for(int s=0;s<BuildingArt.STAGES;s++) barnStages[s]=add(BuildingArt.construction(barnSheet.getSubimage(0,0,144,144),s,new int[0][]),144,144);
+        sites[Sites.BARN] = new TextureRegion(texture,barn[1].getRegionX()+28,barn[1].getRegionY()+56,88,88);
+        penFloor = add(makePen(),64,64);
+        fence = add(makeFence(false),48,22);
+        gate = add(makeFence(true),48,22);
+        fenceSide = add(makeFenceSide(),8,48);
         for(int i=1;i<=6;i++) mines[i]=add("mine_lvl"+i);
         for(int i=1;i<=3;i++) stores[i]=add("storage_lvl"+i);
-        for(int i=0;i<sites.length;i++) stages(siteStages[i],buildings[i],BuildingArt.EMBERS[i]);
+        for(int i=0;i<sites.length;i++) if(buildings[i]!=null) stages(siteStages[i],buildings[i],BuildingArt.EMBERS[i]);
         stages(storeStages,"storage_lvl1",new int[0][]);
         stages(mineStages,"mine_lvl1",new int[0][]);
         for(int i=0;i<flames.length;i++) flames[i]=add(BuildingArt.flame(i),BuildingArt.FLAME_W,BuildingArt.FLAME_H);
@@ -155,10 +162,18 @@ final class Art {
             lizard[0][i]=cell(fauna,i,0,UNIT_CELL);
             beetle[0][i]=cell(fauna,i,1,UNIT_CELL);
         }
-        for(int v=0;v<3;v++)rider[v][0]=cell(people,1,v,RIDER_HEIGHT);
         for(int v=1;v<3;v++)for(int i=0;i<2;i++){
             lizard[v][i]=lizard[v][i+2]=cell(fauna,(v-1)*2+i,2,UNIT_CELL);
             beetle[v][i]=beetle[v][i+2]=cell(fauna,(v-1)*2+i,3,UNIT_CELL);
+        }
+        String[] big = {"bull","bear"};
+        for(int b=0;b<2;b++){
+            BufferedImage sheetOf = load(big[b]);
+            for(int i=0;i<4;i++){
+                beasts[b][0][i]=add(sheetOf.getSubimage(i*BEAST_CELL,0,BEAST_CELL,BEAST_CELL),BEAST_CELL,BEAST_CELL);
+                TextureRegion turned=add(sheetOf.getSubimage(i*BEAST_CELL,BEAST_CELL,BEAST_CELL,BEAST_CELL),BEAST_CELL,BEAST_CELL);
+                beasts[b][1+i/2][i%2]=beasts[b][1+i/2][i%2+2]=turned;
+            }
         }
         yuggIcon = add(people.getSubimage(UNIT_CELL+9,UNIT_CELL+15,47,47),47,47);
         BufferedImage portraits = load("lords");
@@ -287,10 +302,11 @@ final class Art {
         faunaLairPacified = add(makeLairSprite(false),48,48);
         richVeinOverlay = add(makeRichVeinSprite(),36,36);
         pen.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        makeFont(SMALL, pickFont(13, Font.SANS_SERIF, "Segoe UI", "Helvetica Neue", "Arial", Font.SANS_SERIF));
-        makeFont(BODY, pickFont(16, Font.SANS_SERIF, "Segoe UI", "Helvetica Neue", "Arial", Font.SANS_SERIF));
-        makeFont(HEADER, pickFont(23, Font.SERIF, "Georgia", "Times New Roman", Font.SERIF));
-        makeFont(TITLE, pickFont(56, Font.SERIF, "Georgia", "Times New Roman", Font.SERIF));
+        Font text = Fonts.load(Fonts.TEXT), heading = Fonts.load(Fonts.HEADING);
+        makeFont(SMALL, text.deriveFont(13f), text);
+        makeFont(BODY, text.deriveFont(16f), text);
+        makeFont(HEADER, heading.deriveFont(23f), text);
+        makeFont(TITLE, heading.deriveFont(56f), text);
         pen.dispose();
         Pixmap pix = new Pixmap(2048,2048,Pixmap.Format.RGBA8888);
         pix.setBlending(Pixmap.Blending.None);
@@ -302,6 +318,72 @@ final class Art {
         pix.dispose();
         sheet=null;
         pen=null;
+    }
+
+    /** Sürülmüş toprak: üç karık; bereketli toprak daha koyu ve yosunludur. */
+    private static BufferedImage makeSoil(boolean rich) {
+        BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        int[] ridge = rich ? new int[]{0x2a2018, 0x3b2c1f, 0x4a3a28, 0x35281c} : new int[]{0x33241a, 0x4a3324, 0x5d422d, 0x422e20};
+        for (int j = 0; j < 32; j++) for (int i = 0; i < 32; i++) {
+            int n = (i * 73856093 ^ j * 19349663) * 1274126177 >>> 24, wave = j + (i * 3 + n % 2 & 31) / 16;
+            int band = wave % 10, tone = band < 2 ? 0 : band < 4 ? 1 : band < 7 ? 2 : 3;
+            int rgb = ridge[n > 236 ? (tone + 1) % 4 : tone];
+            if (rich && n < 12) rgb = 0x4f6a3e;
+            if (i == 0 || j == 0) rgb = ridge[0];
+            img.setRGB(i, j, 0xff000000 | rgb);
+        }
+        return img;
+    }
+
+    /** Çiğnenmiş toprak ve saman. */
+    private static BufferedImage makePen() {
+        BufferedImage img = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        for (int j = 0; j < 64; j++) for (int i = 0; i < 64; i++) {
+            int n = ((i / 2) * 73856093 ^ (j / 2) * 19349663) * 1274126177 >>> 24;
+            img.setRGB(i, j, 0xff000000 | (n < 60 ? 0x4a3626 : n < 190 ? 0x553f2b : n < 246 ? 0x5e4730 : 0x3e2d20));
+        }
+        java.util.Random r = new java.util.Random(7);
+        for (int k = 0; k < 46; k++) {
+            int x = r.nextInt(58), y = r.nextInt(62), len = 3 + r.nextInt(4), slope = r.nextInt(3) - 1;
+            int c = new int[]{0xffb08a45, 0xff8f6f38, 0xffc9a45a}[r.nextInt(3)];
+            for (int q = 0; q < len; q++) img.setRGB(Math.min(63, x + q), Math.floorMod(y + slope * q / 2, 64), c);
+        }
+        return img;
+    }
+
+    private static final int FENCE_INK = 0xff1c1620, FENCE_DARK = 0xff5a3a22, FENCE_MID = 0xff8a5c32, FENCE_LIGHT = 0xffb07c46;
+
+    private static void beam(BufferedImage img, int x0, int y0, int w, int h, boolean post) {
+        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
+            boolean rim = i == 0 || j == 0 || i == w - 1 || j == h - 1;
+            int c = rim ? FENCE_INK : post ? (i == 1 || j == 1 ? FENCE_LIGHT : i == w - 2 ? FENCE_DARK : FENCE_MID)
+                    : j == 1 ? FENCE_LIGHT : j == h - 2 ? FENCE_DARK : FENCE_MID;
+            if (!rim && !post && (i * 7 + j * 13) % 23 == 0) c = FENCE_DARK;
+            img.setRGB(x0 + i, y0 + j, c);
+        }
+    }
+
+    /** Bir kare genişliğinde çit; kapıda kirişler çapraz bağlıdır. */
+    private static BufferedImage makeFence(boolean gate) {
+        BufferedImage img = new BufferedImage(48, 22, BufferedImage.TYPE_INT_ARGB);
+        beam(img, 0, 6, 48, 5, false);
+        beam(img, 0, 13, 48, 5, false);
+        if (gate) for (int i = 6; i < 42; i++) for (int k = -1; k <= 2; k++) {
+            int y = 17 - (i - 6) * 10 / 35 + k;
+            if (y > 5 && y < 19) img.setRGB(i, y, k == -1 || k == 2 ? FENCE_INK : FENCE_LIGHT);
+        }
+        beam(img, 0, 1, 7, 21, true);
+        beam(img, 41, 1, 7, 21, true);
+        if (!gate) beam(img, 21, 3, 6, 19, true);
+        return img;
+    }
+
+    private static BufferedImage makeFenceSide() {
+        BufferedImage img = new BufferedImage(8, 48, BufferedImage.TYPE_INT_ARGB);
+        beam(img, 1, 0, 6, 48, true);
+        beam(img, 0, 6, 8, 12, true);
+        beam(img, 0, 30, 8, 12, true);
+        return img;
     }
 
     private BufferedImage makeRuinSprite(boolean active) {
@@ -393,11 +475,9 @@ final class Art {
         return img;
     }
 
-    private void makeFont(int style,Font font) {
-        Font fallback = new Font(Font.SANS_SERIF, Font.BOLD, font.getSize());
-        String all = EXTRA_GLYPHS;
-        for(char c=32;c<127;c++) all+=c;
-        if (style==TITLE) all="YUG LORD";
+    private void makeFont(int style, Font font, Font text) {
+        Font fallback = text.deriveFont(font.getSize2D());
+        String all = style==TITLE ? "YUG LORD" : Fonts.glyphs();
         for(char c:all.toCharArray()){
             Font active = font.canDisplay(c) ? font : fallback;
             pen.setFont(active);

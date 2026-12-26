@@ -10,7 +10,7 @@ Oyun Java 21 ile yazılmıştır. [MapPreviewApp](src/main/java/com/yugglord/pre
 
 1. Oyun zamanını artırır. Her 20 adımda ihtiyaç göstergelerini, 600 adımda nüfus artışını değerlendirir.
 2. Maden kesintilerini günceller. Koloninin ortalama itaatine göre maden üretimi her adımda, iki adımda bir veya dört adımda bir ilerler.
-3. Mağara faunasını ve Yugg’ları günceller. İşçiler görevlerine göre yürür, üretir ve yük taşır.
+3. Bahçeleri, mağara hayvanlarını ve sürüleri, ardından işçileri ve taşıdıkları yükleri günceller.
 4. Kota dolmuşsa sunağın dönem sayaçlarını sıfırlar. Bir komşu bölge açar, hayvanları yerleştirir ve yeni kotayı hesaplar.
 
 ## Harita ve bellek düzeni
@@ -26,28 +26,61 @@ Oyun Java 21 ile yazılmıştır. [MapPreviewApp](src/main/java/com/yugglord/pre
 | `byte[] occupancyFlags` | Mağara, bina, depo ve sunak gibi kare bayrakları |
 | `int[] buildingEntities` | Yapı kimliği. Boş kare için `-1` kullanılır. |
 
-İşçi, tünel, stok ve yapı verileri özellik başına ayrı ilkel dizilerde saklanır. Her Yugg için ayrı bir Java nesnesi oluşturulmaz. Yeni bölge açmak gerektiğinde ek bellek ayrılır.
+İşçi, tünel, stok ve yapı verileri özellik başına ayrı ilkel dizilerde saklanır. Her Yugg için ayrı bir Java nesnesi oluşturulmaz. Yeni bölge açmak gibi işlemler gerektiğinde ek bellek ayırır.
 
 ## Koloni ve üretim
 
-[YuggColonyManager](src/main/java/com/yugglord/world/YuggColonyManager.java) en fazla 2.048 Yugg için konum, rol, hedef, sıkıştırılmış A* yol noktaları, binek bağlantısı, yük, maden ataması ve ihtiyaçları saklar. [Pathfinder](src/main/java/com/yugglord/world/Pathfinder.java) sıfır bellek tahsisiyle (ikili min-heap ve stamp tabanlı açık adresleme) 8-yönlü, köşe kesmeyen A* yol bulma çalıştırır; Yugg'lar ve evcil binekler binaların, mağaraların, sunak anıtının ve yüzey kayalarının etrafından dolaşır. Bir Yugg ayrıldığında görev, binek ve tünel sayaçları güncellenir, son etkin satır boşalan konuma taşınır. Bu yüzden dizi indeksi kalıcı kimlik olarak kullanılamaz.
+[YuggColonyManager](src/main/java/com/yugglord/world/YuggColonyManager.java) en fazla 2.048 Yugg için konum, rol, hedef, sıkıştırılmış A* yol noktaları, bahçe, yük, maden ataması ve ihtiyaçları saklar. [Pathfinder](src/main/java/com/yugglord/world/Pathfinder.java) sıfır bellek tahsisiyle (ikili min-heap ve stamp tabanlı açık adresleme) 8-yönlü, köşe kesmeyen A* yol bulma çalıştırır; Yugg'lar ve evcil hayvanlar binaların, mağaraların, sunak anıtının ve yüzey kayalarının etrafından dolaşır. Bir Yugg ayrıldığında görev, hayvan ve tünel bağlantıları güncellenir, son etkin satır boşalan konuma taşınır. Bu yüzden dizi indeksi kalıcı kimlik olarak kullanılamaz.
 
 - **Beslenme ve dinlenme.** Açlık 60’a ulaşınca Yugg fiziksel olarak yemek bulunan en yakın depoya yürür (önce et, yoksa mantar tüketir). Enerji 12’nin altına düşünce Yugg olduğu yerde donmak yerine en yakın tamamlanmış Konut binasına (yoksa sunak kampına) yürüyüp uyur. Konut başına 12 yatak eklenir ve konutta uyku enerjiyi hızla yeniler.
 - **İtaat ve sakinleşme.** Açlık, enerji ve barınma tatmini etkiler. Korku 45’e ulaştığında Yugg en yakın depodan merhem almaya veya tamamlanmış bir Tapınağa gidip dua etmeye yürür. İtaat 40’ın altında panik, 25’in altında kavga, 10’un altında kriz başlar.
-- **Fauna, avcılık ve fiziksel binekler.** [Fauna](src/main/java/com/yugglord/world/Fauna.java) mağara yakınındaki vahşi canlıları ve evcilleştirilmiş binekleri izler. Hayvana av veya evcilleştirme emri verildiğinde (veya Avcı/Bakıcı Yugg atandığında) Yugg fiziksel olarak hayvanın yanına yürür; avlanan 12 eti sırtında depoya taşır, evcilleştirme içinse depodan 6 mantar alıp hayvanı besler. Evcilleşen hayvan haritada gerçek bir binek varlığına dönüşür (**P** ile Binekler panelinden `Oto`, `Lojistik`, `Toplayıcı` veya `Dinlen` politikası seçilebilir), ışınlanmadan binicisine yürür; Taş böceği yük kapasitesini 40 birime çıkarırken Kaya kertenkelesi 25 birim yük ve +%45 yürüyüş hızı sağlar.
+- **Fauna ve avcılık.** [Fauna](src/main/java/com/yugglord/world/Fauna.java) vahşi canlıları, evcil sürüleri ve yük hayvanlarını izler. Av veya evcilleştirme emri verildiğinde (veya Avcı/Bakıcı Yugg atandığında) Yugg hayvanın yanına yürür; avlanan 12 eti sırtında taşır, evcilleştirme için depodan 6 mantar alır.
+- **İri hayvanlar.** Her bölgede bir kaya boğası (45 et, 8 post) ve bir mağara ayısı (35 et, 6 post) bulunur (`beast`). Yerleri bölge koordinatından hesaplanır ve gezinmeleri `g.rng` kullanmaz, böylece öteki rastgele olaylar değişmez. Av takımsız 160 adım sürer, avcıya 35 korku ekler ve 40 enerji götürür; depodan alınıp elde taşınan bir av takımı süreyi 60 adıma indirir ve harcanır. Takım yoksa avcı yalnızca emirle gider. Leş (`carcassMeat`, `carcassHide`) yerinde kalır, parça parça taşınır; yeni hayvan leş bittikten 7.200 adım sonra gelir.
+- **Ahır ve sürü.** Ahır 4 × 4 kare kaplar; `x, y` kapı karesidir ve önü boş kalır. Arka çit bir üst sıraya taştığı için o sırada da kaynak olamaz (`Sites.barnBlocked`). Hayvanlar çitin iç halkasında gezer. Bir öğün yem 600 adım yeter; aç hayvan büyümez ve yavrulamaz. Yavru 2.400 adımda yetişkin olur, tok bir çift 3.600 adımda yavrular. Posa 1, mantar 2 yem eder; bakıcı önce posayı kullanır. Böcek sürüsü eşiğe varınca bakıcı iki damızlık kalana kadar keser, hayvan başına 10 et ve 4 kitin çıkar.
+- **Kervan.** `YuggColonyManager.drive` kervancının adımlarını yürütür: ahırdaki en yakın boş kertenkeleyi alır, iple götürür (`leader`, `roped`), kaynaktan yükler, boşaltır ve iş kalmayınca ahıra döner. `chooseSource`, izin verilen maden ve depolar arasından diğer kervancıların payı düşülünce en çok malzemesi kalanı seçer. Kervancı acıkır veya görevden alınırsa yüklü hayvan yükünü en yakın depoya kendisi bırakır.
+- **Bahçe.** [Gardens](src/main/java/com/yugglord/world/Gardens.java) en fazla 32 bahçeyi, her birinin 2–8 karelik kenarlarını ve kare başına ekim durumunu tutar. Üzerinde kaya duran kare, kaya toplanana kadar ekilmez. `resize` bahçeyi genişletip daraltır, kalan yatakların ekinini korur. Çevresindeki çit yalnızca çizimdir, yürüyüşü engellemez. Bahçıvan eker, olgunu toplar ve yükü dolunca depoya götürür.
 
-[StorageManager](src/main/java/com/yugglord/world/StorageManager.java) en fazla 64 deponun ürün miktarını düz bir dizide saklar. Seviyelere göre temel depo kapasitesi 500, 1.500 ve 5.000 birimdir. İşçiler en yakın uygun depoyu kullanır ve `Game.stockLimit` toplam kapasiteye göre ürün başına hedef stok belirler. Tamamlanan bir yapı yıkılınca harcanan malzemenin yarısı, şantiye iptal edilince teslim edilmiş malzemenin tamamı iade edilir. İşlem, kalan depolarda iade ve iç stok için yeterli yer varsa uygulanır.
+[StorageManager](src/main/java/com/yugglord/world/StorageManager.java) en fazla 64 depo binasının ürün miktarını düz bir dizide saklar. Oyuncu başlangıçtaki `(35, 32)` deposuna ek olarak haritada yeni depolar inşa edebilir (`15` mermer ve `15` bazalt). Seviyelere göre depo başına kapasite 500, 1.500 ve 5.000 birimdir; yükseltmeler sırasıyla `20` ve `40` mermer/bazalt harcar. İşçiler, üretim binaları ve maden taşıyıcıları en yakın uygun depoyu kullanır. Her deponun `closedItems` bit maskesi hangi ürünleri kabul etmediğini tutar; yük bırakacak yer aranırken filtre gözetilir, uygun yer yoksa ürün kaybolmasın diye herhangi bir depo kullanılır. Filtreye uymayan stoku maden taşıyıcıları boş zamanlarında doğru depoya götürür. Deponun üçüncü seviyesi ayrıca 3 çelik kiriş ister. `Game.stockLimit` toplam koloni kapasitesine göre ürün başına hedef stok belirler. Yapılar, madenler ve (son kalan depo hariç) depolar yıkıldığında harcanan kaynağın %50'si iade edilir; yıkılan deponun stoku kalan depolara aktarılır.
 
-[Sites](src/main/java/com/yugglord/world/Sites.java) konum, tarif, şantiye ilerlemesi, duraklatma durumu ve cüruf miktarını tutar. Yeni kurulan yapılar, madenler ve ek depolar önce şantiye olarak yerleşir; Yugg'lar depolardan mermer ve bazalt taşıyıp inşa çalışmasını bitirene kadar yapı etkinleşmez. Üretim işçileri tamamlanmış uygun yapılar arasında sırayla dolaşır; depodan girdiyi alır, yapıda 40 adım çalışır ve çıktıyı depoya taşırlar.
+[Sites](src/main/java/com/yugglord/world/Sites.java) konum, tarif, şantiye ilerlemesi, duraklatma durumu ve cüruf miktarını tutar. Yeni kurulan yapılar, madenler ve ek depolar önce şantiye olarak yerleşir; Yugg'lar depolardan mermer ve bazalt taşıyıp inşa çalışmasını bitirene kadar yapı etkinleşmez. Üretim işçileri tamamlanmış uygun yapılardan önceliği yüksek olanı seçer, eşit öncelikte sırayla dolaşır. `Sites.target` stok hedefidir: ürün o sayıya ulaşınca yapı durur; yeni Atölye 20 hedefiyle başlar. `Sites.chainState` bir ürünün üretilememe nedenini verir; Zincir ekranı bunu kullanır. İşçi depodan girdiyi alır, yapıda tarifin süresi kadar çalışır ve çıktıyı depoya taşırlar.
 
-| Yapı | Girdi | Çıktı |
-|---|---|---|
-| Dökümhane | 4 bakır ve 1 yakıt | 2 saf bakır ve cüruf |
-| Taş atölyesi | 4 bazalt | 2 bazalt blok, Taşata ile 3 |
-| İmbik | 4 mantar | Seçime göre 2 likör, merhem veya biyoyakıt. Morya ile 3. |
-| Mantar bağı | Kayalık veya mağara yakınında boş kare | 6 mantar, çift hasatla 12 |
+| Yapı | Girdi | Yakıt | Çıktı | Süre (adım) |
+|---|---|---:|---|---:|
+| Dökümhane S1 | 4 bakır | 1 | 2 saf bakır | 65 |
+| Dökümhane S1 | 2 bakır, 2 kalay | 1 | 2 bronz | 105 |
+| Dökümhane S2 | 2 demir, 2 kömür | 1 | 2 çelik | 140 |
+| Dökümhane S3 | 2 bramit, 2 ramtin | 2 | 2 kadim alaşım | 185 |
+| Taş atölyesi | 4 bazalt | – | 2 bazalt blok | 65 |
+| İmbik | 4 mantar | – | Seçime göre 2 likör, merhem veya biyoyakıt | 65 (merhem 100) |
+| Atölye | 2 saf bakır, 1 bazalt blok | – | 2 alet takımı | 85 |
+| Atölye | 2 bronz, 1 saf bakır | – | 1 koşum | 110 |
+| Atölye | 2 çelik, 1 bazalt blok | – | 1 çelik kiriş | 110 |
+| Atölye | 3 bazalt blok, 2 mermer | – | 1 oyma anıt taşı | 85 |
+| Atölye | 2 likör, 1 merhem | – | 1 mantar özütü | 85 |
+| Atölye | 1 kadim alaşım, 1 mantar özütü | – | 1 rünlü çekirdek | 160 |
+| Atölye | 2 kitin, 1 post | – | 1 av takımı | 85 |
+| Dokuma tezgâhı | 4 lif mantarı | – | 3 lif, 4 posa | 70 |
+| Dokuma tezgâhı | 4 lif | – | 2 kumaş | 90 |
 
-Dökümhane normalde dört birim cüruf birikince durur. Korhan eritme başına iki birim, diğer Lord’lar bir birim cüruf çıkarır. Lütuflar kapasiteyi ve cüruf miktarını değiştirebilir. Yugg’lar biriken cürufu tamamlanmış atık sahalarına taşır.
+Yakıt olarak kömür veya biyoyakıt kullanılır; ikisi de yoksa dökümhane durur. Dökümhanenin S2 yükseltmesi 25, S3 yükseltmesi 50 mermer ve aynı miktarda bazalt harcar. Her eritme 1 cüruf bırakır. Konut yükseltmesi 8 kumaş, sonra 12 kumaş ve 4 post ister; her kat 6 yatak (Taşata'da 9) ekler. Ahır yükseltmesi 20 mermer, 20 bazalt ve 4 kumaş; sonra 35 mermer, 35 bazalt, 6 kumaş ve 8 kitin ister.
+
+Atölye ürünlerinin kullanımı:
+
+- **Alet takımı** toplayıcı ve madencide 2.400 adımlık ömür verir. Toplama süresini yarıya indirir, yükü 5 artırır, madenciyi %50 hızlandırır.
+- **Koşum** kaya kertenkelesinin yükünü 15 artırır.
+- **Çelik kiriş** maden S5 (2), maden S6 (4) ve depo S3 (3) yükseltmesinde harcanır.
+- **Oyma anıt taşı** tapınağı S2 (4) ve S3'e (8) çıkarır; her kat itaati ve anıt kotası puanını artırır.
+- **Av takımı** iri hayvan avında harcanır.
+- **Mantar özütü** korkmuş Yugg'ı sakinleştirir; yalnızca sunudan artan özüt kullanılır.
+
+Tablo temel değerleri gösterir. Lord seçimi ve lütuflar bunları değiştirir:
+
+- **Korhan:** Dökümhane daha hızlı çalışır (44, 72, 96 ve 125 adım), her eritme 2 cüruf bırakır.
+- **Taşata:** Taş atölyesi 3 blok verir.
+- **Morya:** İmbik 3 ürün verir ve daha hızlı çalışır (48 adım, merhem 80). Bahçelerin verimi %50 artar.
+- **Lütuflar:** Çift Hasat lütfu bahçe verimini ve av etini artırır. Diğer lütuflar [Blessings](src/main/java/com/yugglord/world/Blessings.java) içindedir.
+
+Dört birim cüruf birikince dökümhane tıkanır ve durur; Yüksek Fırınlar lütfu bu sınırı altıya çıkarır. Biriken cüruf uzaktan silinmez; Yugg'lar tarafından dökümhaneden sırtlanıp tamamlanmış bir Atık Sahasına fiziksel olarak taşınır.
 
 ## Maden ve taşıma
 
@@ -64,20 +97,44 @@ Dökümhane normalde dört birim cüruf birikince durur. Korhan eritme başına 
 
 İkinci seviyeden itibaren çalışan madenlerde gaz sızıntısı, magma cebi veya su baskını üretimi geçici olarak durdurabilir. Merhem gaz kesintisini sekiz saniyeden bir saniyeye indirir.
 
-Maden taşıyıcıları iç rezervden yük alıp uygun depoya yürür. Binekler ve lütuflar taşıma kapasitesini değiştirir. Maden yıkımında iç rezerv ve iade kalan depolara aktarılır.
+Cevheri depoya maden taşıyıcıları götürür. Taşıyıcı, rezervinde taşınacak cevher bulunan en yakın madene yürür, yükünü alır ve uygun depoya bırakır.
+
+| Taşıma | Temel yük sınırı | Yürüyüş hızı |
+|---|---:|---|
+| Yaya Yugg | 10 | Normal |
+| Kervancı ve kertenkelesi | 25, koşumla 40 | Normal |
+
+Hızlı Hayvanlar lütfu hayvan yükünü 10 birim, hızını %35 artırır. Güçlü Taşıyıcılar lütfu bütün yük sınırlarını %60, yürüyüş hızını %15 artırır.
+
+`Game.nextOre` depodaki miktarı yetersiz olan sunu cevherlerine öncelik verir; sonra depoda 30'un altına düşen cevher, sonra madende en çok biriken gelir. Çevresi binayla kapanan Yugg `escapeEnclosure` ile en yakın açık kareye çıkar.
 
 ## Sunu ve kayıt
 
-[DivineDemand](src/main/java/com/yugglord/world/DivineDemand.java) Lord seçimine ve [CentralAltar](src/main/java/com/yugglord/world/CentralAltar.java) üzerindeki tamamlanan dönem sayısına göre kotaları belirler. Sunak taşıyıcıları yeni yük alırken yoldaki miktarı düşer. Teslim anında kota yeniden kontrol edilir. Artan yük depoya döner. [Oyun kılavuzu](README.md#ilk-sunudan-yükselişe) başlangıç kotalarını gösterir.
+[DivineDemand](src/main/java/com/yugglord/world/DivineDemand.java) Lord seçimine ve [CentralAltar](src/main/java/com/yugglord/world/CentralAltar.java) üzerindeki tamamlanan dönem sayısına göre kotaları belirler. Sunak taşıyıcıları yeni yük alırken yoldaki miktarı düşer. Teslim anında kota yeniden kontrol edilir. Artan yük depoya döner.
 
-Başlangıç adımı ve ipucu tercihi koloninin kaydında tutulur. `Guide` ilk işlenmiş ürünün teslimini sunaktaki ürün sayacından doğrular. İkinci sunuda bir engel beş oyun saniyesi sürerse arayüz bir ipucu gösterir. İpucuna tıklamak ilgili paneli açıp seçeneği vurgular.
+| Sunu | Korhan | Taşata | Morya |
+|---:|---|---|---|
+| 1 | 40 bakır | 40 mermer | 40 mantar |
+| 2 | 40 saf bakır, 55 bazalt | 54 bazalt blok, 70 mermer, 3 yapı | 110 likör, 120 mantar, 1 kurban |
+| 3 | 80 kömür, 75 saf bakır | 80 kömür, 105 bazalt blok, 125 mermer, 5 yapı | 175 kömür, 220 likör, 70 merhem, 2 kurban |
+| 4 | 72 bronz, 85 kalay, 120 bazalt | 105 kalay, 135 bazalt blok, 8 anıt taşı, 185 mermer, 7 yapı | 240 kalay, 340 likör, 270 bazalt, 2 kurban |
+| 5 | 70 çelik, 6 çelik kiriş, 120 demir, 160 bazalt | 135 bramit, 180 bazalt blok, 12 anıt taşı, 250 mermer, 10 yapı | 310 bramit, 420 likör, 12 özüt, 125 merhem, 3 kurban |
+| 6 | 60 kadim alaşım, 5 rünlü çekirdek, 140 ramtin, 210 bazalt | 165 ramtin, 240 bazalt blok, 18 anıt taşı, 320 mermer, 14 yapı | 380 ramtin, 560 likör, 20 özüt, 420 bazalt, 4 kurban |
+
+Yapı kotasında tamamlanmış her yapı bir, her tapınak iki sayılır, tapınağın her ek katı iki puan daha verir. Lord öfkelenirse ek kurban isteyebilir.
 
 [GameSave](src/main/java/com/yugglord/world/GameSave.java) önce geçici bir dosya yazar. Dosya sistemi destekliyorsa kaydı atomik olarak değiştirir. Okuma sırasında sınıf, nesne sayısı, dizi uzunluğu, derinlik ve boyut sınırları uygulanır. Dünya, rastgele sayı üreteci, hareket hâlindeki yükler ve işçiler kayda dahildir. Kamera, menü ve hız ayarı uygulama katmanında kalır.
+
+[SaveSlots](src/main/java/com/yugglord/world/SaveSlots.java) üç elle kayıt yuvasını, otomatik kaydı ve bir önceki koloninin otomatik kaydını tutar. Koloniler `Game.seed` ile ayırt edilir. Windows paketinde kayıtlar `%APPDATA%\YuggLord\saves` klasöründedir; oyun açılırken `YuggLord.exe` yanındaki eski `saves` klasöründen eksik dosyalar kopyalanır, var olanların üzerine yazılmaz.
+
+`Game.random(lord)` her yeni oyunda farklı bir tohum seçer. `WorldGrid.hasFairStart()` sunağın çevresinde dört temel kaynaktan yeterince bulunmayan veya merkezi çoğunlukla kayalık olan haritaları eler. `new Game(lord)` testler ve ekran görüntüleri için sabit haritayı kullanır.
+
+Yıkım, tarif değişimi ve harabe ödülü depolara tamamen sığmıyorsa işlem yapılmaz ve oyuncuya gereken yer söylenir. Kan Mucizesi sırasında sabır yarı hızda azalır.
 
 ## Görüntü ve ses
 
 [Art](src/main/java/com/yugglord/preview/Art.java) Türkçe karakterleri ve tüm karanlık fantezi piksel sanat dokularını açılışta 2.048 × 2.048 piksellik tek bir atlasa yerleştirir:
-- **Yapılar ve birimler:** Merkez altın sunak (`128 × 128`), 6 seviyeli maden binaları (`128 × 128` doku; haritada Seviye 1–2, 3–4 ve 5–6 için kademeli ölçek), 3 seviyeli depo (`64 × 64`), 7 koloni/üretim yapısı (`80 × 80`), 2'şer karelik taş böceği / kaya kertenkelesi animasyonları (`64 × 64`), 4 karelik Yugg yürüyüş şeridi (`24 × 24`) ve 17 cevher/ürün simgesi.
+- **Yapılar ve birimler:** Merkez altın sunak (`128 × 128`), 6 seviyeli maden binaları (`128 × 128` doku; haritada Seviye 1–2, 3–4 ve 5–6 için kademeli ölçek), 3 seviyeli depo (`64 × 64`), 9 koloni/üretim yapısı (`80 × 80`), 3 seviyeli ahır (`144 × 144`), iri hayvanlar (`96 × 96`), 2'şer karelik taş böceği / kaya kertenkelesi animasyonları (`64 × 64`), 4 karelik Yugg yürüyüş şeridi (`24 × 24`) ve 30 cevher/ürün simgesi.
 - **Çoklu zemin, 3/4 kaya geçişleri ve yaşayan zemin:** Harita mantığında `TERRAIN_DIRT` (`Toprak`) ve `TERRAIN_STONE` (`Kayalık`) tekil kalırken, [Playfield](src/main/java/com/yugglord/preview/Playfield.java) ek bellek kullanmadan deterministik koordinat karmasıyla **3 dikişsiz toprak** ve **3 dikişsiz kayalık** varyasyonu seçer. Kayalıkların toprakla buluştuğu sınırlarda 16'lı bitmask (`2` varyasyon + `4` iç köşe, `stone_edges.png`) ile köşeler yuvarlatılır, güney kenarlarına hafif `3/4` kaya yamacı ve gölge düşürülür. Boş arazi karelerine kuru dağ otları ve yosun kümeleri (`ground_foliage.png`) serpiştirilir; kareye bina kurulduğunda bu detaylar otomatik gizlenir.
 
-Sunak tek bir karede etkileşim alır, çizimi dört kare genişliğindedir. Yugg’lar dikey konumlarına göre sunağın arkasında veya önünde çizilir. Isı katmanı Yugg ve ocak yoğunluğunu, lojistik katmanı hareketli yükleri, tehlike katmanı krizleri ve faunayı gösterir. Verim katmanı çalışanların itaatini ve etkin üretim noktalarını görselleştirir. [Görsel ve ses rehberi](assets/ART.md) tüm doku gruplarını ve ses üretim komutunu açıklar.
+Sunak tek bir karede etkileşim alır, çizimi dört kare genişliğindedir. Yugg’lar dikey konumlarına göre sunağın arkasında veya önünde çizilir. Isı katmanı Yugg ve ocak yoğunluğunu, lojistik katmanı yük taşıyan işçileri, tehlike katmanı krizleri ve faunayı gösterir. Verim katmanı çalışanların itaatini ve etkin üretim noktalarını görselleştirir. [Görsel ve ses rehberi](assets/ART.md) tüm doku gruplarını ve ses üretim komutunu açıklar.

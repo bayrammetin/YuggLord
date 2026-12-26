@@ -78,6 +78,12 @@ public final class MineManager implements java.io.Serializable {
     private int buildDiscountPct;
     private int upgradeDiscountPct;
 
+    /** Kervanın uğramayacağı madenler. */
+    private boolean[] caravanOff = new boolean[MAX_MINES];
+
+    public boolean allowsCaravan(int m) { return !caravanOff[m]; }
+    public void toggleCaravan(int m) { if (m >= 0 && m < mineCount) caravanOff[m] = !caravanOff[m]; }
+
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
         if (internalReserves == null) {
@@ -91,6 +97,7 @@ public final class MineManager implements java.io.Serializable {
             }
             internalReserves = migrated;
         }
+        if (caravanOff == null || caravanOff.length != MAX_MINES) caravanOff = new boolean[MAX_MINES];
         if (paidCost == null || paidCost.length != MAX_MINES) paidCost = new short[MAX_MINES];
         buildDiscountPct = Math.max(0, Math.min(75, buildDiscountPct));
         upgradeDiscountPct = Math.max(0, Math.min(75, upgradeDiscountPct));
@@ -184,6 +191,11 @@ public final class MineManager implements java.io.Serializable {
 
     public static int getBuildMineBasaltCost() {
         return 15;
+    }
+
+    /** Derin katlar (S5 ve S6) çelik kirişle desteklenir. */
+    public static int getUpgradeBeamCost(byte currentLevel) {
+        return currentLevel == 5 ? 4 : currentLevel == 4 ? 2 : 0;
     }
 
     public static int getUpgradeMineBasaltCost(byte currentLevel) {
@@ -280,47 +292,25 @@ public final class MineManager implements java.io.Serializable {
     /**
      * Belirtilen slottaki Maden binasını yıkar, mağarayı tekrar doğal mağara haline döndürür,
      * içindeki işçileri boşta durumuna çıkarır ve harcanan kaynakların %50'sini en yakın depoya iade eder.
+     * Rezerv ve iade depolara sığmıyorsa hiçbir şey yapmadan false döner.
      */
     public boolean demolishMine(Game g, int mineSlot) {
         if (mineSlot < 0 || mineSlot >= mineCount) {
             return false;
         }
+        if (g.store.getTotalRemainingSpaceAcrossAll() < demolishSpaceNeeded(mineSlot)) {
+            return false;
+        }
         int wx = worldX[mineSlot];
         int wy = worldY[mineSlot];
-        byte lvl = levels[mineSlot];
-        int openTunnels = unlockedTunnelCounts[mineSlot];
+        int[] refund = demolishRefunds(mineSlot);
+        int refundMarble = refund[0], refundBasalt = refund[1], refundCopper = refund[2];
 
-        // Harcanan inşa, seviye yükseltmesi ve tünel maliyetlerinin iadesini hesapla.
-        boolean wasBuilt = built[mineSlot];
-        int refundMarble;
-        int refundBasalt;
-        int copperInvested = 0;
-        if (wasBuilt) {
-            int buildCost = paidCost(mineSlot);
-            int marbleInvested = buildCost;
-            int basaltInvested = buildCost;
-            for (byte l = 1; l < lvl; l++) {
-                basaltInvested += getEffectiveUpgradeBasaltCost(l);
-                copperInvested += getEffectiveUpgradeCopperCost(l);
-            }
-            for (int t = 1; t < openTunnels; t++) {
-                int tunCost = getEffectiveUnlockTunnelCost(t);
-                copperInvested += tunCost;
-                marbleInvested += tunCost;
-            }
-            refundMarble = marbleInvested / 2;
-            refundBasalt = basaltInvested / 2;
-        } else {
-            int buildCost = paidCost(mineSlot);
-            refundMarble = Math.max(0, buildCost - marbleNeed[mineSlot]);
-            refundBasalt = Math.max(0, buildCost - basaltNeed[mineSlot]);
-        }
-        int refundCopper = copperInvested / 2;
-        int returned = totalReserveStored[mineSlot] + refundMarble + refundBasalt + refundCopper;
-        if (!g.canStoreReturnedItems(returned, g.store.getTotalRemainingSpaceAcrossAll(), wx, wy)) return false;
-
+        // İçerideki veya yoldaki madencileri boşta durumuna çıkar ve diğer maden indekslerini kaydır
         int last = mineCount - 1;
         g.people.onMineDemolished(this, mineSlot, last);
+
+        // Maden iç rezervindeki cevherleri en yakın depolara aktar
         int resBase = mineSlot * MAX_ITEM_TYPES;
         for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
             int amt = internalReserves[resBase + k];
@@ -347,6 +337,7 @@ public final class MineManager implements java.io.Serializable {
             basaltNeed[mineSlot] = basaltNeed[last];
             workNeed[mineSlot] = workNeed[last];
             paidCost[mineSlot] = paidCost[last];
+            caravanOff[mineSlot] = caravanOff[last];
 
             int dstTunnelBase = mineSlot * MAX_TUNNELS_PER_MINE;
             int srcTunnelBase = last * MAX_TUNNELS_PER_MINE;
@@ -386,6 +377,7 @@ public final class MineManager implements java.io.Serializable {
         basaltNeed[last] = 0;
         workNeed[last] = 0;
         paidCost[last] = 0;
+        caravanOff[last] = false;
 
         g.onMineSwapRemoved(mineSlot, last);
         if (refundMarble > 0) {
@@ -401,6 +393,30 @@ public final class MineManager implements java.io.Serializable {
             g.emit(WorldEvents.EVT_DELIVERY, wx + 0.5f, wy + 0.5f, RESOURCE_COPPER, refundCopper, 0);
         }
         return true;
+    }
+
+    /** Yıkımda dönecek mermer, bazalt ve bakır (inşa, seviye yükseltmeleri ve tüneller). */
+    private int[] demolishRefunds(int mineSlot) {
+        int marble = paidCost(mineSlot), basalt = marble, copper = 0;
+        if (!built[mineSlot]) {
+            return new int[]{Math.max(0, marble - marbleNeed[mineSlot]), Math.max(0, basalt - basaltNeed[mineSlot]), 0};
+        }
+        for (byte l = 1; l < levels[mineSlot]; l++) {
+            basalt += getEffectiveUpgradeBasaltCost(l);
+            copper += getEffectiveUpgradeCopperCost(l);
+        }
+        for (int t = 1; t < unlockedTunnelCounts[mineSlot]; t++) {
+            int tunCost = getEffectiveUnlockTunnelCost(t);
+            copper += tunCost;
+            marble += tunCost;
+        }
+        return new int[]{marble / 2, basalt / 2, copper / 2};
+    }
+
+    /** Yıkımda depolara gidecek toplam miktar: maden rezervi ve iade. */
+    public int demolishSpaceNeeded(int mineSlot) {
+        int[] refund = demolishRefunds(mineSlot);
+        return getTotalReserveInMine(mineSlot) + refund[0] + refund[1] + refund[2];
     }
 
     private int paidCost(int mineSlot) {
@@ -446,12 +462,15 @@ public final class MineManager implements java.io.Serializable {
         if (currentLvl >= MINE_MAX_LEVEL) {
             return false;
         }
+        int beams = getUpgradeBeamCost(currentLvl);
         if (storageManager != null) {
+            if (beams > 0 && !storageManager.hasEnoughAcrossAll(ITEM_STEEL_BEAM, beams)) return false;
             int basaltCost = getEffectiveUpgradeBasaltCost(currentLvl);
             int copperCost = getEffectiveUpgradeCopperCost(currentLvl);
             if (!storageManager.consumeResourcesAcrossAll(RESOURCE_BASALT, basaltCost, RESOURCE_COPPER, copperCost)) {
                 return false;
             }
+            if (beams > 0) storageManager.withdrawAcrossAll(ITEM_STEEL_BEAM, beams);
         }
         levels[mineSlot] = (byte) (currentLvl + 1);
         return true;
@@ -556,6 +575,18 @@ public final class MineManager implements java.io.Serializable {
         updateTick(downtime, lord, miracleActive, time, deepDrills, null);
     }
 
+    /** Tünelde alet takımıyla çalışan madenci sayısı; her tick yeniden sayılır. */
+    private transient int[] tunnelTooled;
+
+    void clearTooled() {
+        if (tunnelTooled == null) tunnelTooled = new int[tunnelInsideWorkers.length];
+        else java.util.Arrays.fill(tunnelTooled, 0);
+    }
+
+    void addTooled(int mineSlot, int tunnelIdx) {
+        tunnelTooled[mineSlot * MAX_TUNNELS_PER_MINE + tunnelIdx]++;
+    }
+
     void updateTick(int[] downtime, int lord, boolean miracleActive, long time, boolean deepDrills, Game game) {
         for (int m = 0; m < mineCount; m++) {
             if (!built[m] || (downtime != null && downtime[m] > 0)) continue;
@@ -581,6 +612,7 @@ public final class MineManager implements java.io.Serializable {
                 if (miracleActive) {
                     workGain += Math.max(1, activeInside / 2);
                 }
+                if (tunnelTooled != null) workGain += (tunnelTooled[flatIdx] + (int) (time & 1)) / 2; // Aletli madenci yarı kat hızlı
                 if (deepDrills && (time % 20) < 7) {
                     workGain += activeInside;
                 }
@@ -797,6 +829,12 @@ public final class MineManager implements java.io.Serializable {
             sum += tunnelInsideWorkers[base + t];
         }
         return sum;
+    }
+
+    /** Yalnızca testler: rezerve hazır cevher koyar. */
+    void addReserve(int mineSlot, byte itemType, int amount) {
+        internalReserves[mineSlot * MAX_ITEM_TYPES + itemType] += amount;
+        totalReserveStored[mineSlot] += amount;
     }
 
     public int getReserveAmount(int mineSlot, byte itemType) {

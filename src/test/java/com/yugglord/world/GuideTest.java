@@ -14,7 +14,7 @@ public class GuideTest {
 
     /** Rehberin söylediklerini sırayla yapan oyuncu, her Lord ile baştan sona ilerleyebilmeli. */
     private static void followEveryStep(int lord) throws Exception {
-        Game g = new Game(lord);
+        Game g = new Game(lord, 421337L);
         check(!Guide.advance(g) && g.guideStep == Guide.ASSIGN_WORKER && Guide.active(g), "Rehber ilk adımdan başlamalı");
         g.people.assignIdleWorkerToJob(JOB_GATHER_MUSHROOM);
         check(Guide.advance(g) && g.guideStep == Guide.ASSIGN_HAULER, "İşçi atanınca ilerlemeli");
@@ -101,7 +101,7 @@ public class GuideTest {
     }
 
     private static Game secondOffering(int lord) {
-        Game g = new Game(lord);
+        Game g = new Game(lord, 421337L);
         g.world.getCentralAltar().completeCurrentCycle();
         g.demand.refresh();
         g.guideStep = Guide.DONE;
@@ -109,7 +109,7 @@ public class GuideTest {
     }
 
     private static void shortcuts() throws Exception {
-        Game g = new Game(0);
+        Game g = new Game(0, 421337L);
         g.people.assignIdleWorkerToJob(JOB_HAUL_TO_ALTAR);
         Guide.advance(g);
         check(g.guideStep == Guide.FIRST_OFFERING, "Doğrudan taşıyıcı atamak iki adımı birden geçmeli");

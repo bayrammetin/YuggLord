@@ -290,6 +290,8 @@ final class SoundSystem {
                         playWorld(SFX_FOUNDRY, x, y, cx, cy, halfW, halfH, 0.92f, 0.55f, 0f, 1.0f);
                     } else if (extra == Sites.CUTTER) {
                         playWorld(SFX_PICKAXE, x, y, cx, cy, halfW, halfH, 0.62f, 0.35f, 0f, 0.88f);
+                    } else if (extra == Sites.WORKSHOP) {
+                        playWorld(SFX_BUILD, x, y, cx, cy, halfW, halfH, 0.55f, 0.35f, 0f, 1.15f);
                     }
                 }
                 case WorldEvents.EVT_MINE_PRODUCE ->
@@ -326,7 +328,7 @@ final class SoundSystem {
                 case UnitAnimator.WORK_HAMMER -> playWorld(SFX_PICKAXE, x, y, cx, cy, halfW, halfH, 0.46f, 0.14f, 0f, 0.74f);
                 case UnitAnimator.WORK_SPEAR -> playWorld(SFX_PICKAXE, x, y, cx, cy, halfW, halfH, 0.30f, 0.14f, 0f, 1.35f);
                 case UnitAnimator.WORK_CRAFT -> {
-                    if (units.impactOn[i] == Sites.FOUNDRY || units.impactOn[i] == Sites.CUTTER) {
+                    if (units.impactOn[i] == Sites.FOUNDRY || units.impactOn[i] == Sites.CUTTER || units.impactOn[i] == Sites.WORKSHOP) {
                         playWorld(SFX_PICKAXE, x, y, cx, cy, halfW, halfH, 0.34f, 0.14f, 0f, units.impactOn[i] == Sites.FOUNDRY ? 1.18f : 0.88f);
                     }
                 }

@@ -33,6 +33,18 @@ jobs:
           java-version: '21'
           cache: maven
 
+      - name: Check that the tag matches the game version
+        shell: bash
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
+        run: |
+          VERSION="$(sed -nE 's/.*VERSION = "([0-9.]+)".*/\1/p' src/main/java/com/yugglord/preview/UpdateCheck.java)"
+          CLEAN="$(echo "$TAG" | sed -E 's/^v//; s/-.*$//')"
+          if [[ -n "$TAG" && "$CLEAN" != "$VERSION" ]]; then
+            echo "::error::Tag $TAG does not match UpdateCheck.VERSION $VERSION"
+            exit 1
+          fi
+
       - name: Run tests
         shell: pwsh
         run: |
@@ -78,7 +90,7 @@ jobs:
           javac -encoding UTF-8 --release 21 -cp "build/classes:build/lib/*" -d build/classes \
             src/main/java/com/yugglord/preview/*.java \
             src/test/java/com/yugglord/preview/*.java
-          for T in world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest preview.UnitAnimatorTest preview.BuildingArtTest preview.SettingsTest preview.LangTest; do
+          for T in world.Phase1GridTest core.Phase2TickTest world.Phase3AltarStep1Test world.Phase3StorageAndWorkerTest world.Phase3MineAndTunnelTest world.CampaignTest world.RefundTest world.SaveSlotsTest world.GuideTest world.Phase7Test world.Phase8Test preview.UnitAnimatorTest preview.BuildingArtTest preview.SettingsTest preview.LangTest preview.FontsTest preview.UpdateCheckTest; do
             java -cp "build/classes:build/lib/*" "com.yugglord.$T"
           done
 
@@ -145,6 +157,7 @@ jobs:
             grep -q "java.desktop" "$RUNTIME_HOME/release"
             grep -q "jdk.unsupported" "$RUNTIME_HOME/release"
             grep -q "jdk.charsets" "$RUNTIME_HOME/release"
+            grep -q "jdk.crypto.ec" "$RUNTIME_HOME/release"
             grep -q -- "-XstartOnFirstThread" "$CFG_FILE"
             grep -q -- "-Djava.awt.headless=true" "$CFG_FILE"
 
@@ -157,9 +170,7 @@ jobs:
           import com.yugglord.world.Game;
           import com.yugglord.world.GameSave;
           import java.awt.Font;
-          import java.awt.FontMetrics;
           import java.awt.Graphics2D;
-          import java.awt.GraphicsEnvironment;
           import java.awt.RenderingHints;
           import java.awt.image.BufferedImage;
           import java.nio.file.Files;
@@ -174,27 +185,19 @@ jobs:
                   }
                   System.out.println("Save path OK: " + savePath);
 
-                  String sample = "ÇĞİÖŞÜçğıöşüâîû•×→–YUG LORD";
-                  String[] available = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
-                  System.out.println("AWT headless available fonts: " + available.length);
-                  BufferedImage img = new BufferedImage(512, 128, BufferedImage.TYPE_INT_ARGB);
+                  if (Fonts.class.getResource("/assets/fonts/" + Fonts.TEXT) == null) {
+                      throw new AssertionError("Bundled fonts missing from game.jar");
+                  }
+                  Font text = Fonts.load(Fonts.TEXT), heading = Fonts.load(Fonts.HEADING);
+                  BufferedImage img = new BufferedImage(2048, 128, BufferedImage.TYPE_INT_ARGB);
                   Graphics2D g = img.createGraphics();
                   g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                  Font primary = new Font("Helvetica Neue", Font.BOLD, 16);
-                  Font fallback = new Font(Font.SANS_SERIF, Font.BOLD, 16);
-                  int rendered = 0;
-                  for (char c : sample.toCharArray()) {
-                      Font active = primary.canDisplay(c) ? primary : fallback;
-                      g.setFont(active);
-                      FontMetrics fm = g.getFontMetrics();
-                      g.drawString(String.valueOf(c), 8 + rendered * 12, 48 + fm.getAscent());
-                      rendered++;
-                  }
+                  g.setFont(text.deriveFont(16f));
+                  g.drawString(Fonts.glyphs(), 8, 40);
+                  g.setFont(heading.deriveFont(23f));
+                  g.drawString("ÇĞİÖŞÜçğıöşü", 8, 90);
                   g.dispose();
-                  if (rendered != sample.length()) {
-                      throw new AssertionError("Glyph loop mismatch");
-                  }
-                  System.out.println("AWT headless Turkish glyph rendering OK");
+                  System.out.println("Bundled font rendering OK");
 
                   Game game = new Game(0);
                   Path tmpSave = Files.createTempFile("yugglord-verify-", ".dat");
@@ -218,7 +221,7 @@ jobs:
               rm -rf "$TMP_VERIFY"
               exit 1
             fi
-            if ! java --limit-modules java.base,java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets \
+            if ! java --limit-modules java.base,java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets,jdk.crypto.ec \
               -XstartOnFirstThread -Djava.awt.headless=true \
               -Djpackage.app-path=/Applications/YuggLord.app/Contents/MacOS/YuggLord \
               -cp "$TMP_VERIFY:$APP_DIR/*" com.yugglord.preview.MacBundleVerify 2>&1 | tee "build/verify-$ARCH.log"; then
@@ -337,7 +340,54 @@ jobs:
             TAG="$INPUT_TAG"
           fi
 
+          : > notes.md
+          if [[ "$TAG" == v0.7* ]]; then
           cat > notes.md <<'EOF'
+          ## v0.7: Tarım ve Hayvancılık
+
+          - **Bahçeler:** Mantar bağı kalktı. İstediğin boyda bahçe çiz, bahçıvan ata; eker, hasat eder ve depoya taşır.
+          - **Üç mantar türü:** Yemeklik mantar, lif veren mantar ve korkuyu yatıştıran sakin mantar. Dokuma tezgâhı liften kumaş yapar, artan posa hayvan yemi olur.
+          - **Ahırlar:** 4 × 4 ahırda hayvanlar beslenir, ürer ve büyür. Böcek sürüsü seçtiğin sayıya ulaşınca et ve kitin verir. Ahır büyüdükçe daha çok hayvan alır.
+          - **Kervancı:** Kertenkeleyi iple götürüp yük taşıtır. En çok malzemesi olan yerden başlar; uğrayacağı maden ve depoları sen seçersin.
+          - **İri av:** Kaya boğası ve mağara ayısı evcilleşmez; bol et ve post verir. Atölyede yapılan av takımı avı güvenli kılar.
+          - Eski kayıtlar açılır: mantar bağları bahçeye dönüşür. Taş böceğine artık binilmez, kertenkelelerin yük taşıması için kervancı ata.
+
+          EOF
+          fi
+          if [[ "$TAG" == v0.7.1* ]]; then
+          cat > notes.md <<'EOF'
+          ## v0.7.1: Bahçe çiti ve boyutu
+
+          - **Bahçe boyutu:** Bahçeye tıkla, çitinin kenarından veya köşesinden sürükleyerek genişlet ya da daralt. İçeride kalan mantarlar büyümeye devam eder; dışarıda kalan yatakların ekini gider.
+          - **Bahçe çiti:** Her bahçenin çevresinde ahşap çit ve kapı var.
+          - **Ahır yeri:** Altında, hemen arkasında veya kapısının önünde kaynak olan yere ahır kurulmaz. Kurarken engel olan kareler kırmızı görünür.
+          - Eski kayıtlar açılır, kurulmuş ahırlar yerinde kalır. v0.7 ile gelen bahçe, ahır, kervan ve iri av bu sürümde de var.
+
+          EOF
+          fi
+          if [[ "$TAG" == v0.6.1* ]]; then
+          cat > notes.md <<'EOF'
+          ## v0.6.1: Güncelleme uyarısı
+
+          - Yeni bir sürüm çıktığında ana menüde bir düğme görünür ve indirme sayfasını açar.
+
+          EOF
+          fi
+          if [[ "$TAG" == v0.6* ]]; then
+          cat >> notes.md <<'EOF'
+          ## v0.6: Atölyeler ve Gelişmiş Üretim
+
+          - **Atölye:** Alet takımı, koşum, çelik kiriş, oyma anıt taşı, mantar özütü ve rünlü çekirdek üretir. Her ürünün oyunda bir kullanımı var; lordlar son sunularda bunlardan bazılarını istiyor.
+          - **Depo filtresi:** Her deponun hangi ürünleri kabul edeceğini seç.
+          - **Yük hayvanı:** Kaya kertenkelesi artık binek değil; madenden ve depolar arasında kendi başına yük taşır. Taş böceği binek olarak kaldı.
+          - **Üretim denetimi:** Stok hedefi, yapı önceliği ve zincirin nerede tıkandığını gösteren ekran.
+          - **Düzeltmeler:** Çevresi binayla kapanan Yugg hapis kalmıyor; depoda biten cevher madende beklemiyor.
+          - Eski kayıtlar açılır. Madenin 5. ve 6. seviyesi ile deponun 3. seviyesi artık çelik kiriş ister.
+
+          EOF
+          fi
+
+          cat >> notes.md <<'EOF'
           ## İndirme ve Kurulum
 
           Oyunu oynamak için **Java, JDK veya Maven kurulumu gerekmez.**
@@ -345,6 +395,8 @@ jobs:
           ### Windows (x64)
           - **`YuggLord-Windows-x64.zip`** dosyasını indirip tüm içeriğiyle birlikte yazma izni olan bir klasöre çıkarın ve `YuggLord.exe` dosyasına çift tıklayın.
           - Uygulama imzasız olduğu için SmartScreen uyarısı çıkarsa **Ek bilgi → Yine de çalıştır** seçeneğini kullanın.
+
+          - Kayıtlar `%APPDATA%\YuggLord\saves` klasöründedir. v0.5.4 veya öncesinden geçiyorsanız eski `saves` klasörünü yeni `YuggLord.exe` yanına koyup oyunu açın; oyun kayıtları kopyalar.
 
           ### macOS (Apple Silicon & Intel)
           - **Apple Silicon (M1 / M2 / M3 / M4):** **`YuggLord-macOS-arm64.dmg`**

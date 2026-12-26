@@ -22,13 +22,13 @@ Get-ChildItem build\lib -Filter '*.jar' | Where-Object {
 $assets = (Get-ChildItem assets\textures -Filter '*.png' | Where-Object {
     $_.Name -notmatch 'raw|screenshot'
 } | ForEach-Object { 'assets/textures/' + $_.Name })
-jar --create --file "$inputDir\game.jar" -C $classes . $assets assets/sound assets/lang
+jar --create --file "$inputDir\game.jar" -C $classes . $assets assets/sound assets/lang assets/fonts
 if ($LASTEXITCODE) { throw 'jar failed' }
 # Embed the original PNG in an ICO container for the launcher.
 $png = [IO.File]::ReadAllBytes((Resolve-Path 'assets\textures\altar_golden_128.png'))
 $header = [byte[]](0,0,1,0,1,0,128,128,0,0,1,0,32,0) + [BitConverter]::GetBytes($png.Length) + [BitConverter]::GetBytes(22)
 $icon = Join-Path (Resolve-Path $stage) 'altar.ico'
 [IO.File]::WriteAllBytes($icon, ($header + $png))
-jpackage --type app-image --name YuggLord --input $inputDir --main-jar game.jar --main-class com.yugglord.preview.MapPreviewApp --dest $Destination --icon $icon --add-modules java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets
+jpackage --type app-image --name YuggLord --input $inputDir --main-jar game.jar --main-class com.yugglord.preview.MapPreviewApp --dest $Destination --icon $icon --add-modules java.desktop,java.logging,java.management,jdk.unsupported,jdk.charsets,jdk.crypto.ec
 if ($LASTEXITCODE) { throw 'jpackage failed' }
 Write-Output (Resolve-Path "$Destination\YuggLord\YuggLord.exe")

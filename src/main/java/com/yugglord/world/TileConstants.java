@@ -54,7 +54,13 @@ public final class TileConstants {
     public static final byte ITEM_BRONZE = 18;               // Bronz (Bakır + Kalay alaşımı)
     public static final byte ITEM_STEEL = 19;                // Çelik (Demir + Kömür alaşımı)
     public static final byte ITEM_ANCIENT_ALLOY = 20;        // Kadim Alaşım (Bramit + Ramtin alaşımı)
-    public static final int MAX_ITEM_TYPES = 24;             // İlkel dizi boyutu için üst sınır
+    // Atölye ürünleri (Aşama 7)
+    public static final byte ITEM_TOOLS = 21, ITEM_HARNESS = 22, ITEM_STEEL_BEAM = 23, ITEM_MONUMENT_STONE = 24, ITEM_RUNE_CORE = 25;
+    // Tarım ve hayvancılık ürünleri (Aşama 8)
+    public static final byte ITEM_FIBER_MUSHROOM = 26, ITEM_CALM_MUSHROOM = 27, ITEM_FIBER = 28, ITEM_PULP = 29, ITEM_CLOTH = 30, ITEM_CHITIN = 31;
+    public static final byte ITEM_HIDE = 32, ITEM_HUNT_GEAR = 33; // İri av postu ve avcının tek kullanımlık takımı
+    public static final byte LAST_ITEM = ITEM_HUNT_GEAR; // Tanımlı son ürün
+    public static final int MAX_ITEM_TYPES = 40;             // İlkel dizi boyutu için üst sınır
 
     // --- MAĞARA (CAVE) VE 6 SEVİYELİ TÜNELLİ MADEN (MINE) KURALLARI ---
     // Başlangıç Chunk'ında (0,0) her zaman 1 doğal mağara bulunur.
@@ -86,7 +92,7 @@ public final class TileConstants {
     public static final byte FLAG_NONE = 0;
     public static final byte FLAG_SOLID = 1 << 0;            // Bit 0 (1): Yürünebilir mi / Engel var mı?
     public static final byte FLAG_HAS_BUILDING = 1 << 1;     // Bit 1 (2): Üzerinde bina (veya imar edilmiş Maden) var mı?
-    public static final byte FLAG_RESERVED = 1 << 2;         // Bit 2 (4): Bir Yugg tarafından rezerve edildi mi?
+    public static final byte FLAG_RESERVED = 1 << 2;         // Bit 2 (4): Bahçe karesi: yürünür ama bina kurulamaz
     public static final byte FLAG_CAVE_ENTRANCE = 1 << 3;    // Bit 3 (8): Bu karede doğal bir mağara var mı?
     public static final byte FLAG_CENTRAL_ALTAR = 1 << 4;    // Bit 4 (16): Bu karede Merkezi Altın Sunak (Y-Sort Pivotu) var mı?
     public static final byte FLAG_STORAGE_BUILDING = 1 << 5; // Bit 5 (32): Bu karede Depolama Binası (Seviye 1-3) var mı?
@@ -117,7 +123,9 @@ public final class TileConstants {
     public static final byte JOB_MINE_HAULER = 7;     // Maden iç rezervinde biriken cevherleri Depoya taşıyan taşımacı
     public static final byte JOB_CRAFTER = 8;
     public static final byte JOB_HUNTER = 9;          // Avcı / Bakıcı Yugg (Fiziksel avlama ve evcilleştirme)
-    public static final int TOTAL_JOB_TYPES = 10;
+    public static final byte JOB_FARMER = 10;         // Bahçıvan: eker, hasat eder, depoya taşır
+    public static final byte JOB_DROVER = 11;         // Kervancı: kertenkeleyi iple götürüp yük taşır
+    public static final int TOTAL_JOB_TYPES = 12;
 
     public static String getResourceDisplayName(byte resType) {
         return switch (resType) {
@@ -141,6 +149,19 @@ public final class TileConstants {
             case ITEM_BRONZE -> t("item.bronz");
             case ITEM_STEEL -> t("item.celik");
             case ITEM_ANCIENT_ALLOY -> t("item.kadimAlasim");
+            case ITEM_TOOLS -> t("item.aletTakimi");
+            case ITEM_HARNESS -> t("item.kosum");
+            case ITEM_STEEL_BEAM -> t("item.celikKiris");
+            case ITEM_MONUMENT_STONE -> t("item.anitTasi");
+            case ITEM_RUNE_CORE -> t("item.runluCekirdek");
+            case ITEM_FIBER_MUSHROOM -> t("item.lifMantari");
+            case ITEM_CALM_MUSHROOM -> t("item.sakinMantar");
+            case ITEM_FIBER -> t("item.lif");
+            case ITEM_PULP -> t("item.posa");
+            case ITEM_CLOTH -> t("item.kumas");
+            case ITEM_CHITIN -> t("item.kitin");
+            case ITEM_HIDE -> t("item.post");
+            case ITEM_HUNT_GEAR -> t("item.avTakimi");
             default -> t("item.yok");
         };
     }

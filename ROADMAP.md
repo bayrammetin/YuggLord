@@ -110,13 +110,46 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **6.5 — Belgelerin Güncellenmesi:**
   - Aşama 2.2'de eklenen kanal, ray ve vagon sistemi sonradan oyundan kaldırıldı. `ARCHITECTURE.md`, `README.md` (4. adım) ve `assets/ART.md` içindeki eski anlatımın temizlenmesi.
   - README'deki sunu ödülleri ile test sayısının güncel oyuna göre düzeltilmesi.
-- [ ] **6.6 — Gömülü Yazı Tipi:**
-  - Türkçe destekli, açık lisanslı bir yazı tipinin lisans dosyasıyla birlikte eklenmesi; `Art.pickFont` işlevinin sistem yazı tiplerine bağlı kalmaması.
-  - Yazı tipi dosyası proje sahibinin onayıyla indirilir.
+- [x] **6.5b — Hata Düzeltmeleri:**
+  - Depolar doluyken yıkım, tarif değişimi ve harabe ödülünde malzeme kaybının önlenmesi.
+  - Kan Mucizesi'nin sabrı durdurmak yerine yarı hıza indirmesi.
+  - Her yeni oyunda farklı ve adil başlangıçlı harita.
+  - Windows kayıtlarının oyun klasöründen bağımsız olması ve önceki koloninin otomatik kaydının korunması.
+- [x] **6.6 — Gömülü Yazı Tipi:**
+  - Metinlerde Fira Sans, başlıklarda PT Serif; ikisi de SIL OFL lisanslı ve lisans dosyalarıyla `assets/fonts` altında. Oyun artık sistem yazı tiplerini kullanmaz.
+  - `FontsTest`, oyunda geçebilen bütün harflerin yazı tiplerinde bulunduğunu denetler.
 - [ ] **6.7 — Tanıtım:** 30 saniyelik oynanış videosu, ekran görüntüleri ve itch.io sayfa metni. Sayfanın yayımlanması ayrı onay ister.
 - [ ] **6.8 — Yayın Öncesi Denemeler:**
-  - Gerçek tam ekran geçişi, Windows'ta çalıştırma, GitHub'daki otomatik derleme ve paketlenmiş uygulamalar henüz denenmedi.
-  - Yıkım ve şantiye iptalinde kalan depolar iade ve stok için yetersizse işlemden önce eksik alanı bildiren kontrol eklendi.
+  - Denendi: paketlenmiş Windows uygulamasında açılış, kayıt yükleme, tam ekrana geçiş ve geri dönüş, tam ekranda açılış. GitHub'daki otomatik derleme `v0.5.5-test` etiketinde Windows ve macOS paketlerini üretti.
+  - Denemede bulunup düzeltildi: paketlenmiş oyunda kayıt tarihindeki ay adı İngilizce çıkıyordu.
+  - Kalan: paketin gerçek bir Mac'te açılması ve gömülü yazı tipli sürümün GitHub'da derlenmesi.
+
+---
+
+## Aşama 7: Atölyeler ve Gelişmiş Üretim (v0.6)
+*Amaç: Külçeden sonra da süren bir üretim zinciri kurmak ve lojistiğin denetimini oyuncuya vermek.*
+
+- [x] **7.1 — Depo Özelleştirme:** Depo başına ürün filtresi, hazır seçimler, yer kalmayan ürün uyarısı ve yanlış depodaki stokun taşınması.
+- [x] **7.2 — Yük Hayvanı:** Kaya kertenkelesi binicisiz yük taşır (maden → depo, depo → depo). Taş böceği binek olarak kalır.
+- [x] **7.3 — Atölye:** Beş yeni ürün ve mantar özütü tarifi; stok hedefi, yapı önceliği ve üretim zinciri ekranı.
+- [x] **7.4 — Ürünlerin Yeri:** Alet, koşum, çelik kiriş, tapınak yükseltmesi, sakinleştirici özüt ve yeni sunu kotaları.
+- [x] **7.5 — Denge ve Belgeler:** Üç lordla baştan sona otomatik oynanış, eski kayıt denemesi, İngilizce metinler ve belgeler.
+
+- [x] **7.6 — Güncelleme Uyarısı (v0.6.1):** Yeni sürüm çıkınca ana menüde indirme sayfasını açan düğme. Yeni sürüm yayımlarken önce `UpdateCheck.VERSION` artırılır; etiket uyuşmazsa derleme durur.
+
+---
+
+## Aşama 8: Tarım ve Hayvancılık (v0.7)
+*Amaç: Yiyeceği ve yük hayvanını koloninin kendi yetiştirdiği bir düzene çevirmek.*
+
+- [x] **8.1 — Bahçeler ve Dokuma:** Mantar bağının yerine istenen boyda bahçe, bahçıvan, üç mantar türü, dokuma tezgâhı, lif, posa ve kumaş. Eski bağlar 3 × 3 bahçeye dönüşür.
+- [x] **8.2 — Ahırlar:** 4 × 4 ahır, posa ve mantarla besleme, üreme, eşikte kesim, et ve kitin; kumaşla konut ve ahır yükseltmesi.
+- [x] **8.3 — Kervan:** Kervancı işçisi kertenkeleyi iple götürür, en çok malzemesi olan izinli yerden başlar.
+- [x] **8.4 — İri Av:** Evcilleşmeyen kaya boğası ve mağara ayısı, post, av takımı.
+- [x] **8.5 — Belgeler ve Sürüm:** Oyun içi rehber, belgeler ve sürüm notu.
+
+### Sonraki sürüm için düşünülenler
+- **Savaş donanımı:** Kılıç, kalkan ve zırh. Bugün savaş yalnızca avcılık, in temizleme ve kargaşadan ibaret olduğu için bu eşyalar, onları gerektiren bir tehditle (baskın, savunma, asker rolü) birlikte ele alınmalı.
 
 ---
 

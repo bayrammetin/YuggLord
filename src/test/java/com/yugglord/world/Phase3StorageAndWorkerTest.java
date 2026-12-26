@@ -67,6 +67,9 @@ public final class Phase3StorageAndWorkerTest {
         assertEquals(STORAGE_CAPACITY_LVL2, storageMgr.getCapacity(slot), "Seviye 2 depo kapasitesi 1500 olmali");
         assertEquals(40, storageMgr.getTotalStoredAcrossAll(RESOURCE_MARBLE), "S2 yukseltmesi sonrasi 40 Mermer kalmali");
 
+        assertTrue(!storageMgr.upgradeStorage(slot), "Celik kiris yokken son kat yukseltilememeli");
+        assertEquals(40, storageMgr.getTotalStoredAcrossAll(RESOURCE_MARBLE), "Reddedilen yukseltme malzeme harcamamali");
+        storageMgr.deposit(secondSlot, ITEM_STEEL_BEAM, 3);
         // Seviye 3'e yükselt (40 Mermer + 40 Bazalt harcanmalı, Kapasite 5000 olmalı)
         assertTrue(storageMgr.upgradeStorage(slot), "Seviye 2 -> Seviye 3 yukseltmesi kaynak harcayarak basarili olmali");
         assertEquals(3, storageMgr.getStorageLevel(slot), "Depo Seviye 3 olmali");

@@ -171,7 +171,7 @@ public final class Guide {
         for (byte item = 1; item < MAX_ITEM_TYPES; item++) {
             if (g.demand.remaining(item) == 0 || inTransitToAltar(g, item)) continue;
             if (g.store.getTotalStoredAcrossAll(item) > 0) return haulerHint(g);
-            if (!g.people.carryingToStorage(item) && !g.people.gathering(item)) return new Hint(Issue.INPUT, item);
+            if (!incomingMaterial(g, item)) return new Hint(Issue.INPUT, item);
         }
         return null;
     }
@@ -179,7 +179,7 @@ public final class Guide {
     private static Hint productionHint(Game g) {
         int type = recommendedSite(g.demand.lord);
         byte product = requiredProduct(g.demand.lord);
-        boolean storageFull = g.store.getTotalRemainingSpaceAcrossAll() == 0;
+        boolean storageFull = g.store.getRemainingSpaceFor(product) == 0;
         if (inTransitToAltar(g, product)) return null;
         if (g.store.getTotalStoredAcrossAll(product) > 0) return haulerHint(g);
         if (g.people.carryingToStorage(product)) return storageFull ? new Hint(Issue.STORAGE) : null;
@@ -231,8 +231,7 @@ public final class Guide {
         if (g.sites.outBuf[site] > 0) return storageFull ? new Hint(Issue.STORAGE) : null;
         byte input = Sites.inputA(type, product);
         int availableInput = g.sites.inA[site] + g.store.getTotalStoredAcrossAll(input) + g.people.cargoForWorkshop(site, input);
-        if (availableInput < Sites.inputACount(type, product)
-                && !g.people.carryingToStorage(input) && !g.people.gathering(input)) {
+        if (availableInput < Sites.inputACount(type, product) && !incomingMaterial(g, input)) {
             return new Hint(Issue.INPUT, input);
         }
         int fuel = g.sites.fuelBuf[site] + g.people.cargoForWorkshop(site, RESOURCE_COAL) + g.people.cargoForWorkshop(site, ITEM_FUEL);
@@ -255,7 +254,15 @@ public final class Guide {
 
     private static boolean missingConstructionMaterial(Game g, byte item, int need) {
         return need > g.store.getTotalStoredAcrossAll(item) + g.people.carriedForBlueprints(item)
-                && !g.people.gathering(item) && !g.people.carryingToStorage(item);
+                && !incomingMaterial(g, item);
+    }
+
+    private static boolean incomingMaterial(Game g, byte item) {
+        if (g.people.carryingToStorage(item) || g.people.gathering(item)) return true;
+        for (int i = 0; i < g.gardens.size; i++) {
+            if (g.gardens.crop[i] == item && g.people.getFarmerCount(i) > 0) return true;
+        }
+        return false;
     }
 
     private static Hint buildHint(Game g, int type, Issue issue) {

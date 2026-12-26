@@ -357,12 +357,14 @@ public final class DivineDemand implements java.io.Serializable {
                     quota[RESOURCE_BASALT] = 120;
                 }
                 case 4 -> {
-                    quota[ITEM_STEEL] = 84;
+                    quota[ITEM_STEEL] = 70;
+                    quota[ITEM_STEEL_BEAM] = 6;
                     quota[RESOURCE_IRON] = 120;
                     quota[RESOURCE_BASALT] = 160;
                 }
                 default -> {
-                    quota[ITEM_ANCIENT_ALLOY] = 76;
+                    quota[ITEM_ANCIENT_ALLOY] = 60;
+                    quota[ITEM_RUNE_CORE] = 5;
                     quota[RESOURCE_RAMTIN] = 140;
                     quota[RESOURCE_BASALT] = 210;
                 }
@@ -383,19 +385,22 @@ public final class DivineDemand implements java.io.Serializable {
                 }
                 case 3 -> {
                     quota[RESOURCE_TIN] = 105;
-                    quota[ITEM_BASALT_BLOCK] = 165;
+                    quota[ITEM_BASALT_BLOCK] = 135;
+                    quota[ITEM_MONUMENT_STONE] = 8;
                     quota[RESOURCE_MARBLE] = 185;
                     structureQuota = 7;
                 }
                 case 4 -> {
                     quota[RESOURCE_BRAMIT] = 135;
-                    quota[ITEM_BASALT_BLOCK] = 225;
+                    quota[ITEM_BASALT_BLOCK] = 180;
+                    quota[ITEM_MONUMENT_STONE] = 12;
                     quota[RESOURCE_MARBLE] = 250;
                     structureQuota = 10;
                 }
                 default -> {
                     quota[RESOURCE_RAMTIN] = 165;
-                    quota[ITEM_BASALT_BLOCK] = 300;
+                    quota[ITEM_BASALT_BLOCK] = 240;
+                    quota[ITEM_MONUMENT_STONE] = 18;
                     quota[RESOURCE_MARBLE] = 320;
                     structureQuota = 14;
                 }
@@ -422,13 +427,15 @@ public final class DivineDemand implements java.io.Serializable {
                 }
                 case 4 -> {
                     quota[RESOURCE_BRAMIT] = 310;
-                    quota[ITEM_MUSHROOM_LIQUOR] = 460;
+                    quota[ITEM_MUSHROOM_LIQUOR] = 420;
+                    quota[ITEM_GLOWING_MUSHROOM_EXTRACT] = 12;
                     quota[ITEM_SALVE] = 125;
                     sacrifices = 3;
                 }
                 default -> {
                     quota[RESOURCE_RAMTIN] = 380;
-                    quota[ITEM_MUSHROOM_LIQUOR] = 620;
+                    quota[ITEM_MUSHROOM_LIQUOR] = 560;
+                    quota[ITEM_GLOWING_MUSHROOM_EXTRACT] = 20;
                     quota[RESOURCE_BASALT] = 420;
                     sacrifices = 4;
                 }

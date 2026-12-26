@@ -24,6 +24,12 @@ public final class WorldGrid implements java.io.Serializable {
     private static final int[] DIR_X = {0, 1, 0, -1};
     private static final int[] DIR_Y = {-1, 0, 1, 0};
 
+    /** Sunak çevresinde temel kaynakların arandığı uzaklık ve her birinden gereken en az kare. */
+    private static final int FAIR_START_RADIUS = 16, FAIR_START_MIN = 12;
+    /** Sunağa bu kadar yakın karelerin en çok yüzde kaçı kayalık olabilir. */
+    private static final int FAIR_CENTER_RADIUS = 8, FAIR_CENTER_MAX_STONE_PERCENT = 30;
+
+    private int terrainShiftX, terrainShiftY;
     private long[] keys;
     private Chunk[] values;
     Chunk[] loadedSlots() { return values; }
@@ -94,6 +100,37 @@ public final class WorldGrid implements java.io.Serializable {
      */
     public boolean isChunkUnlocked(int chunkX, int chunkY) {
         return getChunk(chunkX, chunkY) != null;
+    }
+
+    /** Toprak ve kayalık dağılımını kaydırır; ilk bölge oluşturulmadan önce çağrılır. */
+    void shiftTerrain(Random rng) {
+        terrainShiftX = rng.nextInt(4096);
+        terrainShiftY = rng.nextInt(4096);
+    }
+
+    /**
+     * Sunağın çevresinde dört temel kaynaktan yeterince var mı ve merkez çoğunlukla toprak mı?
+     * Kayalıkta yürümek yavaş, mantar da azdır; kayalık merkezde koloni sunulara yetişemez.
+     */
+    boolean hasFairStart() {
+        Chunk c = getChunk(STARTING_CHUNK_X, STARTING_CHUNK_Y);
+        if (c == null || c.getCaveCount() == 0) return false;
+        int stone = 0, side = 2 * FAIR_CENTER_RADIUS + 1;
+        for (int y = ALTAR_CENTER_LOCAL_Y - FAIR_CENTER_RADIUS; y <= ALTAR_CENTER_LOCAL_Y + FAIR_CENTER_RADIUS; y++) {
+            for (int x = ALTAR_CENTER_LOCAL_X - FAIR_CENTER_RADIUS; x <= ALTAR_CENTER_LOCAL_X + FAIR_CENTER_RADIUS; x++) {
+                if (c.getTerrain(x, y) == TERRAIN_STONE) stone++;
+            }
+        }
+        if (stone * 100 > side * side * FAIR_CENTER_MAX_STONE_PERCENT) return false;
+        int[] near = new int[RESOURCE_WILD_MUSHROOM + 1];
+        for (int y = ALTAR_CENTER_LOCAL_Y - FAIR_START_RADIUS; y <= ALTAR_CENTER_LOCAL_Y + FAIR_START_RADIUS; y++) {
+            for (int x = ALTAR_CENTER_LOCAL_X - FAIR_START_RADIUS; x <= ALTAR_CENTER_LOCAL_X + FAIR_START_RADIUS; x++) {
+                byte r = c.getSurfaceResourceType(x, y);
+                if (r >= 0 && r < near.length) near[r]++;
+            }
+        }
+        for (byte r = RESOURCE_COPPER; r <= RESOURCE_WILD_MUSHROOM; r++) if (near[r] < FAIR_START_MIN) return false;
+        return true;
     }
 
     /**
@@ -186,7 +223,8 @@ public final class WorldGrid implements java.io.Serializable {
                 int wx = (cx << CHUNK_SHIFT) | lx;
                 int wy = (cy << CHUNK_SHIFT) | ly;
 
-                double wave = Math.sin(wx * 0.17) + Math.cos(wy * 0.15) + Math.sin((wx + wy) * 0.09);
+                double wave = Math.sin((wx + terrainShiftX) * 0.17) + Math.cos((wy + terrainShiftY) * 0.15)
+                        + Math.sin((wx + terrainShiftX + wy + terrainShiftY) * 0.09);
                 if (wave > 0.35 || (rng.nextInt(100) < 18 && wave > -0.1)) {
                     chunk.setTerrain(lx, ly, TERRAIN_STONE);
                     int roll = rng.nextInt(100);
