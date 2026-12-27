@@ -160,6 +160,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **9.5–9.6 — Çizimler:** Canavar ve asker sayfaları, askeri yapılar, donanım simgeleri.
 - [x] **9.7 — Belgeler:** Oyun içi rehber ve belgeler.
 - [x] **9.8 — Geliştirici Modu ve Deneme Sürümü:** Denemeyi hızlandıran geliştirici paneli; `v0.8-test` etiketiyle deneme sürümü.
+- [x] **9.10–9.18 — v0.8.1:** Vuruş tepkisi, yeni Dentra-mûn ve golem, kırbaç savurması, yedi farklı bölge biçimi, yedi sunuluk son.
 
 ### Sonraki sürüm için düşünülenler
 - **Öteki koloniler:** Rakip kolonilerle savaş; ordu ve kuşatma kuralları bunun için temel olur.

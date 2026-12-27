@@ -341,9 +341,25 @@ jobs:
           fi
 
           : > notes.md
-          if [[ "$TAG" == v0.8* ]]; then
+          if [[ "$TAG" == v0.8.1* ]]; then
           cat > notes.md <<'EOF'
-          ## v0.8: Ordu ve Zorluklar (deneme sürümü)
+          ## v0.8.1: Savaş, harita ve sunu düzeltmeleri
+
+          - **Dentra-mûn:** Yeniden çizildi. Sarmaşık kırbacını dalga gibi sallar ve yakındaki askerleri savurur.
+          - **Bazalit Golem:** Geniş tabanlı, ağır yürüyüşlü yeni çizim.
+          - **Savaş:** Vurulan canavar ve asker kırmızı yanar, kısa süre yavaşlar. Cidacılar ve kuleler çizilmiş cidayı fırlatır.
+          - **Kışla:** Sıraya depodaki silah ve zırhın yettiğinden fazla asker girmez.
+          - **Harita:** Yeni açılan yedi bölgenin yeryüzü birbirinden farklı: çayır, yayla, sırtlar, krater, adacıklar, ırmak vadisi ve kaya damarları.
+          - **Sunular:** Yedinci sunu sonuncusudur. Ardından sunu paneli kapanır, Lord yeni bir şey istemez ve canavar gelmez.
+          - **Arayüz:** İnşa bedelleri malzeme simgeleriyle yazılır; kervancının halatı yeniden çizildi.
+          - **Düzeltme:** Dört yanı kapanmış bir yapıya yol arayan işçi oyunu yavaşlatmıyor.
+          - Eski kayıtlar açılır. Açılmış bölgeler olduğu gibi kalır; yeni yeryüzü biçimleri sonradan açılan bölgelerde görünür.
+
+          EOF
+          fi
+          if [[ "$TAG" == v0.8* ]]; then
+          cat >> notes.md <<'EOF'
+          ## v0.8: Ordu ve Zorluklar
 
           - **Zorluk:** Yeni oyunda Barışçıl, Normal veya Zor seç. Barışçılda süre ve saldırı yok; Normal savaşı üçüncü sunudan sonra öğretir; Zorda geciken her sunu canavar getirir.
           - **Ordu:** Silahhane ve zırhhanede donanım yap, kışlada muhafız ve cidacı yetiştir. Askerleri fareyle kutu çizerek seç, sağ tıkla yürüt veya saldırt.
@@ -351,7 +367,7 @@ jobs:
           - **Savunma:** Çizerek kurulan alçak bazalt sur ve cidacı kulesi.
           - **Nüfus:** Doğum nüfusa ve besin çeşidine, göç itaate bağlı.
           - **Geliştirici modu:** Ayarların en altında. Süreyi atlatır, malzeme ve asker verir, sunuyu tamamlar, canavar çağırır.
-          - Eski kayıtlar Normal zorlukta açılır. Bu bir deneme sürümüdür; önemli kayıtlarını yedekle.
+          - v0.7 ve öncesinin kayıtları Normal zorlukta açılır.
 
           EOF
           fi
