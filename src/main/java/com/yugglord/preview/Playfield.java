@@ -314,19 +314,41 @@ class Playfield extends ApplicationAdapter {
     }
     private static final float BARN_SCALE=3f;
 
-    /** Kervancının elinden hayvanın boynuna sarkan ip. */
+    /** Eğri boyunca dizilen halat ve kırbaç noktaları; ekran pikseli. */
+    private final float[] cordX=new float[64],cordY=new float[64];
+    /** Dilimleri cordX/cordY noktalarının arasına sırayla döşer; kıvrımlarda boşluk kalmasın diye uçları biraz bindirir. */
+    private void drawCord(TextureRegion[] slices,int points,float thick){
+        batch.setColor(1f,1f,1f,1f);
+        for(int k=0;k+1<points;k++){
+            float dx=cordX[k+1]-cordX[k],dy=cordY[k+1]-cordY[k],len=(float)Math.hypot(dx,dy);
+            batch.draw(slices[k%slices.length],cordX[k],h-cordY[k]-thick*.5f,0f,thick*.5f,len+thick*.18f,thick,1f,1f,(float)Math.toDegrees(Math.atan2(-dy,dx)));
+        }
+    }
+
+    private static final float ROPE_LENGTH=1.75f;
+    /** Kervancının elinden hayvanın tasmasına uzanan halat: yakınken sarkar, hayvan geride kalınca gerilir, yürürken dalgalanır. */
     private void drawRope(int m){
         UnitAnimator.Track a=units.mounts,b=units.yuggs;
         int i=g.fauna.leaderOf(m);
-        byte look=a.facing[m];
-        float x0=b.x[i],y0=b.y[i]+.02f,x1=a.x[m]+(look==UnitAnimator.LEFT?-.24f:look==UnitAnimator.RIGHT?.24f:0f),y1=a.y[m]+(look==UnitAnimator.UP?-.08f:.06f);
-        float span=(float)Math.hypot(x1-x0,y1-y0),sag=Math.max(.04f,.30f-span*.18f);
-        int steps=Math.max(4,Math.round(span*tile/2f)),thick=Math.max(2,Math.round(tile/20f));
-        for(int pass=0;pass<2;pass++)for(int k=0;k<=steps;k++){
-            float t=k/(float)steps,rx=x0+(x1-x0)*t,ry=y0+(y1-y0)*t+sag*4f*t*(1f-t);
-            if(pass==0)fill(sx(rx)-1,sy(ry)-1,thick+2,thick+2,0x1c1620,1f);
-            else fill(sx(rx),sy(ry),thick,thick,k%4<2?0xd8bc84:0xb0905c,1f);
+        byte look=a.facing[m],lead=b.facing[i];
+        boolean moving=b.walking(i);
+        // Halatı hayvana yakın eliyle, yürürken adımına uyarak tutar
+        float swing=moving?.03f*(float)Math.sin(b.frame(i)*Math.PI*.5):0f;
+        float x0=b.x[i]+(lead==UnitAnimator.LEFT?.13f:lead==UnitAnimator.RIGHT?-.13f:a.x[m]<b.x[i]?-.2f:.2f)+swing,y0=b.y[i]+.05f;
+        float neckX=a.x[m]+(look==UnitAnimator.LEFT?-.2f:look==UnitAnimator.RIGHT?.2f:0f),neckY=a.y[m]+(look==UnitAnimator.UP?-.02f:.08f);
+        float dx=neckX-x0,dy=neckY-y0,span=(float)Math.hypot(dx,dy);
+        float slack=(float)Math.sqrt(Math.max(0f,ROPE_LENGTH*ROPE_LENGTH-span*span)),sag=Math.min(.24f,.04f+slack*.16f);
+        float wave=moving?.028f*Math.min(1f,span):.008f,nx=span>.01f?-dy/span:0f,ny=span>.01f?dx/span:1f;
+        float thick=Math.max(3f,tile*.1f);
+        int points=Math.clamp(Math.round(span*tile/(thick*.9f)),4,cordX.length-1)+1;
+        for(int k=0;k<points;k++){
+            float t=k/(float)(points-1),hang=4f*t*(1f-t),sway=wave*hang*(float)Math.sin(t*9f-animTime*9f+m);
+            cordX[k]=sx(0f)+(x0+dx*t+nx*sway)*tile;
+            cordY[k]=sy(0f)+(y0+dy*t+ny*sway+sag*hang)*tile;
         }
+        float wide=tile*(look==UnitAnimator.UP||look==UnitAnimator.DOWN?.30f:.24f),high=wide*13f/20f;
+        sprite(art.collar,cordX[points-1]-wide*.5f,cordY[points-1]-high*.55f,wide,high,0xffffff,1f);
+        drawCord(art.rope,points,thick);
     }
 
     private void drawAnimal(boolean beetle,byte facing,boolean walking,int frame,int seed,float x,float footY){

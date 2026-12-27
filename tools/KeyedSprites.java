@@ -52,18 +52,23 @@ class KeyedSprites {
     static void ropes() throws Exception {
         BufferedImage src = ImageIO.read(new File("assets/textures/ropes_raw.jpg")), out = new BufferedImage(256, 64, BufferedImage.TYPE_INT_ARGB);
         // Halattan dört tam burgu alınır ki uç uca eklenince ek yeri görünmesin
-        band(src, 341, 84, 477, 136, out, 0, 0, 24, 9);
-        band(src, 105, 204, 1240, 362, out, 0, 10, 240, 33);
-        band(src, 105, 414, 1240, 498, out, 0, 44, 72, 8);
-        band(src, 546, 550, 799, 714, out, 80, 44, 20, 13);
+        band(src, 341, 84, 477, 136, out, 0, 0, 24, 9, .45);
+        band(src, 105, 204, 1240, 362, out, 0, 10, 240, 33, 0);
+        band(src, 105, 414, 1240, 498, out, 0, 44, 72, 8, .15);
+        band(src, 546, 550, 799, 714, out, 80, 44, 20, 13, .3);
         ImageIO.write(out, "png", new File("assets/textures/ropes.png"));
     }
 
-    /** Dikdörtgeni en boy oranına bakmadan w × h piksele indirir. */
-    private static void band(BufferedImage src, int x0, int y0, int x1, int y1, BufferedImage out, int dx, int dy, int w, int h) {
+    /** Dikdörtgeni en boy oranına bakmadan w × h piksele indirir; mute rengi griye yaklaştırıp oyunun loş tonuna uydurur. */
+    private static void band(BufferedImage src, int x0, int y0, int x1, int y1, BufferedImage out, int dx, int dy, int w, int h, double mute) {
         double sx = (x1 - x0) / (double) w, sy = (y1 - y0) / (double) h;
-        for (int py = 0; py < h; py++) for (int px = 0; px < w; px++)
-            out.setRGB(dx + px, dy + py, despill(average(src, x0, y0, x1 - x0, y1 - y0, px * sx, py * sy, (px + 1) * sx, (py + 1) * sy)));
+        for (int py = 0; py < h; py++) for (int px = 0; px < w; px++) {
+            int c = despill(average(src, x0, y0, x1 - x0, y1 - y0, px * sx, py * sy, (px + 1) * sx, (py + 1) * sy), 0);
+            if (c == 0) continue;
+            int r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
+            double gray = r * .35 + g * .5 + b * .15, dim = 1 - mute * .2;
+            out.setRGB(dx + px, dy + py, 255 << 24 | (int) ((r + (gray - r) * mute) * dim) << 16 | (int) ((g + (gray - g) * mute) * dim) << 8 | (int) ((b + (gray - b) * mute) * dim));
+        }
     }
 
     /** Izgarayı tek dosyada tutar. Bütün kareler aynı ölçekle küçülür; çizimler yatayda ortalanır, alt kenarları base satırına oturur. */
@@ -200,7 +205,7 @@ class KeyedSprites {
                 out.setRGB(dx + px, dy + py, 255 << 24 | red * 62 / 100 << 16 | (green * 3 + red) / 5 << 8 | Math.min(255, red * 82 / 100));
                 continue;
             }
-            out.setRGB(dx + px, dy + py, despill(c));
+            out.setRGB(dx + px, dy + py, despill(c, 24));
         }
     }
 
@@ -223,9 +228,9 @@ class KeyedSprites {
         return 255 << 24 | (int) (r / a) << 16 | (int) (g / a) << 8 | (int) (b / a);
     }
 
-    /** Kenara bulaşan eflatunu temizler. */
-    private static int despill(int c) {
-        int red = c >> 16 & 255, green = c >> 8 & 255, blue = c & 255, spill = Math.max(0, Math.min(red, blue) - green - 24);
+    /** Kenara bulaşan eflatunu temizler; ince parçalarda kenar baskın olduğu için spare 0 verilir. */
+    private static int despill(int c, int spare) {
+        int red = c >> 16 & 255, green = c >> 8 & 255, blue = c & 255, spill = Math.max(0, Math.min(red, blue) - green - spare);
         return c - (spill << 16) - spill;
     }
 
