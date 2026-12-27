@@ -67,22 +67,26 @@ public final class Army implements java.io.Serializable {
 
     public int queued(int k) { return queue[k]; }
 
-    /** Eğitim sırasına asker ekler veya sıradan çıkarır. */
-    public void enqueue(int k, int delta) { queue[k] = Math.clamp(queue[k] + delta, 0, QUEUE_MAX); }
+    /** Depodaki silah ve zırhın yettiği asker. */
+    public static int gearSets(Game g, int k) {
+        return Math.min(g.store.getTotalStoredAcrossAll(WEAPON[k]), g.store.getTotalStoredAcrossAll(ARMOR[k]));
+    }
 
-    public static boolean hasGear(Game g, int k) {
-        return g.store.getTotalStoredAcrossAll(WEAPON[k]) > 0 && g.store.getTotalStoredAcrossAll(ARMOR[k]) > 0;
+    /** Eğitim sırasına asker ekler veya sıradan çıkarır; sıra depodaki donanımı aşamaz. İstenen sayı sığmadıysa false. */
+    public boolean enqueue(Game g, int k, int delta) {
+        int wanted = queue[k] + delta;
+        queue[k] = Math.clamp(wanted, 0, Math.min(QUEUE_MAX, gearSets(g, k)));
+        return queue[k] == wanted;
     }
 
     /** Kışlada yer, depoda donanım ve boşta Yugg varsa sıradaki askeri eğitime alır. */
     void tick(Game g) {
         if (g.time % 10 != 0 || queue[GUARD] + queue[THROWER] == 0) return;
+        for (int k = GUARD; k <= THROWER; k++) queue[k] = Math.min(queue[k], gearSets(g, k)); // Kuleler cida harcayabilir
         for (int b = 0; b < g.sites.size; b++) {
             if (g.sites.type[b] != Sites.BARRACKS || !g.sites.built[b] || g.sites.paused[b] || g.people.recruitsAt(b) >= SLOTS) continue;
-            // Sırası uzun olan önce; donanımı yoksa öteki tür
-            byte first = queue[THROWER] > queue[GUARD] ? THROWER : GUARD, second = (byte) (3 - first);
-            byte k = queue[first] > 0 && hasGear(g, first) ? first : queue[second] > 0 && hasGear(g, second) ? second : 0;
-            if (k == 0) return;
+            byte k = queue[THROWER] > queue[GUARD] ? THROWER : GUARD; // Sırası uzun olan önce
+            if (queue[k] == 0) return;
             int i = g.people.recruit(g.sites, b);
             if (i < 0) return;
             int x = g.sites.x[b], y = g.sites.y[b];

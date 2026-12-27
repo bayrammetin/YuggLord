@@ -852,8 +852,8 @@ public final class MapPreviewApp extends Playfield {
                 for(int j=0;j<700;j++)g.tick();
                 for(byte k=ITEM_WAR_AXE;k<=ITEM_PLATE_ARMOR;k++)g.store.deposit(0,k,8);
                 while(g.people.getYuggCount()<24)g.people.spawnYugg(32,35,JOB_IDLE);
-                g.army.enqueue(Army.GUARD,5);
-                g.army.enqueue(Army.THROWER,5);
+                g.army.enqueue(g,Army.GUARD,5);
+                g.army.enqueue(g,Army.THROWER,5);
                 for(int j=0;j<2400;j++)g.tick();
                 g.army.selectAll(g);
                 selected=g.sites.at(31,37);
@@ -2465,12 +2465,11 @@ public final class MapPreviewApp extends Playfield {
             icon(art.goods[Army.ARMOR[k]],x+106,b+24,22);
             label(""+armor,x+131,b+26,SMALL,armor>0?MINT:RED);
             label(t("hud.saniye",Army.TRAINING_TICKS[k]/20),x+164,b+26,SMALL,MUTED);
-            if(button("–",x+222,b+10,32,28,TEXT))a.enqueue(k,-1);
+            if(button("–",x+222,b+10,32,28,TEXT))a.enqueue(g,k,-1);
             skin.drawCounterWell(batch,h,x+256,b+10,58,28);
             center(""+a.queued(k),x+285,b+14,BODY,TEXT);
             if(button("+",x+316,b+10,32,28,TEXT)){
-                a.enqueue(k,1);
-                if(!Army.hasGear(g,k))flash(t("hud.donanimGerekli",getResourceDisplayName(Army.WEAPON[k]),getResourceDisplayName(Army.ARMOR[k])));
+                if(!a.enqueue(g,k,1) && a.queued(k)<Army.QUEUE_MAX)flash(t("hud.donanimGerekli",getResourceDisplayName(Army.WEAPON[k]),getResourceDisplayName(Army.ARMOR[k])));
                 else if(g.people.getJobCount(JOB_IDLE)==0)flash(t("hud.bostaYuggYok"));
             }
         }

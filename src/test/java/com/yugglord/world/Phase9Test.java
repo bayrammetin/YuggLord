@@ -155,12 +155,12 @@ public class Phase9Test {
 
         g = advanced(Game.PEACEFUL, 12);
         int b = site(g, Sites.BARRACKS);
-        g.army.enqueue(Army.GUARD, 2);
-        g.army.enqueue(Army.THROWER, 2);
-        calmRun(g, 200);
-        check(g.people.getJobCount(JOB_SOLDIER) == 0, "Donanım olmadan eğitim başlamaz");
+        check(!g.army.enqueue(g, Army.GUARD, 2) && g.army.queued(Army.GUARD) == 0, "Donanım olmadan sıraya asker girmez");
         gear(g, 2, 2);
+        check(!g.army.enqueue(g, Army.GUARD, 9) && g.army.queued(Army.GUARD) == 2, "Sıra depodaki donanımı aşmaz");
+        check(g.army.enqueue(g, Army.THROWER, 2), "Donanım yetiyorsa istenen sayı sıraya girer");
         calmRun(g, 100);
+        check(g.store.getTotalStoredAcrossAll(ITEM_WAR_AXE) + g.store.getTotalStoredAcrossAll(ITEM_CIDA) == 2, "Eğitime giren her askerin donanımı depodan o anda düşer");
         check(g.people.recruitsAt(b) == Army.SLOTS && g.army.count(g, 0) == 0, "Kışla iki askeri birden yetiştirir, eğitim sürer");
         g = reload(g);
         calmRun(g, 1600);
