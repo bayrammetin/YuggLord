@@ -376,6 +376,8 @@ final class VfxSystem {
                 case WorldEvents.EVT_BEAST_ARRIVES -> addShake(0.9f);
                 case WorldEvents.EVT_BEAST_HIT -> {
                     spawnDustBurst(x, y, extra == Siege.GOLEM ? 12 : 7, COLOR_DUST_BASALT, false);
+                    if (extra == Siege.DENTRA) for (int k = 0; k < 4; k++) // Kırbacın yeri sıyırdığı izler
+                        spawnDustBurst(x + (k - 1.5f) * .7f, y + .25f, 3, COLOR_DUST_BASALT, false);
                     addShake(extra == Siege.GOLEM ? 0.4f : 0.22f);
                 }
                 case WorldEvents.EVT_BEAST_HURT -> spawnSparkBurst(x, y - 0.9f, 3, extra == Siege.GOLEM ? 0xc9ced8 : extra == Siege.ANTALAGON ? COLOR_RED_WARN : 0x86b05a, 0.6f, false);

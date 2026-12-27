@@ -332,8 +332,10 @@ public final class Siege implements java.io.Serializable {
             return;
         }
         g.emit(WorldEvents.EVT_BEAST_HIT, aimX[i], aimY[i], RESOURCE_NONE, 0, k);
-        if (k == DENTRA) g.army.hurtArea(g, x[i], y[i], REACH[k], DAMAGE[k]);
-        else g.army.hurtArea(g, aimX[i], aimY[i], k == SAPLING ? .4f : 1.1f, DAMAGE[k]);
+        if (k == DENTRA) {
+            g.army.hurtArea(g, x[i], y[i], REACH[k], DAMAGE[k]);
+            g.army.flingArea(g, x[i], y[i], REACH[k]);
+        } else g.army.hurtArea(g, aimX[i], aimY[i], k == SAPLING ? .4f : 1.1f, DAMAGE[k]);
         hitGround(g, aimX[i], aimY[i], DAMAGE[k] * BUILDING_FACTOR);
     }
 

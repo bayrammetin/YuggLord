@@ -303,6 +303,19 @@ public class Phase9Test {
         g.army.hurtArea(g, g.people.getTilePosX(hurt), g.people.getTilePosY(hurt), .3f, 10);
         check(g.army.flashOf(hurt) == 1f && reload(g).army.flashOf(hurt) == 0f, "Yaralanan asker parlar, parlama kayda girmez");
 
+        // Dentra-mûn'un kırbacı yakındaki askeri savurur, uzaktakine dokunmaz
+        g = new Game(0, 5, Game.PEACEFUL);
+        int near = g.people.spawnYugg(33, 38, JOB_SOLDIER), far = g.people.spawnYugg(38, 38, JOB_SOLDIER);
+        g.army.enlist(g, near, Army.GUARD);
+        g.army.enlist(g, far, Army.GUARD);
+        g.siege.spawn(g, Siege.DENTRA);
+        g.army.flingArea(g, 32.5f, 38.5f, Siege.REACH[Siege.DENTRA]);
+        check(g.army.flingProgress(near) == 0f && g.army.flingProgress(far) == 1f, "Yalnızca menzildeki asker savrulur");
+        float before = g.people.getTilePosX(near);
+        for (int i = 0; i < Army.FLING; i++) g.people.updateGame(g);
+        float moved = g.people.getTilePosX(near) - before;
+        check(moved > .8f && moved < 2f && g.army.flingProgress(near) == 1f, "Asker dışarı doğru bir buçuk kare kadar uçar: " + moved);
+
         // Ölüm davranışları
         g = new Game(0, 5, Game.PEACEFUL);
         soldiers(g, 3, 0);

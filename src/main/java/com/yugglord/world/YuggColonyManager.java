@@ -174,6 +174,10 @@ public final class YuggColonyManager implements java.io.Serializable {
         }
         if (a.cooldown[i] > 0) a.cooldown[i]--;
         if (a.stagger[i] > 0) a.stagger[i]--;
+        if (a.fling[i] > 0) {
+            flung(g, i);
+            return;
+        }
         if (!a.marching[i] && !g.underAttack() && updatePhysicalNeeds(g, i)) return;
         sleeping[i] = false;
         states[i] = STATE_SOLDIER;
@@ -186,6 +190,19 @@ public final class YuggColonyManager implements java.io.Serializable {
             a.postX[i] = (int) Math.floor(tilePosX[i]);
             a.postY[i] = (int) Math.floor(tilePosY[i]);
         }
+    }
+
+    /** Savrulan asker havada emir dinlemez; önüne yapı çıkarsa orada durur. */
+    private void flung(Game g, int i) {
+        Army a = g.army;
+        float power = a.fling[i]-- / (float) Army.FLING, x = tilePosX[i] + a.flingX[i] * power, y = tilePosY[i] + a.flingY[i] * power;
+        states[i] = STATE_SOLDIER;
+        sleeping[i] = false;
+        wpLen[i] = 0; // Yolunu indiği yerden yeniden çizer
+        int tx = (int) Math.floor(x), ty = (int) Math.floor(y);
+        if (g.world.getTerrainAt(tx, ty) == TERRAIN_VOID || Pathfinder.isHardObstacle(g.world, tx, ty)) return;
+        tilePosX[i] = x;
+        tilePosY[i] = y;
     }
 
     /** Askerin son vuruşundan beri geçen süre canlandırmada kullanılır. */

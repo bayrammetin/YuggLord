@@ -392,12 +392,14 @@ class Playfield extends ApplicationAdapter {
     private static final float SOLDIER_SCALE=YUGG_SCALE*Art.SOLDIER_CELL/Art.UNIT_CELL;
     boolean wallDrag;
     int wallX,wallY;
-    private static final float[] MONSTER_SCALE={5f,5.2f,4.8f,3.1f},
+    private static final float[] MONSTER_SCALE={5f,4.7f,4.8f,3.1f},
             /** Çizimin kare içindeki boyu. */
-            MONSTER_TALL={.47f,.6f,.7f,.66f};
+            MONSTER_TALL={.47f,.72f,.8f,.66f};
     /** Canavarların ekrandaki yeri; adımlar arasını yumuşatır. */
     private final float[] monsterX=new float[Siege.LIMIT],monsterY=new float[Siege.LIMIT];
     private final int[] monsterId=new int[Siege.LIMIT];
+    /** Vuruşun geçen adımı, kareler arasında akıcı; vurmuyorsa -1. */
+    private final float[] monsterStrike=new float[Siege.LIMIT];
     private float monsterClock;
     private void followMonsters(){
         Siege s=g.siege;
@@ -411,25 +413,62 @@ class Playfield extends ApplicationAdapter {
             }
             monsterX[i]+=(s.xOf(i)-monsterX[i])*k;
             monsterY[i]+=(s.yOf(i)-monsterY[i])*k;
+            int step=s.strikeOf(i);
+            monsterStrike[i]=step<0?-1f:Math.clamp(monsterStrike[i]+dt*20f,step,step+1f);
         }
     }
     private void drawMonster(int i){
         Siege m=g.siege;
         byte k=m.typeOf(i);
         float s=tile*MONSTER_SCALE[k],x=monsterX[i],foot=monsterY[i]+.45f,sink=0f,shake=0f;
-        int hit=m.strikeOf(i),row=hit>=0?1:0,frame=hit>=0?Math.min(3,hit*4/(2*Siege.WINDUP)):m.isWalking(i)?(int)(animTime*(k==Siege.GOLEM?4f:6f)+i*2)&3:0;
+        int hit=m.strikeOf(i),row=hit>=0?1:0,frame=hit>=0?Math.min(3,hit*4/(2*Siege.WINDUP)):m.isWalking(i)?(int)(animTime*(k==Siege.GOLEM?2.3f:k==Siege.DENTRA?4.2f:6f)+i*2)&3:0;
         if(m.isFallen(i)){ // Dizlerinin üstüne çöker, sarsıntıya dek titrer
             float gone=1f-m.quakeTicksLeft(i)/(float)Siege.QUAKE_DELAY;
             sink=Math.min(.42f,gone*1.6f);
             shake=(float)Math.sin(animTime*60f)*tile*.05f*gone;
         }
-        float breathe=1f+.012f*(float)Math.sin(animTime*1.8f+i),dw=s*(2f-breathe),dh=s*breathe*(1f-sink);
+        float breathe=1f+.012f*(float)Math.sin(animTime*1.8f+i);
+        if(k==Siege.GOLEM && m.isWalking(i))breathe=1f-.035f*(float)Math.exp(-3.5f*((animTime*2.3f+i*2)%2f)); // Her basışta ağırlığıyla çöker
+        float dw=s*(2f-breathe),dh=s*breathe*(1f-sink);
         float px=sx(x)-dw*.5f+shake,py=sy(foot)-dh*Art.MONSTER_BASELINE/Art.MONSTER_CELL;
         boolean left=m.facesLeft(i);
         sprite(art.monsters[k][row][frame],left?px+dw:px,py,left?-dw:dw,dh,m.isFallen(i)?0x9a9aa8:0xffffff,1f);
         float flash=m.flashOf(i);
         if(flash>0f && !m.isFallen(i))sprite(art.monsterFlash[k][row][frame],left?px+dw:px,py,left?-dw:dw,dh,HIT_COLOR,.6f*flash);
+        if(k==Siege.DENTRA && monsterStrike[i]>=0f){
+            float hx=WHIP_HAND[frame][0]/Art.MONSTER_CELL*dw;
+            drawWhip(monsterStrike[i],left?px+dw-hx:px+hx,py+WHIP_HAND[frame][1]/Art.MONSTER_CELL*dh,left?-1f:1f);
+        }
     }
+    /** Saldırı karelerinde yumruğun kare içindeki yeri. */
+    private static final float[][] WHIP_HAND={{33f,97f},{63f,24f},{148f,72f},{70f,102f}};
+    /** Kırbacı tutan elin yönü, derece: 0 ileri, 90 yukarı, 180 geri. {adım, yön} */
+    private static final float[][] WHIP_SWING={{-4f,218f},{0f,208f},{4f,170f},{6.5f,112f},{8f,38f},{9.5f,2f},{13f,-10f},{18f,-28f}};
+    private static final float WHIP_LENGTH=3.4f,WHIP_LAG=3.6f;
+    private static float whipAngle(float step){
+        if(step<=WHIP_SWING[0][0])return WHIP_SWING[0][1];
+        for(int k=1;k<WHIP_SWING.length;k++)if(step<WHIP_SWING[k][0]){
+            float t=(step-WHIP_SWING[k-1][0])/(WHIP_SWING[k][0]-WHIP_SWING[k-1][0]);
+            return WHIP_SWING[k-1][1]+(WHIP_SWING[k][1]-WHIP_SWING[k-1][1])*t;
+        }
+        return WHIP_SWING[WHIP_SWING.length-1][1];
+    }
+    /** Sarmaşık kırbaç: ucu ele göre geç kalır, böylece savruluş dipten uca bir dalga gibi ilerler. */
+    private void drawWhip(float step,float x,float y,float side){
+        float grow=clamp01((step+1f)/3f)*clamp01((2*Siege.WINDUP+1f-step)/4f);
+        int parts=art.whip.length;
+        float piece=WHIP_LENGTH*tile*grow/parts;
+        for(int k=0;k<=parts;k++){
+            cordX[k]=x;
+            cordY[k]=y;
+            float p=k/(float)parts;
+            double angle=Math.toRadians(whipAngle(step-WHIP_LAG*p)+20f*p*(float)Math.sin(p*8f-step*.9f));
+            x+=side*piece*(float)Math.cos(angle);
+            y-=piece*(float)Math.sin(angle);
+        }
+        drawCord(art.whip,parts+1,WHIP_LENGTH*tile*.2f*(.4f+.6f*grow));
+    }
+
     /** Havadaki cida ve kayalar: yay çizerek gider. */
     private void drawShots(){
         Siege m=g.siege;
@@ -497,6 +536,7 @@ class Playfield extends ApplicationAdapter {
         x+=units.workShift[i];
         float bob=walking && (frame&1)==1?.022f:0f;
         float breathe=walking?1f:1f+.014f*(float)Math.sin(animTime*2.4f+i*1.3f);
+        if(soldier)bob+=.38f*(float)Math.sin(Math.PI*g.army.flingProgress(i)); // Savrulan asker yay çizerek uçar
         boolean back=facing==UnitAnimator.UP;
         if(back)drawCarried(carried,x+.17f,foot-.50f-bob);
         if(soldier){

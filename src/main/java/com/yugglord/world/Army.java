@@ -40,12 +40,23 @@ public final class Army implements java.io.Serializable {
     /** Vurulan askerin yavaşladığı adımlar. */
     transient byte[] stagger = new byte[YuggColonyManager.MAX_YUGGS];
     static final float STAGGER_SPEED = .6f;
+    /** Kırbacın savurduğu asker bu kadar adım havada kalır; hızı giderek azalır, toplam yaklaşık bir buçuk kare gider. */
+    static final int FLING = 10;
+    static final float FLING_SPEED = .27f;
+    transient byte[] fling = new byte[YuggColonyManager.MAX_YUGGS];
+    transient float[] flingX = new float[YuggColonyManager.MAX_YUGGS], flingY = new float[YuggColonyManager.MAX_YUGGS];
 
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
         selected = new boolean[YuggColonyManager.MAX_YUGGS];
         stagger = new byte[YuggColonyManager.MAX_YUGGS];
+        fling = new byte[YuggColonyManager.MAX_YUGGS];
+        flingX = new float[YuggColonyManager.MAX_YUGGS];
+        flingY = new float[YuggColonyManager.MAX_YUGGS];
     }
+
+    /** Savrulmanın geçen kısmı: 0 yeni savruldu, 1 yere indi veya savrulmuyor. */
+    public float flingProgress(int i) { return 1f - fling[i] / (float) FLING; }
 
     /** Vuruş parlaması: 1 yeni vuruldu, 0 parlamıyor. */
     public float flashOf(int i) { return Math.max(0, stagger[i] - Siege.STAGGER + Siege.FLASH) / (float) Siege.FLASH; }
@@ -108,7 +119,7 @@ public final class Army implements java.io.Serializable {
     }
 
     private void clear(int i) {
-        kind[i] = cooldown[i] = stagger[i] = 0;
+        kind[i] = cooldown[i] = stagger[i] = fling[i] = 0;
         hp[i] = training[i] = 0;
         geared[i] = marching[i] = selected[i] = false;
         foe[i] = 0;
@@ -126,6 +137,9 @@ public final class Army implements java.io.Serializable {
         foe[i] = foe[last];
         selected[i] = selected[last];
         stagger[i] = stagger[last];
+        fling[i] = fling[last];
+        flingX[i] = flingX[last];
+        flingY[i] = flingY[last];
         clear(last);
     }
 
@@ -161,6 +175,22 @@ public final class Army implements java.io.Serializable {
             g.deaths++;
             g.emit(WorldEvents.EVT_SOLDIER_DIES, g.people.getTilePosX(i), g.people.getTilePosY(i), RESOURCE_NONE, 1, kind[i]);
             g.people.fall(g, i);
+        }
+    }
+
+    /** Merkezin çevresindeki askerleri dışarı savurur. */
+    void flingArea(Game g, float x, float y, float radius) {
+        for (int i = 0; i < g.people.getYuggCount(); i++) {
+            float dx = g.people.getTilePosX(i) - x, dy = g.people.getTilePosY(i) - y, d = (float) Math.hypot(dx, dy);
+            if (!isReady(g, i) || d > radius) continue;
+            if (d < .1f) { // Tam altındaki asker rastgele değil, sırasına göre bir yöne gider
+                dx = (float) Math.cos(i * 2.4);
+                dy = (float) Math.sin(i * 2.4);
+                d = 1f;
+            }
+            flingX[i] = dx / d * FLING_SPEED;
+            flingY[i] = dy / d * FLING_SPEED;
+            fling[i] = FLING;
         }
     }
 

@@ -126,7 +126,7 @@ Bir Lord ve bir zorluk seç. Her yeni oyunun haritası farklıdır. **Tab** ile 
     |---|---|
     | Antalagon | Kanatsız ejderha. En hızlı ve en sert vuran odur |
     | Bazalit Golem | Yavaş ve çok dayanıklı. Uzaktan kaya fırlatır, yıkıldıktan 3 saniye sonra çevresini sarsar |
-    | Dentra-mûn | İki başlı yosun devi. Sarmaşığıyla çevresindeki herkese vurur, yıkılınca iki küçük deve bölünür |
+    | Dentra-mûn | İki başlı, odun maskeli iri dev. Sarmaşık kırbacıyla çevresindeki askerlere vurup onları savurur, yıkılınca iki küçük deve bölünür |
 
 ### Zorluk
 
