@@ -21,6 +21,7 @@ class KeyedSprites {
         for (String monster : new String[]{"antalagon", "golem", "dentra", "sapling"}) figures(monster + "_raw", 160, 150, monster);
         for (String soldier : new String[]{"soldier_guard", "soldier_cida"}) soldier(soldier);
         convert("war_buildings_raw", 2, 2, 80, 78, 78, "smithy", "armory", "barracks", "tower");
+        ropes();
         convert("war_goods_raw", 2, 2, 40, 38, 20, "waraxe_24", "cida_24", "wovenarmor_24", "platearmor_24");
     }
 
@@ -45,6 +46,24 @@ class KeyedSprites {
             shrink(src, ox, oy, cw, ch, left, top, step, out, 0, 0, size, false);
             ImageIO.write(out, "png", new File("assets/textures/" + names[n] + ".png"));
         }
+    }
+
+    /** Halat, sarmaşık kırbaç, cida ve tasma; oyunda uzayıp kıvrılan ince parçalar tek dosyadadır (Art.java yerlerini bilir). */
+    static void ropes() throws Exception {
+        BufferedImage src = ImageIO.read(new File("assets/textures/ropes_raw.jpg")), out = new BufferedImage(256, 64, BufferedImage.TYPE_INT_ARGB);
+        // Halattan dört tam burgu alınır ki uç uca eklenince ek yeri görünmesin
+        band(src, 341, 84, 477, 136, out, 0, 0, 24, 9);
+        band(src, 105, 204, 1240, 362, out, 0, 10, 240, 33);
+        band(src, 105, 414, 1240, 498, out, 0, 44, 72, 8);
+        band(src, 546, 550, 799, 714, out, 80, 44, 20, 13);
+        ImageIO.write(out, "png", new File("assets/textures/ropes.png"));
+    }
+
+    /** Dikdörtgeni en boy oranına bakmadan w × h piksele indirir. */
+    private static void band(BufferedImage src, int x0, int y0, int x1, int y1, BufferedImage out, int dx, int dy, int w, int h) {
+        double sx = (x1 - x0) / (double) w, sy = (y1 - y0) / (double) h;
+        for (int py = 0; py < h; py++) for (int px = 0; px < w; px++)
+            out.setRGB(dx + px, dy + py, despill(average(src, x0, y0, x1 - x0, y1 - y0, px * sx, py * sy, (px + 1) * sx, (py + 1) * sy)));
     }
 
     /** Izgarayı tek dosyada tutar. Bütün kareler aynı ölçekle küçülür; çizimler yatayda ortalanır, alt kenarları base satırına oturur. */
@@ -174,28 +193,40 @@ class KeyedSprites {
     private static void shrink(BufferedImage src, int ox, int oy, int cw, int ch, double left, double top, double step,
                                BufferedImage out, int dx, int dy, int size, boolean violet) {
         for (int py = 0; py < size; py++) for (int px = 0; px < size; px++) {
-            double a = 0, r = 0, g = 0, b = 0;
-            int count = 0;
-            for (int y = (int) Math.floor(top + py * step); y < top + (py + 1) * step; y++)
-                for (int x = (int) Math.floor(left + px * step); x < left + (px + 1) * step; x++) {
-                    count++;
-                    if (x < 0 || y < 0 || x >= cw || y >= ch) continue;
-                    int p = src.getRGB(ox + x, oy + y);
-                    float s = solid(p);
-                    a += s;
-                    r += (p >> 16 & 255) * s;
-                    g += (p >> 8 & 255) * s;
-                    b += (p & 255) * s;
-                }
-            if (a / count < .35) continue;
-            int red = (int) (r / a), green = (int) (g / a), blue = (int) (b / a);
-            int spill = Math.max(0, Math.min(red, blue) - green - 24); // Kenara bulaşan eflatun
+            int c = average(src, ox, oy, cw, ch, left + px * step, top + py * step, left + (px + 1) * step, top + (py + 1) * step);
+            if (c == 0) continue;
+            int red = c >> 16 & 255, green = c >> 8 & 255;
             if (violet && dy == 0 && red * 4 > 7 * green && red > 90) { // Yemeklik mantarın şapkası, yabani mantarın moruyla aynı
                 out.setRGB(dx + px, dy + py, 255 << 24 | red * 62 / 100 << 16 | (green * 3 + red) / 5 << 8 | Math.min(255, red * 82 / 100));
                 continue;
             }
-            out.setRGB(dx + px, dy + py, 255 << 24 | red - spill << 16 | green << 8 | blue - spill);
+            out.setRGB(dx + px, dy + py, despill(c));
         }
+    }
+
+    /** Kaynaktaki dikdörtgenin ortalama rengi; çoğu zeminse 0 (saydam). */
+    private static int average(BufferedImage src, int ox, int oy, int cw, int ch, double left, double top, double right, double bottom) {
+        double a = 0, r = 0, g = 0, b = 0;
+        int count = 0;
+        for (int y = (int) Math.floor(top); y < bottom; y++)
+            for (int x = (int) Math.floor(left); x < right; x++) {
+                count++;
+                if (x < 0 || y < 0 || x >= cw || y >= ch) continue;
+                int p = src.getRGB(ox + x, oy + y);
+                float s = solid(p);
+                a += s;
+                r += (p >> 16 & 255) * s;
+                g += (p >> 8 & 255) * s;
+                b += (p & 255) * s;
+            }
+        if (a / count < .35) return 0;
+        return 255 << 24 | (int) (r / a) << 16 | (int) (g / a) << 8 | (int) (b / a);
+    }
+
+    /** Kenara bulaşan eflatunu temizler. */
+    private static int despill(int c) {
+        int red = c >> 16 & 255, green = c >> 8 & 255, blue = c & 255, spill = Math.max(0, Math.min(red, blue) - green - 24);
+        return c - (spill << 16) - spill;
     }
 
     /** 0 zemin, 1 çizim. */

@@ -422,11 +422,9 @@ class Playfield extends ApplicationAdapter {
                 batch.draw(art.rock,sx(x)-size*.5f,h-sy(y)-size*.5f,size*.5f,size*.5f,size,size,1f,1f,animTime*300f);
                 continue;
             }
-            float vy=dy-4f*lift*(1f-2f*p),angle=(float)Math.toDegrees(Math.atan2(-vy,dx)),a=tile*.62f,b=Math.max(2f,tile*.055f);
-            batch.setColor(.62f,.44f,.27f,1f);
-            batch.draw(art.white,sx(x)-a*.5f,h-sy(y)-b*.5f,a*.5f,b*.5f,a,b,1f,1f,angle);
-            batch.setColor(.93f,.62f,.36f,1f);
-            batch.draw(art.white,sx(x)+a*.22f,h-sy(y)-b,-a*.22f,b,a*.28f,b*2f,1f,1f,angle);
+            float vy=dy-4f*lift*(1f-2f*p),angle=(float)Math.toDegrees(Math.atan2(-vy,dx)),a=tile*.95f,b=Math.max(4f,a*.15f);
+            batch.setColor(1f,1f,1f,1f);
+            batch.draw(art.javelin,sx(x)-a*.5f,h-sy(y)-b*.5f,a*.5f,b*.5f,a,b,1f,1f,angle);
         }
     }
     private void drawWall(int x,int y,boolean up,boolean down,boolean left,boolean right,int color,float alpha){

@@ -47,6 +47,9 @@ final class Art {
     final TextureRegion[][][] monsters = new TextureRegion[4][2][4];
     /** Vuruş parlaması için aynı karelerin düz beyaz gölgeleri. */
     final TextureRegion[][][] soldierFlash = new TextureRegion[2][4][4], monsterFlash = new TextureRegion[4][2][4];
+    /** Halatın dört burguluk parçasının dilimleri, sarmaşık kırbacın dipten uca dilimleri, havadaki cida ve tasma. */
+    final TextureRegion[] rope = new TextureRegion[3], whip = new TextureRegion[24];
+    final TextureRegion javelin, collar;
     final TextureRegion rubble, rock;
     /** Alçak bazalt sur; dizin komşu surların yönleridir. */
     static final int WALL_UP=1, WALL_DOWN=2, WALL_LEFT=4, WALL_RIGHT=8;
@@ -202,6 +205,11 @@ final class Art {
                 monsterFlash[k][v][i]=add(silhouette(frame),MONSTER_CELL,MONSTER_CELL);
             }
         }
+        BufferedImage cords = load("ropes");
+        for(int i=0;i<rope.length;i++)rope[i]=add(cords.getSubimage(i*8,0,8,9),8,9);
+        for(int i=0;i<whip.length;i++)whip[i]=add(cords.getSubimage(i*10,10,10,33),10,33);
+        javelin = add(cords.getSubimage(0,44,72,8),72,8);
+        collar = add(cords.getSubimage(80,44,20,13),20,13);
         rubble = add(makeRubble(),48,48);
         for(int m=0;m<16;m++)walls[m]=add(makeWall(m),32,40);
         sites[Sites.WALL]=walls[WALL_LEFT|WALL_RIGHT];
