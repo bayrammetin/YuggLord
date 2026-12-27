@@ -433,6 +433,14 @@ public class Phase9Test {
                     o.demand.chooseBlessing(o.demand.getPendingChoice(0));
                 }
             }
+            int chunks = o.world.getLoadedChunkCount();
+            calmRun(o, 400);
+            o = reload(o);
+            calmRun(o, 400);
+            int asked = o.demand.sacrifices + o.demand.structureQuota;
+            for (int q : o.demand.quota) asked += q;
+            check(o.demand.finished() && o.demand.level() == 7 && asked == 0 && o.world.getLoadedChunkCount() == chunks && !o.gameOver
+                    && !o.demand.hasPendingBlessingChoice() && o.siege.ticksToAttack(o) == 0, "Yedinci sunudan sonra Lord bir şey istemez: " + lord);
         }
         Cheats.finishOffering(g);
         g.tick();

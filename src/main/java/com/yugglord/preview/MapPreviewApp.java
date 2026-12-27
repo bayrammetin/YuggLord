@@ -151,7 +151,7 @@ public final class MapPreviewApp extends Playfield {
             }
             if(n!=g.demand.level()){
                 offeringDone=true;
-                win=g.demand.level()==DivineDemand.ASCENSION;
+                win=g.demand.finished();
                 audio.playCycleComplete(win);
             }
         });
@@ -937,7 +937,7 @@ public final class MapPreviewApp extends Playfield {
         skin.drawPortraitFrame(batch,h,x-86,y-174,172,art.lords[g.demand.lord]);
         skin.drawDivider(batch,h,x-210,y+14,420);
         center(t("hud.daginHakimi"),x,y+28,HEADER,GOLD);
-        center(t("hud.altiSunuTamamlandiYedi"),x,y+72,BODY,TEXT);
+        center(t("hud.yediSunuTamamlandi"),x,y+72,BODY,TEXT);
         if(menuButton(t("hud.koloniyiYonetmeyeDevamEt"),x-140,y+122,280,44))win=false;
     }
 
@@ -1074,7 +1074,7 @@ public final class MapPreviewApp extends Playfield {
         layoutLordEvent();
         int layer=clicked?topLayerUnderMouse():LAYER_NONE;
         if(layer!=LAYER_NONE)clicked=false;
-        demand();
+        if(!g.demand.finished())demand();
         // Winged bottom dock
         int dockW=HudLayout.dockWidth(w),dockH=HudLayout.DOCK_H,dockX=HudLayout.dockX(w),dockY=HudLayout.dockY(h);
         int dockBtnW=HudLayout.dockButtonWidth(w),dockBtnStep=HudLayout.dockButtonStep(w);

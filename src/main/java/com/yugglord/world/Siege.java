@@ -122,7 +122,7 @@ public final class Siege implements java.io.Serializable {
 
     /** Normal modda ordu istenip henüz kurulmadıysa sununun süresi durur. */
     public boolean waitingForArmy(Game g) {
-        return g.difficulty == Game.NORMAL && !summoned && g.demand.level() >= ARMY_CYCLE && g.demand.level() < DivineDemand.ASCENSION;
+        return g.difficulty == Game.NORMAL && !summoned && g.demand.level() >= ARMY_CYCLE && !g.demand.finished();
     }
 
     /** Canavarın gelmesine kalan adım; saldırı beklenmiyorsa 0. */
@@ -138,7 +138,7 @@ public final class Siege implements java.io.Serializable {
 
     /** Zor modda ilk sunudan önce kışla kurulamadığı için canavar da gelmez. */
     private static boolean hardAttacks(Game g) {
-        return g.difficulty == Game.HARD && g.demand.level() >= 1 && g.demand.level() < DivineDemand.ASCENSION;
+        return g.difficulty == Game.HARD && g.demand.level() >= 1 && !g.demand.finished();
     }
 
     private void schedule(Game g) {
@@ -166,7 +166,8 @@ public final class Siege implements java.io.Serializable {
 
     /** Sunu tamamlandı: Normal modda ilk savaştan sonra her sunu yeni bir canavar getirir. */
     void onCycle(Game g) {
-        if (g.difficulty == Game.NORMAL && victories > 0 && size == 0 && countdown == 0 && g.demand.level() < DivineDemand.ASCENSION) warn(g);
+        if (g.demand.finished()) countdown = 0; // Son sunudan sonra yeni canavar gelmez
+        else if (g.difficulty == Game.NORMAL && victories > 0 && size == 0 && countdown == 0) warn(g);
     }
 
     /** Lordun süresi doldu; Zor modda canavar o anda gelir. */

@@ -156,7 +156,7 @@ public class CampaignTest {
         boolean secondDump = false;
         boolean secondFarm = false;
         int[] chain = {-1, -1, -1, -1, -1};
-        for(int i=0;i<60000 && !g.gameOver && g.demand.level()<6;i++){
+        for(int i=0;i<75000 && !g.gameOver && !g.demand.finished();i++){
             if(g.demand.hasPendingBlessingChoice()){
                 check(g.chooseBlessing(pickBotBlessing(g,lord)),"Choose blessing");
             }
@@ -179,7 +179,7 @@ public class CampaignTest {
                     && !hasEnoughCoalOrFuel(g,10)){
                 desiredMineOre=RESOURCE_COAL;
             }
-            if(lord==DivineDemand.LORD_KORHAN && level==5 && g.demand.remaining(ITEM_ANCIENT_ALLOY)>0
+            if(lord==DivineDemand.LORD_KORHAN && level>=5 && g.demand.remaining(ITEM_ANCIENT_ALLOY)>0
                     && g.store.getTotalStoredAcrossAll(RESOURCE_BRAMIT)<6){
                 desiredMineOre=RESOURCE_BRAMIT;
             }
@@ -200,7 +200,7 @@ public class CampaignTest {
                 if(openT>=2){
                     byte t1Ore;
                     if(lord==DivineDemand.LORD_KORHAN && (level==3 || level==4)) t1Ore = RESOURCE_COAL;
-                    else if(lord==DivineDemand.LORD_KORHAN && level==5) t1Ore = RESOURCE_BRAMIT;
+                    else if(lord==DivineDemand.LORD_KORHAN && level>=5) t1Ore = RESOURCE_BRAMIT;
                     else if(lord==DivineDemand.LORD_KORHAN && level>=2) t1Ore = RESOURCE_COAL;
                     else t1Ore = RESOURCE_BASALT;
                     if(MineManager.isResourceUnlockedAtLevel(g.mines.getMineLevel(m),t1Ore)
@@ -213,7 +213,7 @@ public class CampaignTest {
                     if(lord==DivineDemand.LORD_TASATA) t2Ore = RESOURCE_MARBLE;
                     else if(lord==DivineDemand.LORD_KORHAN && level==3) t2Ore = RESOURCE_COPPER;
                     else if(lord==DivineDemand.LORD_KORHAN && level==4) t2Ore = RESOURCE_BASALT;
-                    else if(lord==DivineDemand.LORD_KORHAN && level==5) t2Ore = RESOURCE_COAL;
+                    else if(lord==DivineDemand.LORD_KORHAN && level>=5) t2Ore = RESOURCE_COAL;
                     else t2Ore = RESOURCE_COPPER;
                     if(MineManager.isResourceUnlockedAtLevel(g.mines.getMineLevel(m),t2Ore)
                             && g.mines.getTunnelResource(m,2)!=t2Ore){
@@ -286,7 +286,7 @@ public class CampaignTest {
                     byte wantProd = switch (level) {
                         case 3 -> ITEM_BRONZE;
                         case 4 -> ITEM_STEEL;
-                        case 5 -> ITEM_ANCIENT_ALLOY;
+                        case 5, 6 -> ITEM_ANCIENT_ALLOY;
                         default -> ITEM_REFINED_COPPER;
                     };
                     for(int ws : new int[]{b, extraWorkshop, thirdWorkshop}){
@@ -355,10 +355,10 @@ public class CampaignTest {
         System.out.printf("%s  %d ticks (%.1f min), %d offerings, %d blessings, wrath=%d, gameOver=%s%n",
                 DivineDemand.NAMES[lord],g.time,g.time/1200.0,g.demand.level(),
                 g.demand.getChosenBlessingCount(),g.demand.wrath,g.gameOver);
-        check(!g.gameOver && g.demand.level()==6 && g.world.getLoadedChunkCount()==7,"Campaign "+lord);
+        check(!g.gameOver && g.demand.level()==7 && g.world.getLoadedChunkCount()==8,"Campaign "+lord);
         check(g.time>=12000 && g.time<=52000,"Campaign "+lord+" pacing in 20-40 min curve: "+g.time+" ticks");
-        check(g.demand.getChosenBlessingCount()==5,"Campaign "+lord+" chose 5 blessings");
-        check(lord!=2 || g.world.getCentralAltar().getLifetimeSacrifices()==12,"Sacrifices");
+        check(g.demand.getChosenBlessingCount()==6,"Campaign "+lord+" chose 6 blessings");
+        check(lord!=2 || g.world.getCentralAltar().getLifetimeSacrifices()==16,"Sacrifices");
     }
 
     private static void productionAndSave() throws Exception {
@@ -1000,8 +1000,8 @@ public class CampaignTest {
             if (n > 0) check(p > DivineDemand.patienceDurationForLevel(n - 1), "Patience scales upward at cycle " + n);
             totalPatience += p;
         }
-        check(totalPatience >= 36000 && totalPatience <= 54000,
-                "Total 6-cycle patience budget in 30-45 min range: " + totalPatience);
+        check(totalPatience >= 48000 && totalPatience <= 72000,
+                "Total 7-cycle patience budget in 40-60 min range: " + totalPatience);
 
         // 2) 3 farklı yoldan 3 kart sunulması, tekrar/geçersiz seçim reddi, sonraki döngüde tekrarlanmama
         Game g = new Game(DivineDemand.LORD_KORHAN);

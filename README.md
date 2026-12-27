@@ -19,7 +19,7 @@ The game is playable in English and Turkish, and you do not need to install Java
 
 ## Türkçe
 
-Yugg Lord, dağlık bir dünyada geçen karanlık fantezi temalı 2D izometrik/üstten piksel sanatlı bir koloni ve lojistik oyunudur. On iki Yugg ile başlarsın; yosunlu ve kuru otlu vadi topraklarından kademeli dağ kayalıklarına uzanan haritada ilk sunuyu depodaki malzemelerle tamamlayabilirsin. Altıncı sunu içinse 6 kademeli madeni en derin seviyeye indirip Ramtin çıkarman gerekir.
+Yugg Lord, dağlık bir dünyada geçen karanlık fantezi temalı 2D izometrik/üstten piksel sanatlı bir koloni ve lojistik oyunudur. On iki Yugg ile başlarsın; yosunlu ve kuru otlu vadi topraklarından kademeli dağ kayalıklarına uzanan haritada ilk sunuyu depodaki malzemelerle tamamlayabilirsin. Altıncı ve yedinci sunu içinse 6 kademeli madeni en derin seviyeye indirip Ramtin çıkarman gerekir.
 
 ![Yugg Lord ana menüsü: dağlık vadi, raylar, dökümhaneler ve altın sunak](docs/menu.png)
 
@@ -143,7 +143,7 @@ Canavar haritadayken sununun süresi, doğum ve göç durur. Onu yenince yatak v
 - **Göç:** İtaat 70 ve üstündeyken dakikada bir Yugg gelir; 80'in üstünde bu daha sık olur.
 - **Doğum:** Besin yetiyorsa dakikada her 20 Yugg için bir doğum olur ve doğumlar dakikaya yayılır. Et ve likör de varsa bu 15 Yugg'a kadar iner. Kıtlıkta doğum azalır, bollukta artar.
 
-Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır (ilk sunudan sonra işleme ve 1 lütuf kartı, sonraki sunularda 3 karttan 1 lütuf seçimi). Altıncı sunuda yükselişe ulaştıktan sonra aynı dünyada oynamayı sürdürebilirsin.
+Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır (ilk sunudan sonra işleme ve 1 lütuf kartı, sonraki sunularda 3 karttan 1 lütuf seçimi). Yedinci sunu sonuncusudur: yükselişe ulaşırsın, sunu paneli kapanır, Lord yeni bir şey istemez ve canavar göndermez. Aynı dünyada oynamayı sürdürebilirsin.
 
 ## Kontroller ve kayıt
 

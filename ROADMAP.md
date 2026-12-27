@@ -13,7 +13,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 İlk sürümde oyunun teknik omurgası kuruldu ve `run_tests.bat ci` ile **289 kontrol** doğrulandı:
 - [x] **Dünya & Zaman:** `64×64` SoA `Chunk` grid yapısı, 20 TPS sabit simülasyon döngüsü (`SimulationClock` / `SimulationEngine`), 1×/2×/5× hız ve duraklatma.
 - [x] **LibGDX Masaüstü İstemcisi:** Tekil doku atlası (`Art`), 3/4 kaya-toprak geçişleri, makro katmanlar, sürüklenebilir paneller, ses altyapısı ve yerel kayıt (`GameSave`).
-- [x] **Temel Koloni & Sunu Döngüsü:** Merkezi Altın Sunak, 6 seviyeli tünelli Maden (`MineManager`), 3 Lord seçimi (Korhan, Taşata, Morya) ve 6 sunuluk temel döngü.
+- [x] **Temel Koloni & Sunu Döngüsü:** Merkezi Altın Sunak, 6 seviyeli tünelli Maden (`MineManager`), 3 Lord seçimi (Korhan, Taşata, Morya) ve 7 sunuluk temel döngü (yedinciden sonra sunu paneli kapanır).
 
 > **Neden Yeniden Planlandı?** v0.1 sürümünde Faz 3.4–8 mekanikleri hızlıca soyutlanarak eklendiği için birçok sistem fiziksel simülasyon yerine uzaktan "sihirli sayaçlarla" çalışıyor, tek depoya kilitli kalıyor, üretim zinciri derin cevherleri işlemiyor ve oyunda kaybetme riski ile görsel/işitsel oyun hissiyatı (game feel) eksik kalıyor. Aşağıdaki aşamalar bu eksikleri kökten gidermek üzere tasarlanmıştır.
 

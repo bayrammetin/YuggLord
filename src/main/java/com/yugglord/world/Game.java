@@ -531,7 +531,7 @@ public final class Game implements Serializable {
     }
 
     private void updatePatienceAndWrath() {
-        if (gameOver || demand.level() >= DivineDemand.ASCENSION || !patienceRuns()) return;
+        if (gameOver || demand.finished() || !patienceRuns()) return;
         // Mucize sabrı yarı hıza indirir; tamamen durdurursa art arda kurbanla sunu hiç yapılmayabilir
         if (isMiracleActive() && time % 2 != 0) return;
         if (demand.patienceTicks > 0) {
@@ -840,7 +840,7 @@ public final class Game implements Serializable {
         siege.tick(this);
         updatePatienceAndWrath();
         checkFailStates();
-        if (!gameOver && demand.percent() == 100) {
+        if (!gameOver && !demand.finished() && demand.percent() == 100) {
             world.getCentralAltar().completeCurrentCycle();
             Chunk c = world.unlockRandomAdjacentChunk(rng);
             newestX = c.chunkX;
@@ -852,7 +852,7 @@ public final class Game implements Serializable {
             int n = demand.level();
             String baseUnlock = n < DivineDemand.BASE_UNLOCKS.length ? DivineDemand.BASE_UNLOCKS[n] : "";
             String gift;
-            if (n < DivineDemand.ASCENSION) {
+            if (!demand.finished()) {
                 demand.offerBlessingChoices(rng, n);
                 if (demand.hasBlessing(Blessings.BLOOD_FRENZY) && demand.lord != DivineDemand.LORD_MORYA) {
                     miracleDurationTicks = 400;
