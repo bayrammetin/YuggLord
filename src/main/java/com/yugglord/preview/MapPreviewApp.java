@@ -1955,7 +1955,7 @@ public final class MapPreviewApp extends Playfield {
         label(t("hud.depo"),x+54,depY-2,BODY,TEXT);
         int depCap=STORAGE_CAPACITY_LVL1*(g.demand.hasBlessing(Blessings.DEEP_VAULTS)?140:100)/100;
         label(t("hud.kapasiteEnYakinLojistik", depCap),x+54,depY+18,SMALL,MUTED);
-        if(button(depCost+" + "+depCost,x+274,depY+3,76,30,MINT)){
+        if(priceButton(depCost,depCost,x+252,depY+3,MINT)){
             if(!g.canAffordBlueprint(depCost,depCost))
                 flash(t("hud.serbestMermerVeBazalt"));
             else {open(0);placing=PLACE_STORAGE;return;}
@@ -1965,7 +1965,7 @@ public final class MapPreviewApp extends Playfield {
         icon(art.crops[0][2],x+4,gardenY,36);
         label(t("hud.mantarBahcesi"),x+54,gardenY-2,BODY,TEXT);
         label(t("hud.bahceBilgi"),x+54,gardenY+18,SMALL,MUTED);
-        if(button(t("hud.ciz"),x+274,gardenY+3,76,30,MINT)){open(0);placing=PLACE_GARDEN;return;}
+        if(button(t("hud.ciz"),x+252,gardenY+3,PRICE_W,30,MINT)){open(0);placing=PLACE_GARDEN;return;}
         buildRows(x,depY+2*BUILD_STEP,BUILD_ORDER);
     }
 
@@ -1979,14 +1979,34 @@ public final class MapPreviewApp extends Playfield {
             label(Sites.NAMES[t],x+54,a-2,BODY,TEXT);
             String info=t==Sites.FOUNDRY?t("hud.cevherYakitAlasimCuruf"):Sites.INFO[t];
             label(info,x+54,a+18,SMALL,MUTED);
-            if(guideAt(Guide.FIRST_BUILDING) && t==Guide.recommendedSite(g.demand.lord))guideGlow(x+274,a+3,76,30);
-            if(button(locked?t("hud.nSunu",need):t==Sites.WALL?t("hud.kareBedeli",cost):cost+" + "+cost,x+274,a+3,76,30,locked?MUTED:MINT)){
+            if(guideAt(Guide.FIRST_BUILDING) && t==Guide.recommendedSite(g.demand.lord))guideGlow(x+252,a+3,PRICE_W,30);
+            if(locked?button(t("hud.nSunu",need),x+252,a+3,PRICE_W,30,MUTED):priceButton(marble,cost,x+252,a+3,MINT)){
                 if(locked)flash(need==1?t("hud.onceIlkSunuyuTamamla"):t("hud.onceNSunu",need));
                 else if(!g.canAffordBlueprint(marble,cost))
                     flash(t("hud.serbestMermerVeBazalt"));
                 else {open(0);placing=t;return;}
             }
         }
+    }
+
+    private static final int PRICE_W=98,PRICE_ICON=20;
+    /** Bedeli simgeleriyle yazan inşa düğmesi: 15 (mermer) + 15 (bazalt). Mermer 0 ise yalnızca bazalt yazılır. */
+    private boolean priceButton(int marble,int basalt,int x,int y,int color){
+        boolean pressed=button("",x,y,PRICE_W,30,color);
+        int tone=hover(x,y,PRICE_W,30)?0xfff5dc:color;
+        String first=marble>0?""+marble:"",second=(marble>0?"+ ":"")+basalt;
+        int wide=width(second,SMALL)+PRICE_ICON+1+(marble>0?width(first,SMALL)+PRICE_ICON+4:0),at=x+(PRICE_W-wide)/2;
+        if(marble>0){
+            label(first,at,y+6,SMALL,tone);
+            at+=width(first,SMALL)+1;
+            icon(art.goods[RESOURCE_MARBLE],at,y+5,PRICE_ICON);
+            at+=PRICE_ICON+3;
+        }
+        label(second,at,y+6,SMALL,tone);
+        at+=width(second,SMALL)+1;
+        sprite(art.glow,at-6,y-1,PRICE_ICON+12,PRICE_ICON+12,0xa9bcd8,.55f); // Koyu bazalt koyu düğmede kaybolmasın
+        icon(art.goods[RESOURCE_BASALT],at,y+5,PRICE_ICON);
+        return pressed;
     }
 
     private int buildTab;
