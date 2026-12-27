@@ -173,6 +173,7 @@ public final class YuggColonyManager implements java.io.Serializable {
             return;
         }
         if (a.cooldown[i] > 0) a.cooldown[i]--;
+        if (a.stagger[i] > 0) a.stagger[i]--;
         if (!a.marching[i] && !g.underAttack() && updatePhysicalNeeds(g, i)) return;
         sleeping[i] = false;
         states[i] = STATE_SOLDIER;
@@ -2897,6 +2898,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 && activeGame.fauna.isInActiveLairTerritory(tilePosX[i], tilePosY[i])) {
             speed *= 0.75f;
         }
+        if (jobRoles[i] == JOB_SOLDIER && activeGame != null && activeGame.army.stagger[i] > 0) speed *= Army.STAGGER_SPEED;
         int gx = targetTileX[i];
         int gy = targetTileY[i];
         WorldGrid world = this.activeWorld;

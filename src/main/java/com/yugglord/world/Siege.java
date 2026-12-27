@@ -39,6 +39,10 @@ public final class Siege implements java.io.Serializable {
     final int[] fallen = new int[LIMIT];
     private final float[] aimX = new float[LIMIT], aimY = new float[LIMIT];
     private final boolean[] walking = new boolean[LIMIT], left = new boolean[LIMIT];
+    /** Vurulan canavar ve asker bu kadar adım yavaşlar, ilk FLASH adımında kırmızı yanar. */
+    public static final int STAGGER = 16, FLASH = 7;
+    private static final float STAGGER_SPEED = .65f;
+    private transient int[] stagger = new int[LIMIT], flash = new int[LIMIT];
     private int nextId = 1;
 
     // --- Havadaki cida ve kayalar ---
@@ -70,6 +74,14 @@ public final class Siege implements java.io.Serializable {
     private int countdown;
     public int attacks, victories;
 
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        stagger = new int[LIMIT];
+        flash = new int[LIMIT];
+    }
+
+    /** Vuruş parlaması: 1 yeni vuruldu, 0 parlamıyor. */
+    public float flashOf(int i) { return flash[i] / (float) FLASH; }
     public byte typeOf(int i) { return type[i]; }
     public float xOf(int i) { return x[i]; }
     public float yOf(int i) { return y[i]; }
@@ -214,7 +226,7 @@ public final class Siege implements java.io.Serializable {
         hp[i] = fullHp[i] = life;
         id[i] = nextId++;
         strike[i] = -1;
-        wait[i] = fallen[i] = 0;
+        wait[i] = fallen[i] = stagger[i] = flash[i] = 0;
         walking[i] = true;
         left[i] = px > 32.5f;
         return i;
@@ -231,6 +243,8 @@ public final class Siege implements java.io.Serializable {
         strike[i] = strike[last];
         wait[i] = wait[last];
         fallen[i] = fallen[last];
+        stagger[i] = stagger[last];
+        flash[i] = flash[last];
         aimX[i] = aimX[last];
         aimY[i] = aimY[last];
         walking[i] = walking[last];
@@ -260,6 +274,8 @@ public final class Siege implements java.io.Serializable {
             return;
         }
         if (wait[i] > 0) wait[i]--;
+        if (stagger[i] > 0) stagger[i]--;
+        if (flash[i] > 0) flash[i]--;
         walking[i] = false;
         if (strike[i] >= 0) {
             strike[i]++;
@@ -290,8 +306,9 @@ public final class Siege implements java.io.Serializable {
             swing(i, bx + .5f, by + .5f);
             return;
         }
-        x[i] += dx * SPEED[type[i]];
-        y[i] += dy * SPEED[type[i]];
+        float step = SPEED[type[i]] * (stagger[i] > 0 ? STAGGER_SPEED : 1f);
+        x[i] += dx * step;
+        y[i] += dy * step;
         walking[i] = true;
         if (Math.abs(dx) > .1f) left[i] = dx < 0;
     }
@@ -331,6 +348,8 @@ public final class Siege implements java.io.Serializable {
     void hurt(Game g, int i, int damage) {
         if (i < 0 || i >= size || fallen[i] > 0) return;
         hp[i] -= damage;
+        stagger[i] = STAGGER;
+        if (flash[i] == 0) flash[i] = FLASH; // Art arda vuruşlarda sürekli kırmızı kalmasın, yanıp sönsün
         g.emit(WorldEvents.EVT_BEAST_HURT, x[i], y[i], RESOURCE_NONE, damage, type[i]);
         if (hp[i] > 0) return;
         hp[i] = 0;

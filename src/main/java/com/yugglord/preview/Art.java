@@ -45,6 +45,8 @@ final class Art {
     /** Canavarlar [Siege türü][yürüyüş, saldırı][kare]; hepsi sağa bakar. */
     static final int MONSTER_CELL = 160, MONSTER_BASELINE = 150;
     final TextureRegion[][][] monsters = new TextureRegion[4][2][4];
+    /** Vuruş parlaması için aynı karelerin düz beyaz gölgeleri. */
+    final TextureRegion[][][] soldierFlash = new TextureRegion[2][4][4], monsterFlash = new TextureRegion[4][2][4];
     final TextureRegion rubble, rock;
     /** Alçak bazalt sur; dizin komşu surların yönleridir. */
     static final int WALL_UP=1, WALL_DOWN=2, WALL_LEFT=4, WALL_RIGHT=8;
@@ -68,6 +70,11 @@ final class Art {
         }
     }
 
+    private static BufferedImage silhouette(BufferedImage frame) {
+        BufferedImage out = new BufferedImage(frame.getWidth(), frame.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        for (int j = 0; j < out.getHeight(); j++) for (int i = 0; i < out.getWidth(); i++) out.setRGB(i, j, frame.getRGB(i, j) | 0xffffff);
+        return out;
+    }
     private TextureRegion region(int w, int h) {
         if (x+w >= sheet.getWidth()) { x=1; y+=row+2; row=0; }
         if (y+h >= sheet.getHeight()) throw new IllegalStateException("Atlas doldu");
@@ -180,13 +187,20 @@ final class Art {
         String[] ranks = {"soldier_guard","soldier_cida"};
         for(int k=0;k<2;k++){
             BufferedImage troop = load(ranks[k]);
-            for(int v=0;v<4;v++)for(int i=0;i<4;i++)soldiers[k][v][i]=add(troop.getSubimage(i*SOLDIER_CELL,v*SOLDIER_CELL,SOLDIER_CELL,SOLDIER_CELL),SOLDIER_CELL,SOLDIER_CELL);
+            for(int v=0;v<4;v++)for(int i=0;i<4;i++){
+                BufferedImage frame=troop.getSubimage(i*SOLDIER_CELL,v*SOLDIER_CELL,SOLDIER_CELL,SOLDIER_CELL);
+                soldiers[k][v][i]=add(frame,SOLDIER_CELL,SOLDIER_CELL);
+                soldierFlash[k][v][i]=add(silhouette(frame),SOLDIER_CELL,SOLDIER_CELL);
+            }
         }
         String[] giants = {"antalagon","golem","dentra","sapling"};
         for(int k=0;k<4;k++){
             BufferedImage giant = load(giants[k]);
-            for(int v=0;v<2;v++)for(int i=0;i<4;i++)
-                monsters[k][v][i]=add(giant.getSubimage(i*MONSTER_CELL,v*MONSTER_CELL,MONSTER_CELL,MONSTER_CELL),MONSTER_CELL,MONSTER_CELL);
+            for(int v=0;v<2;v++)for(int i=0;i<4;i++){
+                BufferedImage frame=giant.getSubimage(i*MONSTER_CELL,v*MONSTER_CELL,MONSTER_CELL,MONSTER_CELL);
+                monsters[k][v][i]=add(frame,MONSTER_CELL,MONSTER_CELL);
+                monsterFlash[k][v][i]=add(silhouette(frame),MONSTER_CELL,MONSTER_CELL);
+            }
         }
         rubble = add(makeRubble(),48,48);
         for(int m=0;m<16;m++)walls[m]=add(makeWall(m),32,40);

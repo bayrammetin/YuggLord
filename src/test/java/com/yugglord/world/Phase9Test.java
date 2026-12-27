@@ -268,6 +268,24 @@ public class Phase9Test {
         int stock = g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE);
         check(!g.store.collapse(g, 0) && g.store.getStorageCount() == 1 && g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE) == stock - stock / 4, "Son depo ayakta kalır");
 
+        // Vurulan canavar yavaşlar ve parlar; asker de öyle
+        g = new Game(0, 5, Game.PEACEFUL);
+        g.siege.spawn(g, Siege.ANTALAGON);
+        float x0 = g.siege.xOf(0), y0 = g.siege.yOf(0);
+        g.siege.tick(g);
+        double calm = Math.hypot(g.siege.xOf(0) - x0, g.siege.yOf(0) - y0);
+        g.siege.hurt(g, 0, 1);
+        x0 = g.siege.xOf(0);
+        y0 = g.siege.yOf(0);
+        check(g.siege.flashOf(0) == 1f, "Vurulan canavar parlar");
+        g.siege.tick(g);
+        double slowed = Math.hypot(g.siege.xOf(0) - x0, g.siege.yOf(0) - y0);
+        check(slowed > 0 && slowed < calm * .8, "Vurulan canavar yavaşlar: " + slowed + " / " + calm);
+        soldiers(g, 1, 0);
+        int hurt = g.people.getYuggCount() - 1;
+        g.army.hurtArea(g, g.people.getTilePosX(hurt), g.people.getTilePosY(hurt), .3f, 10);
+        check(g.army.flashOf(hurt) == 1f && reload(g).army.flashOf(hurt) == 0f, "Yaralanan asker parlar, parlama kayda girmez");
+
         // Ölüm davranışları
         g = new Game(0, 5, Game.PEACEFUL);
         soldiers(g, 3, 0);

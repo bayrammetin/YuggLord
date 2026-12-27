@@ -284,9 +284,13 @@ class Playfield extends ApplicationAdapter {
 
     /** Birim karesini ayak tabanından yerleştirir; sola bakan birim aynalanır. */
     private void stand(TextureRegion r,float x,float footY,float scale,boolean mirror,float stretch,float liftPx,float alpha){
+        stand(r,x,footY,scale,mirror,stretch,liftPx,alpha,0xffffff);
+    }
+    private static final int HIT_COLOR=0xff2a1c;
+    private void stand(TextureRegion r,float x,float footY,float scale,boolean mirror,float stretch,float liftPx,float alpha,int color){
         float s=tile*scale, dw=s*(2f-stretch), dh=s*stretch;
         float px=sx(x)-dw*.5f, py=sy(footY)-dh*Art.UNIT_BASELINE/Art.UNIT_CELL-liftPx;
-        sprite(r,mirror?px+dw:px,py,mirror?-dw:dw,dh,0xffffff,alpha);
+        sprite(r,mirror?px+dw:px,py,mirror?-dw:dw,dh,color,alpha);
     }
     private static int view(byte facing){return facing==UnitAnimator.DOWN?1:(facing==UnitAnimator.UP?2:0);}
 
@@ -401,6 +405,8 @@ class Playfield extends ApplicationAdapter {
         float px=sx(x)-dw*.5f+shake,py=sy(foot)-dh*Art.MONSTER_BASELINE/Art.MONSTER_CELL;
         boolean left=m.facesLeft(i);
         sprite(art.monsters[k][row][frame],left?px+dw:px,py,left?-dw:dw,dh,m.isFallen(i)?0x9a9aa8:0xffffff,1f);
+        float flash=m.flashOf(i);
+        if(flash>0f && !m.isFallen(i))sprite(art.monsterFlash[k][row][frame],left?px+dw:px,py,left?-dw:dw,dh,HIT_COLOR,.6f*flash);
     }
     /** Havadaki cida ve kayalar: yay çizerek gider. */
     private void drawShots(){
@@ -477,8 +483,15 @@ class Playfield extends ApplicationAdapter {
             int rank=g.army.kindOf(i)-1,full=Army.MAX_HP[rank+1],hp=g.army.getHp(i);
             if(p.getState(i)==YuggColonyManager.STATE_SOLDIER_FIGHT){
                 int foe=g.siege.nearest(x,y,12f);
-                stand(art.soldiers[rank][3][Math.min(3,g.army.strikeAge(i)/3)],x,foot,SOLDIER_SCALE,foe>=0?g.siege.xOf(foe)<x:left,1f,0f,1f);
-            }else stand(art.soldiers[rank][view][walking?frame:1],x,foot,SOLDIER_SCALE,left,breathe,bob*tile,1f);
+                view=3;
+                frame=Math.min(3,g.army.strikeAge(i)/3);
+                if(foe>=0)left=g.siege.xOf(foe)<x;
+                breathe=1f;
+                bob=0f;
+            }else if(!walking)frame=1;
+            stand(art.soldiers[rank][view][frame],x,foot,SOLDIER_SCALE,left,breathe,bob*tile,1f);
+            float flash=g.army.flashOf(i);
+            if(flash>0f)stand(art.soldierFlash[rank][view][frame],x,foot,SOLDIER_SCALE,left,breathe,bob*tile,.65f*flash,HIT_COLOR);
             if(hp<full || g.army.isSelected(i))healthBar(x,foot-.95f,.7f,hp,full);
             return;
         }

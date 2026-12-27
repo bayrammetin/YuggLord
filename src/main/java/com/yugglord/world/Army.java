@@ -37,11 +37,18 @@ public final class Army implements java.io.Serializable {
     public int lost;
     /** Oyuncunun seçimi kayda girmez. */
     private transient boolean[] selected = new boolean[YuggColonyManager.MAX_YUGGS];
+    /** Vurulan askerin yavaşladığı adımlar. */
+    transient byte[] stagger = new byte[YuggColonyManager.MAX_YUGGS];
+    static final float STAGGER_SPEED = .6f;
 
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
         selected = new boolean[YuggColonyManager.MAX_YUGGS];
+        stagger = new byte[YuggColonyManager.MAX_YUGGS];
     }
+
+    /** Vuruş parlaması: 1 yeni vuruldu, 0 parlamıyor. */
+    public float flashOf(int i) { return Math.max(0, stagger[i] - Siege.STAGGER + Siege.FLASH) / (float) Siege.FLASH; }
 
     public byte kindOf(int i) { return kind[i]; }
     public int getHp(int i) { return hp[i]; }
@@ -101,7 +108,7 @@ public final class Army implements java.io.Serializable {
     }
 
     private void clear(int i) {
-        kind[i] = cooldown[i] = 0;
+        kind[i] = cooldown[i] = stagger[i] = 0;
         hp[i] = training[i] = 0;
         geared[i] = marching[i] = selected[i] = false;
         foe[i] = 0;
@@ -118,6 +125,7 @@ public final class Army implements java.io.Serializable {
         marching[i] = marching[last];
         foe[i] = foe[last];
         selected[i] = selected[last];
+        stagger[i] = stagger[last];
         clear(last);
     }
 
@@ -147,6 +155,7 @@ public final class Army implements java.io.Serializable {
             float dx = g.people.getTilePosX(i) - x, dy = g.people.getTilePosY(i) - y;
             if (!isReady(g, i) || dx * dx + dy * dy > radius * radius) continue;
             hp[i] -= (short) (damage * TAKEN[kind[i]] / 100);
+            stagger[i] = Siege.STAGGER;
             if (hp[i] > 0) continue;
             lost++;
             g.deaths++;
