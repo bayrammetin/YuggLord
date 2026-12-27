@@ -217,15 +217,16 @@ public final class WorldGrid implements java.io.Serializable {
     private void populateChunkTerrainAndResources(Chunk chunk, Random rng, int cavesToPlace, boolean isStartingChunk) {
         int cx = chunk.chunkX;
         int cy = chunk.chunkY;
+        int style = Terrain.styleFor(Math.max(0, size - 2), Terrain.world(terrainShiftX, terrainShiftY));
 
         for (int ly = 0; ly < CHUNK_SIZE; ly++) {
             for (int lx = 0; lx < CHUNK_SIZE; lx++) {
                 int wx = (cx << CHUNK_SHIFT) | lx;
                 int wy = (cy << CHUNK_SHIFT) | ly;
 
-                double wave = Math.sin((wx + terrainShiftX) * 0.17) + Math.cos((wy + terrainShiftY) * 0.15)
-                        + Math.sin((wx + terrainShiftX + wy + terrainShiftY) * 0.09);
-                if (wave > 0.35 || (rng.nextInt(100) < 18 && wave > -0.1)) {
+                double wave = isStartingChunk ? Terrain.startWave(wx, wy, terrainShiftX, terrainShiftY)
+                        : Terrain.height(style, cx, cy, lx, ly, terrainShiftX, terrainShiftY);
+                if (wave > Terrain.STONE_LEVEL || (rng.nextInt(100) < 18 && wave > -0.1)) {
                     chunk.setTerrain(lx, ly, TERRAIN_STONE);
                     int roll = rng.nextInt(100);
                     if (roll < 6) {

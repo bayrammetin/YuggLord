@@ -15,7 +15,7 @@ Oyun Java 21 ile yazılmıştır. [MapPreviewApp](src/main/java/com/yugglord/pre
 
 ## Harita ve bellek düzeni
 
-[WorldGrid](src/main/java/com/yugglord/world/WorldGrid.java), açık bölgeleri `long` anahtarlı, açık adreslemeli bir tabloda tutar. Anahtar `((long) chunkX << 32) | (chunkY & 0xFFFFFFFFL)` ifadesiyle oluşturulur. İlk bölge `(0, 0)`, sunak `(32, 32)` ve merkez depo `(35, 32)` konumundadır. Başlangıçta bir mağara vardır. Sonraki bölgeler dört ana yöndeki kapalı komşular arasından seçilir ve bir ila üç mağarayla oluşturulur.
+[WorldGrid](src/main/java/com/yugglord/world/WorldGrid.java), açık bölgeleri `long` anahtarlı, açık adreslemeli bir tabloda tutar. Anahtar `((long) chunkX << 32) | (chunkY & 0xFFFFFFFFL)` ifadesiyle oluşturulur. İlk bölge `(0, 0)`, sunak `(32, 32)` ve merkez depo `(35, 32)` konumundadır. Başlangıçta bir mağara vardır. Sonraki bölgeler dört ana yöndeki kapalı komşular arasından seçilir ve bir ila üç mağarayla oluşturulur. Yeryüzünü [Terrain](src/main/java/com/yugglord/world/Terrain.java) belirler: açılan her bölge çayır, yayla, sırtlar, krater, adacıklar, ırmak vadisi veya kaya damarlarından birini alır; yedisi de kullanılmadan hiçbiri yinelenmez ve kenarlar ortak bir alana yumuşar.
 
 [Chunk](src/main/java/com/yugglord/world/Chunk.java) başına 64 × 64 kare bulunur. Dünya koordinatının `>> 6` işlemi bölgeyi, `& 63` işlemi yerel koordinatı verir. Dizi indeksi `(localY << 6) | localX` ile hesaplanır. Bu yöntem negatif dünya koordinatlarında da geçerlidir.
 

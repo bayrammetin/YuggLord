@@ -14,10 +14,23 @@ public class CampaignTest {
     }
     private static int build(Game g,int t) {
         for(int r=2;r<28;r++) for(int y=32-r;y<=32+r;y++) for(int x=35-r;x<=35+r;x++) {
-            if (y==32 || x==35) continue;
+            if (y==32 || x==35 || boxesIn(g,x,y)) continue;
             if(g.sites.build(g,t,x,y)) return g.sites.size-1;
         }
         throw new AssertionError("Build failed "+Sites.NAMES[t]);
+    }
+    /** Buraya kurulan yapı kendisini veya bir komşusunu dört yandan kapatır mı? Kapanan yapıya kimse giremez. */
+    private static boolean boxesIn(Game g,int x,int y) {
+        for(int k=0;k<5;k++){
+            int bx=x+(k==1?1:k==2?-1:0),by=y+(k==3?1:k==4?-1:0),open=0;
+            if(k>0 && !Pathfinder.isHardObstacle(g.world,bx,by))continue;
+            for(int d=0;d<4;d++){
+                int nx=bx+(d==0?1:d==1?-1:0),ny=by+(d==2?1:d==3?-1:0);
+                if((nx!=x || ny!=y) && !Pathfinder.isHardObstacle(g.world,nx,ny))open++;
+            }
+            if(open==0)return true;
+        }
+        return false;
     }
     private static int mine(Game g) {
         int a=g.world.getChunk(0,0).getCaveTileIndex(0);

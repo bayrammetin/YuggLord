@@ -236,6 +236,23 @@ public class Phase9Test {
         }
     }
 
+    /** Açılan yedi bölgenin yeryüzü biçimi birbirinden farklıdır, ama hepsinde hem kaya hem toprak vardır. */
+    private static void regions() {
+        for (long seed = 1; seed <= 6; seed++) {
+            Game g = new Game(0, seed, Game.PEACEFUL);
+            java.util.Set<Integer> styles = new java.util.HashSet<>();
+            for (int n = 0; n < 7; n++) {
+                styles.add(Terrain.styleFor(n, seed));
+                Chunk c = g.world.unlockRandomAdjacentChunk(g.rng);
+                int stone = 0;
+                for (byte t : c.terrainTypes) if (t == TERRAIN_STONE) stone++;
+                int percent = 100 * stone / TILES_PER_CHUNK;
+                check(percent >= 12 && percent <= 88, "Bölgede kaya ve toprak bulunur: %" + percent);
+            }
+            check(styles.size() == 7, "Yedi bölgenin yedisi de farklı biçimde");
+        }
+    }
+
     private static void siege() throws Exception {
         // Savunmasız koloninin sunağı yıkılır
         Game g = new Game(0, 5, Game.PEACEFUL);
@@ -464,6 +481,7 @@ public class Phase9Test {
 
     public static void main(String[] args) throws Exception {
         cheats();
+        regions();
         siege();
         schedule();
         defenses();
