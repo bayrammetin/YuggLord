@@ -170,7 +170,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **10.1 — Dokuz Sunu:** Son dört sunu her lordda farklı; tarım, av, atölye ve ordu ürünlerini ister. Yedi sunuyu bitirmiş kayıt sekizinciden sürer.
 - [x] **10.2 — Lord Bonusları:** Her sunu Korhan'da askerleri, Taşata'da yapıları, Morya'da yiyeceği güçlendirir. Kan Mucizesi kaldırıldı.
 - [x] **10.3 — Ansiklopedi:** E tuşuyla açılır; altı bölüm, sayılar oyunun tablolarından gelir.
-- [ ] **10.4 — Askeri Yapıların Ayrımı:** Silahhane ve zırhhane uzaktan da ayırt edilen çizimlerle değişecek.
+- [x] **10.4 — Askeri Yapıların Ayrımı:** Zırhhane bakır kubbeli yuvarlak bir taş yapı oldu; silahhane açık ocaklı, arduvaz çatılı kaldı.
 
 ### Sonraki sürüm için düşünülenler
 - **Üsse baskın yapan yeni canlılar:** Rakip koloni yerine düşünülüyor; kapsamı henüz kararlaştırılmadı.

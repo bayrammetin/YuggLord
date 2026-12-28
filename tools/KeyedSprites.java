@@ -21,6 +21,7 @@ class KeyedSprites {
         for (String monster : new String[]{"antalagon", "golem", "dentra", "sapling"}) figures(monster + "_raw", 160, 150, monster);
         for (String soldier : new String[]{"soldier_guard", "soldier_cida"}) soldier(soldier);
         convert("war_buildings_raw", 2, 2, 80, 78, 78, "smithy", "armory", "barracks", "tower");
+        convert("armory_raw", 1, 1, 80, 78, 78, "armory"); // Sayfadaki ilk zırhhane silahhaneye çok benziyordu; bu çizim onun yerine geçer
         ropes();
         convert("war_goods_raw", 2, 2, 40, 38, 20, "waraxe_24", "cida_24", "wovenarmor_24", "platearmor_24");
     }
