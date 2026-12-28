@@ -821,8 +821,13 @@ public final class Fauna implements java.io.Serializable {
         int nextStepX = sx + Integer.compare(wx, sx);
         int nextStepY = sy + Integer.compare(wy, sy);
         if ((nextStepX != gx || nextStepY != gy) && Pathfinder.isHardObstacle(world, nextStepX, nextStepY)) {
-            mountWpLen[m] = 0;
-            return;
+            // Köşeye değen düz hatta adım engelli görünebilir; yeni yol da aynı hattı verirse Yugg gibi yürümeyi sürdürür, yoksa sonsuza dek takılırdı
+            int len = pf.findPath(world, sx, sy, gx, gy, mountWpX, mountWpY, base, MOUNT_PATH_STRIDE);
+            mountWpIdx[m] = 0;
+            mountWpLen[m] = (byte) Math.max(0, len);
+            if (len <= 0) return;
+            wx = mountWpX[base];
+            wy = mountWpY[base];
         }
         float destX = wx + 0.5f, destY = wy + 0.5f;
         float dx = destX - mountX[m], dy = destY - mountY[m];

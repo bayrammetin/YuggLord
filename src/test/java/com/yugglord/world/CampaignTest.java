@@ -49,6 +49,41 @@ public class CampaignTest {
         check(g.demand.hasPendingBlessingChoice() && g.demand.getPendingChoiceCount()==3,"Pending 3-card blessing choice after cycle 1");
     }
 
+    /** Dokuz sununun her biri farklıdır; son dört sunu sonradan eklenen ürünleri ister. */
+    private static void offeringVariety() throws Exception {
+        java.util.Set<String> all = new java.util.HashSet<>();
+        for (int lord = 0; lord < 3; lord++) {
+            Game g = new Game(lord);
+            java.util.Set<Byte> late = new java.util.TreeSet<>();
+            for (int n = 0; n < DivineDemand.ASCENSION; n++) {
+                int rows = 0;
+                for (byte k = 1; k < MAX_ITEM_TYPES; k++) if (g.demand.quota[k] > 0) {
+                    rows++;
+                    if (n >= 5 && (k >= ITEM_TOOLS || k == ITEM_MEAT)) late.add(k);
+                }
+                check(rows >= 1 && rows <= 4, "Sunu paneline sığar: " + lord + ", " + n);
+                check(all.add(java.util.Arrays.toString(g.demand.quota)), "Sunu yinelenmez: " + lord + ", " + n);
+                g.world.getCentralAltar().completeCurrentCycle();
+                g.demand.refresh();
+            }
+            check(g.demand.finished() && late.size() >= 4, "Son sunular yeni ürünler ister: " + lord + " " + late);
+        }
+        // Yedi sunuluk sürümde oyunu bitirmiş koloni boş kotayla iki sunuyu bedava geçmemeli
+        Game old = new Game(0);
+        for (int n = 0; n < 7; n++) old.world.getCentralAltar().completeCurrentCycle();
+        java.util.Arrays.fill(old.demand.quota, 0);
+        old.demand.sacrifices = old.demand.structureQuota = 0;
+        Path file = Files.createTempFile(Path.of("build"), "seven-", ".dat");
+        try {
+            GameSave.write(old, file);
+            Game g = GameSave.read(file);
+            run(g, 5);
+            check(g.demand.level() == 7 && g.demand.quota[ITEM_HARNESS] == 10 && g.demand.patienceTicks > 17000, "Eski bitmiş koloni sekizinci sunuyla sürer");
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
     private static byte pickBotBlessing(Game g, int lord) {
         byte[] preferred = switch (lord) {
             case DivineDemand.LORD_KORHAN -> new byte[]{
@@ -111,6 +146,7 @@ public class CampaignTest {
         int shop = chain[0], smelter = chain[1], still = chain[3];
         if (shop >= 0 && g.sites.built[shop]) {
             byte want = beamsWanted(g, m) > 0 && (need(g, ITEM_MONUMENT_STONE) == 0 || g.store.getTotalStoredAcrossAll(ITEM_STEEL) >= 2) ? ITEM_STEEL_BEAM
+                    : need(g, ITEM_HARNESS) > 0 ? ITEM_HARNESS
                     : need(g, ITEM_MONUMENT_STONE) > 0 ? ITEM_MONUMENT_STONE
                     : need(g, ITEM_RUNE_CORE) > 0 && extractFor(g, shop) < (g.sites.product[shop] == ITEM_RUNE_CORE ? 1 : need(g, ITEM_RUNE_CORE)) ? ITEM_GLOWING_MUSHROOM_EXTRACT
                     : need(g, ITEM_RUNE_CORE) > 0 ? ITEM_RUNE_CORE
@@ -131,6 +167,67 @@ public class CampaignTest {
             if (g.sites.product[still] != want) g.sites.setProduct(g, still, want);
             g.sites.setTarget(still, 20);
             g.sites.paused[still] = g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM) < 60;
+        }
+    }
+
+    private static final int WEAVER = 0, SMITHY = 1, ARMORY = 2, BARN = 3, FIBER_GARDEN = 4, CALM_GARDEN = 5;
+
+    private static int foodGardens(Game g) {
+        int n = 0;
+        for (int i = 0; i < g.gardens.size; i++) if (g.gardens.crop[i] == RESOURCE_WILD_MUSHROOM) n++;
+        return n;
+    }
+
+    private static int wantedFiber(Game g) {
+        return 4 * need(g, ITEM_CLOTH) / 2 + 3 * need(g, ITEM_WOVEN_ARMOR) + need(g, ITEM_PLATE_ARMOR);
+    }
+
+    private static int newSite(Game g, int type) {
+        int cost = g.siteBuildCost(type);
+        return g.canAffordBlueprint(cost, cost) ? build(g, type) : -1;
+    }
+
+    /** Çevresi boş bir ahır; hayvanlar kapısına ulaşabilmelidir. */
+    private static int openBarn(Game g) {
+        int cost = g.siteBuildCost(Sites.BARN);
+        if (!g.canAffordBlueprint(cost, cost)) return -1;
+        for (int r = 6; r < 30; r++) for (int y = 32 - r; y <= 32 + r; y++) next: for (int x = 32 - r; x <= 32 + r; x++) {
+            if (Math.max(Math.abs(x - 32), Math.abs(y - 32)) != r) continue;
+            for (int j = -5; j <= 2; j++) for (int i = -3; i <= 4; i++) if (Pathfinder.isHardObstacle(g.world, x + i, y + j)) continue next;
+            if (g.sites.build(g, Sites.BARN, x, y)) return g.sites.size - 1;
+        }
+        return -1;
+    }
+
+    private static void produce(Game g, int site, byte item, int target) {
+        if (site < 0 || !g.sites.built[site]) return;
+        if (g.sites.product[site] != item) g.sites.setProduct(g, site, item);
+        g.sites.setTarget(site, target);
+        while (g.sites.getPriority(site) != 1) g.sites.cyclePriority(site);
+    }
+
+    /** Altıncı sunudan sonra istenen donanım, kumaş, et, post ve kitini olağan yapılar ve işçilerle üretir. */
+    private static void lateGoods(Game g, int[] late) {
+        if (g.demand.level() < 5) return;
+        if (late[WEAVER] < 0 && wantedFiber(g) > 0) late[WEAVER] = newSite(g, Sites.WEAVER);
+        if (late[SMITHY] < 0 && need(g, ITEM_WAR_AXE) + need(g, ITEM_CIDA) > 0) late[SMITHY] = newSite(g, Sites.SMITHY);
+        if (late[ARMORY] < 0 && need(g, ITEM_PLATE_ARMOR) + need(g, ITEM_WOVEN_ARMOR) > 0) late[ARMORY] = newSite(g, Sites.ARMORY);
+        boolean idle = g.people.getJobCount(JOB_IDLE) > 1;
+        if (late[FIBER_GARDEN] < 0 && late[WEAVER] >= 0 && idle) g.gardens.crop[late[FIBER_GARDEN] = garden(g, 4, 4, 2)] = ITEM_FIBER_MUSHROOM;
+        if (late[CALM_GARDEN] < 0 && need(g, ITEM_CALM_MUSHROOM) > 0 && idle) g.gardens.crop[late[CALM_GARDEN] = garden(g, 4, 4, 2)] = ITEM_CALM_MUSHROOM;
+        int fiber = g.store.getTotalStoredAcrossAll(ITEM_FIBER);
+        boolean weaveCloth = need(g, ITEM_CLOTH) > 0 && late[WEAVER] >= 0 && fiber >= (g.sites.product[late[WEAVER]] == ITEM_CLOTH ? 4 : 24);
+        produce(g, late[WEAVER], weaveCloth ? ITEM_CLOTH : ITEM_FIBER, 200);
+        produce(g, late[SMITHY], need(g, ITEM_WAR_AXE) > 0 ? ITEM_WAR_AXE : ITEM_CIDA, 40);
+        produce(g, late[ARMORY], need(g, ITEM_PLATE_ARMOR) > 0 ? ITEM_PLATE_ARMOR : ITEM_WOVEN_ARMOR, 40);
+        for (int k = FIBER_GARDEN; k <= CALM_GARDEN; k++) if (late[k] >= 0 && g.people.getFarmerCount(late[k]) < 2) g.people.assignFarmer(g, late[k]);
+        int prey = need(g, ITEM_HIDE) + need(g, ITEM_MEAT) + need(g, ITEM_CHITIN);
+        if (prey > 0 && g.people.getJobCount(JOB_HUNTER) < 6) g.people.assignIdleWorkerToJob(JOB_HUNTER);
+        if (need(g, ITEM_HIDE) + need(g, ITEM_MEAT) > 0) for (int a = 0; a < g.fauna.size; a++) if (g.fauna.isBeast(a)) g.fauna.interact(g, a, false);
+        if (need(g, ITEM_CHITIN) > 0) {
+            if (late[BARN] < 0) late[BARN] = openBarn(g);
+            else if (g.fauna.herd(late[BARN]) + g.fauna.homeless() < 4) for (int a = 0; a < g.fauna.size; a++)
+                if (!g.fauna.isBeast(a) && g.fauna.animalSpecies(a) == Fauna.SPECIES_BEETLE && g.fauna.interact(g, a, true)) break;
         }
     }
 
@@ -168,12 +265,14 @@ public class CampaignTest {
         int thirdWorkshop = -1;
         boolean secondDump = false;
         boolean secondFarm = false;
-        int[] chain = {-1, -1, -1, -1, -1};
-        for(int i=0;i<75000 && !g.gameOver && !g.demand.finished();i++){
+        int[] chain = {-1, -1, -1, -1, -1}, late = {-1, -1, -1, -1, -1, -1};
+        long[] reached = new long[DivineDemand.ASCENSION + 1];
+        for(int i=0;i<60000 && !g.gameOver && !g.demand.finished();i++){
             if(g.demand.hasPendingBlessingChoice()){
                 check(g.chooseBlessing(pickBotBlessing(g,lord)),"Choose blessing");
             }
             int level=g.demand.level();
+            if(reached[level]==0)reached[level]=g.time;
             if(g.demand.sacrificesLeft()>0)g.sacrifice();
 
             // Maden seviyesi ve tünel genişletme
@@ -182,7 +281,9 @@ public class CampaignTest {
                 case 2 -> RESOURCE_COAL;
                 case 3 -> RESOURCE_TIN;
                 case 4 -> lord==DivineDemand.LORD_KORHAN ? RESOURCE_IRON : RESOURCE_BRAMIT;
-                default -> RESOURCE_RAMTIN;
+                case 5, 8 -> RESOURCE_RAMTIN;
+                case 7 -> RESOURCE_TIN;
+                default -> RESOURCE_COPPER;
             };
             if(lord==DivineDemand.LORD_KORHAN && level>=2 && !hasEnoughCoalOrFuel(g,12)
                     && MineManager.isResourceUnlockedAtLevel(g.mines.getMineLevel(m),RESOURCE_COAL)){
@@ -192,7 +293,7 @@ public class CampaignTest {
                     && !hasEnoughCoalOrFuel(g,10)){
                 desiredMineOre=RESOURCE_COAL;
             }
-            if(lord==DivineDemand.LORD_KORHAN && level>=5 && g.demand.remaining(ITEM_ANCIENT_ALLOY)>0
+            if(lord==DivineDemand.LORD_KORHAN && level>=5 && need(g,ITEM_ANCIENT_ALLOY)>0
                     && g.store.getTotalStoredAcrossAll(RESOURCE_BRAMIT)<6){
                 desiredMineOre=RESOURCE_BRAMIT;
             }
@@ -245,7 +346,7 @@ public class CampaignTest {
 
             if(i%100==0){
                 // Barınma ve tapınak
-                if(g.people.getYuggCount()>=g.beds()-2 && g.canAffordBlueprint(g.siteBuildCost(Sites.HOME),g.siteBuildCost(Sites.HOME))){
+                if(g.beds()<150 && g.people.getYuggCount()>=g.beds()-2 && g.canAffordBlueprint(g.siteBuildCost(Sites.HOME),g.siteBuildCost(Sites.HOME))){
                     build(g,Sites.HOME);
                 }
                 if(lord==DivineDemand.LORD_TASATA && g.demand.structuresRemaining()>0 && i%200==0){
@@ -277,6 +378,7 @@ public class CampaignTest {
                 if(g.store.getStorageLevel(0)<3 && g.store.getRemainingSpace(0)<350)g.store.upgradeStorage(0);
 
                 advancedChain(g,lord,m,chain);
+                lateGoods(g,late);
                 // Ana tünel doluyken eksik kalan yan cevherlere de madenci kaydır
                 if(level>=3 && g.mines.isMineBuilt(m) && g.mines.getTunnelAssignedWorkers(m,0)>5){
                     for(int t=1;t<g.mines.getUnlockedTunnelCount(m);t++){
@@ -288,7 +390,7 @@ public class CampaignTest {
                         }
                     }
                 }
-                if(g.store.getTotalRemainingSpaceAcrossAll()<350 && g.store.getStorageCount()<4
+                if(g.store.getTotalRemainingSpaceAcrossAll()<350 && g.store.getStorageCount()<(level>=5?9:4)
                         && g.canAffordBlueprint(g.storageBuildCost(),g.storageBuildCost())){
                     depot:
                     for(int r=2;r<12;r++)for(int y=32-r;y<=32+r;y++)for(int x=36-r;x<=36+r;x++)
@@ -299,7 +401,8 @@ public class CampaignTest {
                     byte wantProd = switch (level) {
                         case 3 -> ITEM_BRONZE;
                         case 4 -> ITEM_STEEL;
-                        case 5, 6 -> ITEM_ANCIENT_ALLOY;
+                        case 5, 8 -> ITEM_ANCIENT_ALLOY;
+                        case 7 -> ITEM_BRONZE;
                         default -> ITEM_REFINED_COPPER;
                     };
                     for(int ws : new int[]{b, extraWorkshop, thirdWorkshop}){
@@ -313,7 +416,7 @@ public class CampaignTest {
                 }
                 // Morya imbik reçete yönetimi (iksir / merhem)
                 if(lord==DivineDemand.LORD_MORYA){
-                    byte wantPot = Math.max(need(g,ITEM_SALVE), need(g,ITEM_GLOWING_MUSHROOM_EXTRACT)+5-g.store.getTotalStoredAcrossAll(ITEM_SALVE))>0 && g.demand.level()>1 ? ITEM_SALVE : ITEM_MUSHROOM_LIQUOR;
+                    byte wantPot = Math.max(need(g,ITEM_SALVE), need(g,ITEM_GLOWING_MUSHROOM_EXTRACT)+5-g.store.getTotalStoredAcrossAll(ITEM_SALVE))>0 && g.demand.level()>1 ? ITEM_SALVE : need(g,ITEM_FUEL)>0 && need(g,ITEM_MUSHROOM_LIQUOR)==0 ? ITEM_FUEL : ITEM_MUSHROOM_LIQUOR;
                     for(int ws : new int[]{b, extraWorkshop, thirdWorkshop}){
                         if(ws>=0 && g.sites.built[ws] && g.sites.product[ws]!=wantPot){
                             g.sites.setProduct(g,ws,wantPot);
@@ -323,6 +426,7 @@ public class CampaignTest {
 
                 // İşçi ölçekleme (orta/geç oyun 30-50 Yugg kolonisi)
                 int targetCrafters = thirdWorkshop>=0 ? 6 : (extraWorkshop>=0 ? 4 : 2);
+                if(level>=5)targetCrafters+=4;
                 if(chain[0]>=0)targetCrafters+=lord==DivineDemand.LORD_MORYA?7:3;
                 int targetMineHaulers = level>=4 ? 4 : (level>=2 ? 3 : 2);
                 int targetAltarHaulers = level>=4 ? 4 : 3;
@@ -348,7 +452,12 @@ public class CampaignTest {
                 }
 
                 // Açlık tehlikesi: mantar bahçesi ve toplayıcı
-                if(lord!=DivineDemand.LORD_MORYA && level>=3 && g.gardens.size<2 && g.people.getJobCount(JOB_IDLE)>0 && g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM)<300
+                int hands=g.people.getYuggCount()/9;
+                if(level>=5 && g.people.getJobCount(JOB_FARMER)<hands && g.gardens.size>0){
+                    if(g.people.getJobCount(JOB_IDLE)==0)g.people.unassignWorkerFromMineTunnel(g.mines,m,0);
+                    for(int k=0;k<g.gardens.size;k++)if(g.gardens.crop[k]==RESOURCE_WILD_MUSHROOM && g.people.getFarmerCount(k)<3 && g.people.assignFarmer(g,k))break;
+                }
+                if((lord!=DivineDemand.LORD_MORYA || level>=5) && level>=3 && foodGardens(g)<(level>=5?Math.clamp(g.people.getYuggCount()/14,4,20):2) && g.people.getJobCount(JOB_IDLE)>0 && g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM)<300
                         && i%600==0)garden(g,4,3,1);
                 for(byte role=1;role<=4;role++){
                     byte res = YuggColonyManager.jobToResourceType(role);
@@ -368,10 +477,19 @@ public class CampaignTest {
         System.out.printf("%s  %d ticks (%.1f min), %d offerings, %d blessings, wrath=%d, gameOver=%s%n",
                 DivineDemand.NAMES[lord],g.time,g.time/1200.0,g.demand.level(),
                 g.demand.getChosenBlessingCount(),g.demand.wrath,g.gameOver);
-        check(!g.gameOver && g.demand.level()==7 && g.world.getLoadedChunkCount()==8,"Campaign "+lord);
-        check(g.time>=12000 && g.time<=52000,"Campaign "+lord+" pacing in 20-40 min curve: "+g.time+" ticks");
-        check(g.demand.getChosenBlessingCount()==6,"Campaign "+lord+" chose 6 blessings");
-        check(lord!=2 || g.world.getCentralAltar().getLifetimeSacrifices()==16,"Sacrifices");
+        if(g.gameOver)System.out.println("  "+g.defeatSummary()+" nüfus "+g.people.getYuggCount()+" itaat "+g.obedience+" mantar "+g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM)+" et "+g.store.getTotalStoredAcrossAll(ITEM_MEAT)+" yatak "+g.beds());
+        System.out.println("  sunu anları: "+java.util.Arrays.toString(reached));
+        if(!g.demand.finished()){
+            StringBuilder jobs=new StringBuilder("  işler");
+            for(byte k=0;k<TOTAL_JOB_TYPES;k++)jobs.append(' ').append(g.people.getJobCount(k));
+            System.out.println(jobs+" nüfus "+g.people.getYuggCount()+" itaat "+g.obedience+" posa "+g.store.getTotalStoredAcrossAll(ITEM_PULP)+" mantar "+g.store.getTotalStoredAcrossAll(RESOURCE_WILD_MUSHROOM)+" boş yer "+g.store.getTotalRemainingSpaceAcrossAll());
+            for(int k=0;k<g.sites.size;k++)if(Sites.works(g.sites.type[k]) || g.sites.type[k]==Sites.BARN)System.out.println("  "+Sites.NAMES[g.sites.type[k]]+" kurulu "+g.sites.built[k]+" ürün "+getResourceDisplayName(g.sites.product[k])+" durum "+(Sites.works(g.sites.type[k])?Sites.STATE_NAMES[g.sites.blocker(g,k)]:"sürü "+g.fauna.herd(k)+" yetişkin "+g.fauna.adults(k)+" eşik "+g.sites.getTarget(k)+" yem "+g.sites.getFeed(k)+" sahipsiz "+g.fauna.homeless()));
+        }
+        if(!g.demand.finished())for(byte k=1;k<MAX_ITEM_TYPES;k++)if(g.demand.quota[k]>0)System.out.println("  "+getResourceDisplayName(k)+" kalan "+g.demand.remaining(k)+" depo "+g.store.getTotalStoredAcrossAll(k));
+        check(!g.gameOver && g.demand.level()==9 && g.world.getLoadedChunkCount()==10,"Campaign "+lord);
+        check(g.time>=12000 && g.time<=80000,"Campaign "+lord+" pacing: "+g.time+" ticks");
+        check(g.demand.getChosenBlessingCount()==8,"Campaign "+lord+" chose 8 blessings");
+        check(lord!=2 || g.world.getCentralAltar().getLifetimeSacrifices()==24,"Sacrifices");
     }
 
     private static void productionAndSave() throws Exception {
@@ -1013,8 +1131,8 @@ public class CampaignTest {
             if (n > 0) check(p > DivineDemand.patienceDurationForLevel(n - 1), "Patience scales upward at cycle " + n);
             totalPatience += p;
         }
-        check(totalPatience >= 48000 && totalPatience <= 72000,
-                "Total 7-cycle patience budget in 40-60 min range: " + totalPatience);
+        check(totalPatience >= 48000 && totalPatience <= 108000,
+                "Total 9-cycle patience budget in 40-90 min range: " + totalPatience);
 
         // 2) 3 farklı yoldan 3 kart sunulması, tekrar/geçersiz seçim reddi, sonraki döngüde tekrarlanmama
         Game g = new Game(DivineDemand.LORD_KORHAN);
@@ -1808,6 +1926,11 @@ public class CampaignTest {
     }
 
     public static void main(String[] args) throws Exception {
+        if(args.length>0){ // Tek lordun oyunu; denge ayarlanırken üçü aynı anda çalıştırılır
+            campaign(Integer.parseInt(args[0]));
+            return;
+        }
+        offeringVariety();
         for(int i=0;i<3;i++)campaign(i);
         productionAndSave();
         workshopAndHazard();

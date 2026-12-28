@@ -937,7 +937,7 @@ public final class MapPreviewApp extends Playfield {
         skin.drawPortraitFrame(batch,h,x-86,y-174,172,art.lords[g.demand.lord]);
         skin.drawDivider(batch,h,x-210,y+14,420);
         center(t("hud.daginHakimi"),x,y+28,HEADER,GOLD);
-        center(t("hud.yediSunuTamamlandi"),x,y+72,BODY,TEXT);
+        center(t("hud.dokuzSunuTamamlandi"),x,y+72,BODY,TEXT);
         if(menuButton(t("hud.koloniyiYonetmeyeDevamEt"),x-140,y+122,280,44))win=false;
     }
 
@@ -1494,7 +1494,7 @@ public final class MapPreviewApp extends Playfield {
         boolean showStruct=d.structureQuota>0;
         boolean showMiracle=g.isMiracleActive();
         int chosenCount=d.getChosenBlessingCount();
-        int blessingRows=chosenCount>0?Math.min(chosenCount,6):Math.min(n,6);
+        int blessingRows=chosenCount>0?Math.min(chosenCount,8):Math.min(n,6);
         boolean compact=HudLayout.useCompactDemand(h,rows,showMiracle,d.wrath>0,showStruct,showSacBtn,blessingRows);
         int height=compact
                 ?HudLayout.demandCompactHeight(rows,showMiracle,d.wrath>0,showStruct,showSacBtn)
@@ -1584,7 +1584,7 @@ public final class MapPreviewApp extends Playfield {
             card(x,b,width,bh);
             label(t("hud.secilenLutuflar"),x+16,b+(compact?8:12),SMALL,GOLD);
             skin.drawDivider(batch,h,x+16,b+(compact?26:32),width-32);
-            for(int i=0;i<Math.min(chosenCount,6);i++){
+            for(int i=0;i<Math.min(chosenCount,8);i++){
                 byte bid=d.getChosenBlessing(i);
                 if(compact){
                     int col=i%2,row=i/2;

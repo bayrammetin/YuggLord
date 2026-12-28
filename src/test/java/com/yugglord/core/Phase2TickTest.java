@@ -181,13 +181,13 @@ public final class Phase2TickTest {
             int minimapTop = HudLayout.minimapY(h, false);
             assertTrue(logBottom < minimapTop, tag + " olay gunlugu kucuk harita ile cakismamali");
 
-            boolean compact = HudLayout.useCompactDemand(h, 4, true, true, true, true, 6);
+            boolean compact = HudLayout.useCompactDemand(h, 4, true, true, true, true, 8);
             int dH = compact
                     ? HudLayout.demandCompactHeight(4, true, true, true, true)
                     : HudLayout.demandNormalHeight(4, true, true, true, true);
-            int bH = HudLayout.blessingsCardHeight(6, compact);
+            int bH = HudLayout.blessingsCardHeight(8, compact);
             assertTrue(HudLayout.DEMAND_Y + dH + 10 + bH <= h - 62,
-                    tag + " en kotu durum Sunu + 5 Lutuf karti sigmali (compact=" + compact + ")");
+                    tag + " en kotu durum Sunu + 8 Lutuf karti sigmali (compact=" + compact + ")");
 
             for (int pH : panelHeights) {
                 int pW = pH == 516 ? 416 : 392;
