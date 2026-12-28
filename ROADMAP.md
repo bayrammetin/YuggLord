@@ -65,6 +65,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **3.3 — Seçimli Lütuf / Teknoloji Sistemi ve Oyun Temposu:**
   - Her sunu tamamlandığında tek bir sabit ödül yerine **2–3 Lütuf/Teknoloji kartından birini seçme** imkânı (farklı stratejik oyun stilleri).
   - 6 sunuluk ana oyunun 3–4 dakika yerine tatmin edici bir **20–40 dakikalık** yükselen gerilim eğrisine dengelenmesi.
+- [x] **3.4 — v0.8.1 sunu dengesi ve sabır uyarısı.** Üç Lord’un yedi sunusu ölçüldü, Korhan’ın üçüncü sunusundaki kömür kotası ayarlandı ve son 30 saniyeye görsel uyarı ile tek seferlik ses eklendi. [Ölçüm sonuçları](docs/oynanis-dengesi.md)
 
 ---
 

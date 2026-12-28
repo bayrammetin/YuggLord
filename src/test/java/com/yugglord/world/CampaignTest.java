@@ -145,12 +145,43 @@ public class CampaignTest {
         throw new AssertionError("Bahçe yeri yok");
     }
 
+    /** Sample only crafted quotas still missing from both the altar and storage. */
+    private static final class BalanceReport {
+        private final int[][] stalls = new int[MAX_ITEM_TYPES][Sites.STATE_NAMES.length];
+        private long start;
+
+        void sample(Game g) {
+            for (byte item : Sites.CRAFTED) {
+                if (need(g, item) == 0) continue;
+                byte state = g.sites.chainState(g, item);
+                stalls[item][state]++;
+            }
+        }
+
+        void completed(Game g, int patience, byte blessing) {
+            System.out.printf("%s #%d | %d ticks | %d patience ticks | %s%n",
+                    DivineDemand.NAMES[g.demand.lord], g.demand.level(), g.time - start, patience,
+                    blessing < 0 ? "-" : Blessings.NAME[blessing]);
+            start = g.time;
+            for (byte item : Sites.CRAFTED) {
+                for (int state = 1; state < stalls[item].length; state++) {
+                    if (stalls[item][state] == 0) continue;
+                    System.out.printf("  %s / %s: %d samples%n", getResourceDisplayName(item),
+                            Sites.STATE_NAMES[state], stalls[item][state]);
+                }
+                java.util.Arrays.fill(stalls[item], 0);
+            }
+        }
+    }
+
     // Realistic colony bot: no free resources, instant deliveries or debug unlocks.
-    private static void campaign(int lord) {
+    private static void campaign(int lord, BalanceReport report) {
         Game g=new Game(lord);
         check(!g.sites.build(g,Sites.STILL,31,34),"Locked technology");
         initial(g);
-        check(g.chooseBlessing(pickBotBlessing(g,lord)),"Choose cycle 1 blessing");
+        byte firstBlessing = pickBotBlessing(g, lord);
+        if (report != null) report.completed(g, DivineDemand.patienceDurationForLevel(0) - (int) g.time + 1, firstBlessing);
+        check(g.chooseBlessing(firstBlessing),"Choose cycle 1 blessing");
         for(byte j=JOB_GATHER_COPPER;j<=JOB_GATHER_MUSHROOM;j++)assign(g,j);
         int m=mine(g);
         check(m==0,"Cave");
@@ -363,7 +394,12 @@ public class CampaignTest {
                     }
                 }
             }
+            int patience = g.demand.patienceTicks;
+            if (report != null && g.time % 20 == 0) report.sample(g);
             g.tick();
+            if (report != null && level != g.demand.level()) {
+                report.completed(g, patience, g.demand.hasPendingBlessingChoice() ? pickBotBlessing(g, lord) : -1);
+            }
         }
         System.out.printf("%s  %d ticks (%.1f min), %d offerings, %d blessings, wrath=%d, gameOver=%s%n",
                 DivineDemand.NAMES[lord],g.time,g.time/1200.0,g.demand.level(),
@@ -840,6 +876,43 @@ public class CampaignTest {
                 && fresh.demand.wrath == 0 && fresh.demand.patienceTicks == fresh.demand.maxPatienceTicks
                 && fresh.people.getYuggCount() == 12,
                 "Fresh game starts cleanly without leftover defeat state");
+    }
+
+    private static long patienceWarningCount(Game g) {
+        WorldEvents events = g.events();
+        long count = 0;
+        for (int i = 0; i < events.size(); i++) {
+            if (events.kind(i) == WorldEvents.EVT_PATIENCE_WARNING) count++;
+        }
+        return count;
+    }
+
+    private static void patienceWarningOncePerOffering() throws Exception {
+        Game g = new Game(DivineDemand.LORD_KORHAN);
+        g.demand.patienceTicks = Game.IMPATIENCE_TICKS + 1;
+        run(g, 25);
+        check(patienceWarningCount(g) == 1 && !g.demand.isWrathActive(), "One warning before the first wrath strike");
+
+        Path file = Files.createTempFile(Path.of("build"), "patience-", ".dat");
+        try {
+            GameSave.write(g, file);
+            Game restored = GameSave.read(file);
+            restored.demand.patienceTicks = Game.IMPATIENCE_TICKS + 1; // Sabır veren bir harabe gibi
+            restored.tick();
+            check(patienceWarningCount(restored) == 0, "Saving and extending patience preserves the one-shot warning");
+            restored.world.getCentralAltar().completeCurrentCycle();
+            restored.demand.onCycleCompleted();
+            restored.demand.patienceTicks = Game.IMPATIENCE_TICKS + 1;
+            restored.tick();
+            check(patienceWarningCount(restored) == 1, "A new offering can warn again");
+        } finally {
+            Files.deleteIfExists(file);
+        }
+
+        Game peaceful = new Game(DivineDemand.LORD_KORHAN, Game.DEFAULT_SEED, Game.PEACEFUL);
+        peaceful.demand.patienceTicks = Game.IMPATIENCE_TICKS + 1;
+        peaceful.tick();
+        check(patienceWarningCount(peaceful) == 0, "Peaceful difficulty does not warn");
     }
 
     private static void lordMechanicsAndEvents() throws Exception {
@@ -1638,7 +1711,7 @@ public class CampaignTest {
         }
     }
 
-    private static void testCrowdedColonyPerformance() {
+    static Game crowdedColony() {
         Game g = new Game(DivineDemand.LORD_KORHAN);
         for (int i = 0; i < 6; i++) {
             Chunk c = g.world.unlockRandomAdjacentChunk(g.rng);
@@ -1711,6 +1784,11 @@ public class CampaignTest {
             for (int w = 0; w < 5; w++) g.people.assignIdleWorkerToMineTunnel(g.mines, m, 0);
         }
 
+        return g;
+    }
+
+    private static void testCrowdedColonyPerformance() {
+        Game g = crowdedColony();
         // JIT ısınma
         run(g, 150);
 
@@ -1808,7 +1886,9 @@ public class CampaignTest {
     }
 
     public static void main(String[] args) throws Exception {
-        for(int i=0;i<3;i++)campaign(i);
+        boolean balanceReport = args.length == 1 && args[0].equals("--balance-report");
+        for(int i=0;i<3;i++)campaign(i, balanceReport ? new BalanceReport() : null);
+        if (balanceReport) return;
         productionAndSave();
         workshopAndHazard();
         life();
@@ -1817,6 +1897,7 @@ public class CampaignTest {
         pathfindingAndPhysicalMounts();
         foundryFuelAndAlloys();
         patienceWrathAndFailState();
+        patienceWarningOncePerOffering();
         lordMechanicsAndEvents();
         blessingsAndPacing();
         testWorldEventsAndSerialization();

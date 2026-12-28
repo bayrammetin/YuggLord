@@ -54,6 +54,7 @@ public final class DivineDemand implements java.io.Serializable {
     public int sacrifices;
     public int maxPatienceTicks;
     public int patienceTicks;
+    boolean patienceWarningIssued;
     public int wrath;
     public int wrathCooldownTicks;
     public int wrathStrikes;
@@ -358,6 +359,7 @@ public final class DivineDemand implements java.io.Serializable {
         java.util.Arrays.fill(quota, 0);
         structureQuota = 0;
         sacrifices = 0;
+        patienceWarningIssued = false;
         if (finished()) {
             forcedSacrifices = wrathStrikes = wrathCooldownTicks = wrath = 0;
             pendingChoiceCount = 0;
@@ -371,7 +373,7 @@ public final class DivineDemand implements java.io.Serializable {
                     quota[RESOURCE_BASALT] = 55;
                 }
                 case 2 -> {
-                    quota[RESOURCE_COAL] = 80;
+                    quota[RESOURCE_COAL] = 65;
                     quota[ITEM_REFINED_COPPER] = 75;
                 }
                 case 3 -> {

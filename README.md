@@ -75,6 +75,8 @@ Bir Lord ve bir zorluk seç. Her yeni oyunun haritası farklıdır. **Tab** ile 
 
 Başlangıç rehberi, Lord’un istediği ilk işlenmiş ürün sunağa ulaşana kadar sürer. İkinci sunuda bir engel devam ederse ilgili menüyü açan bir ipucu gösterilir. **Atla** rehberi ve otomatik ipuçlarını kapatır.
 
+Sunuya son 30 oyun saniyesi kaldığında sayaç belirginleşir ve tek bir uyarı sesi çalar. Süre ordu kurulurken veya kuşatmada durduğunda nedenini sayaçta görebilirsin.
+
 ![Üç kadim Lord: Korhan, Taşata ve Morya](docs/lordlar.png)
 
 | Lord | İlk sunu | İkinci sunu | Gereken yapı |
@@ -178,7 +180,7 @@ Metinler `assets/lang/tr.properties` ve `assets/lang/en.properties` dosyalarınd
 |---|---|
 | `java tools/RunTests.java` | Windows ve macOS’ta Maven ile bağımlılıkları hazırlar, tüm kaynakları derler ve 18 test sınıfını grafik penceresi açmadan çalıştırır. Windows’ta `.\run_tests.bat ci` aynı komutu kullanır. |
 | `.\run_preview.bat --war-check` | Zorluk seçimi, ordu, canavar ve sur ekranlarını üretir (`build/view100.png` – `build/view109.png`). |
-| `.\run_preview.bat --check` | LibGDX ile on altı oyun içi görüntü üretir (`build/view0.png` – `build/view15.png`). |
+| `.\run_preview.bat --check` | LibGDX ile 21 oyun içi görüntü üretir (`build/view0.png` – `build/view20.png`). |
 | `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |
 | `.\package_windows.ps1` | JDK 21 içindeki `jpackage` ile `build/windows/YuggLord/YuggLord.exe` ve çalışma dosyalarını üretir. |
 | `./package_macos.sh` | macOS üzerinde `jpackage`, `codesign` ve `hdiutil` ile `YuggLord.app` ve `YuggLord-macOS-<arch>.dmg` üretir (`--arch arm64` veya `--arch x64`). |

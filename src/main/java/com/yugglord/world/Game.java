@@ -539,12 +539,14 @@ public final class Game implements Serializable {
         if (isMiracleActive() && time % 2 != 0) return;
         if (demand.patienceTicks > 0) {
             demand.patienceTicks--;
-            if (demand.patienceTicks == IMPATIENCE_TICKS) {
+            if (demand.patienceTicks == IMPATIENCE_TICKS && !demand.patienceWarningIssued && demand.percent() < 100) {
+                demand.patienceWarningIssued = true;
                 announce(t("game.sabirsizlaniyorSunuIcin30", DivineDemand.NAMES[demand.lord]), EVENT_TONE_RED, 32, 32);
                 triggerLordEvent(t("game.sabirsizlaniyor", DivineDemand.NAMES[demand.lord]),
                         DivineDemand.impatienceQuote(demand.lord),
                         t(difficulty == HARD && demand.level() >= 1 ? "siege.zorUyari" : "game.sunuIcin30Sn"),
                         EVENT_TONE_RED, LORD_EVENT_DURATION_TICKS);
+                emit(WorldEvents.EVT_PATIENCE_WARNING, 32.5f, 31.4f, RESOURCE_NONE, 0, 0);
             } else if (demand.patienceTicks == 0) {
                 applyWrathStrike();
                 demand.wrathCooldownTicks = DivineDemand.WRATH_INTERVAL_TICKS;

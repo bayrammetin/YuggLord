@@ -302,6 +302,8 @@ final class SoundSystem {
                         playWorld(SFX_HAZARD, x, y, cx, cy, halfW, halfH, 1.0f, 0.85f, 0.78f, 1.0f);
                 case WorldEvents.EVT_LORD_WRATH ->
                         playWorld(SFX_HAZARD, x, y, cx, cy, halfW, halfH, 1.0f, 0.95f, 0.85f, 0.82f);
+                case WorldEvents.EVT_PATIENCE_WARNING ->
+                        playInternal(SFX_HAZARD, 1f, 1f, -1f, 1.24f, 0f, true);
                 case WorldEvents.EVT_SACRIFICE ->
                         playWorld(SFX_HAZARD, x, y, cx, cy, halfW, halfH, 0.88f, 0.70f, 0.75f, 0.90f);
                 case WorldEvents.EVT_FIGHT_OR_FLEE ->

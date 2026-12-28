@@ -934,7 +934,17 @@ public final class MapPreviewApp extends Playfield {
                 gardenGrip=GRIP_LEFT|GRIP_TOP; // Fare basılı olmadığı için aynı karede bırakılır
                 Gdx.input.setCursorPosition(576,314);
             }
-            case 18 -> {}
+            case 18 -> {
+                start(new Game(DivineDemand.LORD_KORHAN));
+                Guide.skip(g);
+                g.demand.patienceTicks=Game.IMPATIENCE_TICKS+1;
+                g.tick();
+            }
+            case 19 -> {
+                for(int j=0;j<Siege.ARMY_CYCLE;j++)g.world.getCentralAltar().completeCurrentCycle();
+                g.demand.refresh();
+                g.tick();
+            }
             case WAR_CAPTURE -> {
                 start(new Game(0,Game.DEFAULT_SEED,Game.NORMAL));
                 Guide.skip(g);
@@ -1653,12 +1663,7 @@ public final class MapPreviewApp extends Playfield {
         label(level,x+width-16-width(level,SMALL),y+(compact?36:45),SMALL,g.difficulty==Game.PEACEFUL?MINT:g.difficulty==Game.HARD?RED:MUTED);
         skin.drawDivider(batch,h,x+16,y+(compact?84:104),width-32);
         int a=y+(compact?92:114);
-        boolean overdue=d.isOverdue();
-        int pPct=d.patiencePercent();
-        String pLabel=!g.patienceRuns()?t("hud.sureYok"):overdue?t("hud.sureDoldu"):(showMiracle?(t("hud.sabirYavas", formatTime(d.patienceSecondsLeft()))):(t("hud.sabir", formatTime(d.patienceSecondsLeft()))));
-        int pCol=overdue?RED:(showMiracle?RITUAL:(pPct>30?BAR_GOLD:GOLD));
-        label(pLabel,x+16,a,SMALL,pCol);
-        bar(x+16,a+(compact?18:22),width-32,overdue?100:pPct,100,pCol);
+        drawPatience(x,a,width,compact,showMiracle);
         a+=compact?30:40;
         if(showMiracle){
             String mLabel=d.lord==DivineDemand.LORD_MORYA?t("hud.kanMucizesi"):t("hud.ayinCoskusu");
@@ -1759,6 +1764,34 @@ public final class MapPreviewApp extends Playfield {
                 }
             }
             if(hover(x,b,width,bh))clicked=false;
+        }
+    }
+
+    private void drawPatience(int x,int y,int width,boolean compact,boolean miracle){
+        if(g.difficulty==Game.PEACEFUL){
+            label(t("hud.sureYok"),x+16,y,SMALL,MUTED);
+            return;
+        }
+        DivineDemand demand=g.demand;
+        boolean running=g.patienceRuns();
+        boolean overdue=demand.isOverdue();
+        boolean urgent=running && demand.patienceTicks<=Game.IMPATIENCE_TICKS;
+        String time=formatTime(demand.patienceSecondsLeft());
+        int barY=y+(compact?18:22),percent=demand.patiencePercent();
+        if(urgent){
+            fill(x+11,y-4,width-22,barY-y+16,RED,.15f);
+            box(x+11,y-4,3,barY-y+16,RED);
+            label(t(overdue?"hud.sureDoldu":"hud.sabirKritik"),x+21,y,SMALL,TEXT);
+            label(time,x+width-19-width(time,SMALL),y,SMALL,TEXT);
+            bar(x+21,barY,width-40,overdue?100:Math.max(1,percent),100,RED);
+        }else if(!running){
+            label(t(g.underAttack()?"hud.sabirKusatma":"hud.sabirOrdu"),x+16,y,SMALL,MUTED);
+            label(time,x+width-16-width(time,SMALL),y,SMALL,MUTED);
+            bar(x+16,barY,width-32,percent,100,MUTED);
+        }else{
+            int color=miracle?RITUAL:percent>30?BAR_GOLD:GOLD;
+            label(t(miracle?"hud.sabirYavas":"hud.sabir",time),x+16,y,SMALL,color);
+            bar(x+16,barY,width-32,percent,100,color);
         }
     }
 
