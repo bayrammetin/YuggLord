@@ -142,7 +142,14 @@ Sur `FLAG_HAS_BUILDING` yerine `FLAG_RESERVED` kullanır, bu yüzden Yugglar üs
 | 3 | 80 kömür, 75 saf bakır | 80 kömür, 105 bazalt blok, 125 mermer, 5 yapı | 175 kömür, 220 likör, 70 merhem, 2 kurban |
 | 4 | 72 bronz, 85 kalay, 120 bazalt | 105 kalay, 135 bazalt blok, 8 anıt taşı, 185 mermer, 7 yapı | 240 kalay, 340 likör, 270 bazalt, 2 kurban |
 | 5 | 70 çelik, 6 çelik kiriş, 120 demir, 160 bazalt | 135 bramit, 180 bazalt blok, 12 anıt taşı, 250 mermer, 10 yapı | 310 bramit, 420 likör, 12 özüt, 125 merhem, 3 kurban |
-| 6 | 60 kadim alaşım, 5 rünlü çekirdek, 140 ramtin, 210 bazalt | 165 ramtin, 240 bazalt blok, 18 anıt taşı, 320 mermer, 14 yapı | 380 ramtin, 560 likör, 20 özüt, 420 bazalt, 4 kurban |
+| 6 | 45 kadim alaşım, 12 savaş baltası, 20 cida, 140 ramtin | 165 ramtin, 240 bazalt blok, 24 kumaş, 13 yapı | 300 ramtin, 60 sakin mantar, 16 özüt, 3 kurban |
+| 7 | 12 levha zırh, 12 örgü zırh, 5 rünlü çekirdek, 210 bazalt | 320 mermer, 8 çelik kiriş, 20 alet takımı, 16 yapı | 90 et, 480 likör, 60 biyoyakıt, 4 kurban |
+| 8 | 10 koşum, 14 çelik kiriş, 16 post, 90 bronz | 300 bazalt blok, 20 anıt taşı, 24 kitin, 19 yapı | 36 kumaş, 14 post, 160 merhem, 4 kurban |
+| 9 | 80 kadim alaşım, 10 rünlü çekirdek, 20 savaş baltası, 20 levha zırh | 400 mermer, 30 anıt taşı, 14 çelik kiriş, 40 kumaş, 23 yapı | 600 likör, 28 özüt, 100 sakin mantar, 140 et, 5 kurban |
+
+Tamamlanan her sunu lord bonusunu artırır (`DivineDemand.soldierBonus`, `sturdyBonus`, `craftBonus`, `foodBonus`): Korhan'da askerin canı ve hasarı %5, Taşata'da yapıların dayanıklılığı %10 ve üretim hızı %3, Morya'da mantar, et ve likör %8. Yiyecekte küsurat `Game.moreFood` içinde birikir. Bonus sunu sayısından hesaplandığı için kayda ayrıca yazılmaz.
+
+[Codex](src/main/java/com/yugglord/world/Codex.java) ansiklopedinin maddelerini bu tablolardan üretir; elle yazılan yalnızca `codex.` metinleridir. Ekranı [CodexScreen](src/main/java/com/yugglord/preview/CodexScreen.java) çizer. Yeni ürün, yapı veya canavar eklenince `CodexTest` eksik maddeyi yakalar.
 
 Yapı kotasında tamamlanmış her yapı bir, her tapınak iki sayılır, tapınağın her ek katı iki puan daha verir. Lord öfkelenirse ek kurban isteyebilir.
 
@@ -152,7 +159,7 @@ Yapı kotasında tamamlanmış her yapı bir, her tapınak iki sayılır, tapın
 
 `Game.random(lord)` her yeni oyunda farklı bir tohum seçer. `WorldGrid.hasFairStart()` sunağın çevresinde dört temel kaynaktan yeterince bulunmayan veya merkezi çoğunlukla kayalık olan haritaları eler. `new Game(lord)` testler ve ekran görüntüleri için sabit haritayı kullanır.
 
-Yıkım, tarif değişimi ve harabe ödülü depolara tamamen sığmıyorsa işlem yapılmaz ve oyuncuya gereken yer söylenir. Kan Mucizesi sırasında sabır yarı hızda azalır.
+Yıkım, tarif değişimi ve harabe ödülü depolara tamamen sığmıyorsa işlem yapılmaz ve oyuncuya gereken yer söylenir. Ayin Coşkusu lütfu sürerken sabır yarı hızda azalır.
 
 ## Görüntü ve ses
 
