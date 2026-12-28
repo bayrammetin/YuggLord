@@ -174,6 +174,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         }
         if (a.cooldown[i] > 0) a.cooldown[i]--;
         if (a.stagger[i] > 0) a.stagger[i]--;
+        if (a.angry[i] > 0) a.angry[i]--;
         if (a.fling[i] > 0) {
             flung(g, i);
             return;
@@ -208,21 +209,30 @@ public final class YuggColonyManager implements java.io.Serializable {
     /** Askerin son vuruşundan beri geçen süre canlandırmada kullanılır. */
     public static final byte STATE_SOLDIER_FIGHT = 37;
 
-    /** Emredilen veya gördüğü canavara yürür, menzildeyse vurur. Dövüşecek canavar yoksa false. */
+    /**
+     * Emredilen canavara, yoksa askerin emrine göre seçtiğine yürür ve menzildeyse vurur. Dövüşecek canavar yoksa false.
+     * Dövüşürken bekleme yeri askerle birlikte taşınır: savaş bitince geri dönmez, olduğu yerde kalır.
+     */
     private boolean fight(Game g, int i) {
         Army a = g.army;
         byte k = a.kind[i];
         int b = a.foe[i] == 0 ? -1 : g.siege.byId(a.foe[i]);
         if (b < 0) a.foe[i] = 0;
+        // Sabit duran asker yalnızca yaralanınca ve yerinden kıpırdamadan vurur
+        boolean rooted = b < 0 && a.stance[i] == Army.HOLD;
+        float range = Army.RANGE[k];
         if (b < 0 && !a.marching[i]) {
-            b = g.siege.nearest(tilePosX[i], tilePosY[i], Army.SIGHT[k]);
-            // Görev yerinden fazla uzaklaşmaz
-            if (b >= 0 && Math.hypot(g.siege.x[b] - a.postX[i], g.siege.y[b] - a.postY[i]) > Army.SIGHT[k] + 3) b = -1;
+            if (!rooted) b = g.siege.nearest(tilePosX[i], tilePosY[i], a.stance[i] == Army.ATTACK ? Float.MAX_VALUE : Army.SIGHT[k]);
+            else if (a.angry[i] > 0) {
+                b = g.siege.nearest(tilePosX[i], tilePosY[i], Math.max(range, Army.RETALIATE));
+                range = Math.max(range, Army.RETALIATE);
+            }
         }
         if (b < 0) return false;
         float dx = g.siege.x[b] - tilePosX[i], dy = g.siege.y[b] - tilePosY[i];
-        if (dx * dx + dy * dy <= Army.RANGE[k] * Army.RANGE[k]) {
-            if (k == Army.GUARD && a.cooldown[i] > 9 && crowded(i)) { // Vuruşlar arasında yanındakinden ayrılıp canavarın çevresine yayılır
+        if (!rooted) a.stayHere(g, i);
+        if (dx * dx + dy * dy <= range * range) {
+            if (!rooted && k == Army.GUARD && a.cooldown[i] > 9 && crowded(i)) { // Vuruşlar arasında yanındakinden ayrılıp canavarın çevresine yayılır
                 double angle = i * 2.4;
                 targetTileX[i] = (int) Math.floor(g.siege.x[b] + 1.4 * Math.cos(angle));
                 targetTileY[i] = (int) Math.floor(g.siege.y[b] + 1.4 * Math.sin(angle));

@@ -18,7 +18,8 @@ class KeyedSprites {
         sheet("barn_raw", 3, 1, 144, 136, 140, "barn");
         sheet("bull_raw", 4, 2, 96, 86, 92, "bull");
         sheet("bear_raw", 4, 2, 96, 84, 92, "bear");
-        for (String monster : new String[]{"antalagon", "golem", "dentra", "sapling"}) figures(monster + "_raw", 160, 150, monster);
+        for (String monster : new String[]{"antalagon", "golem"}) figures(monster + "_raw", 160, 150, monster, 24);
+        for (String monster : new String[]{"dentra", "sapling"}) figures(monster + "_raw", 160, 150, monster, 0); // Çizimde mor yok; ince sarmaşıkların kenarı tam temizlenir
         for (String soldier : new String[]{"soldier_guard", "soldier_cida"}) soldier(soldier);
         convert("war_buildings_raw", 2, 2, 80, 78, 78, "smithy", "armory", "barracks", "tower");
         convert("armory_raw", 1, 1, 80, 78, 78, "armory"); // Sayfadaki ilk zırhhane silahhaneye çok benziyordu; bu çizim onun yerine geçer
@@ -99,7 +100,7 @@ class KeyedSprites {
      * 4 × 2 canavar veya asker sayfası: üstte yürüyüş, altta saldırı. Uzanan kol ya da silah gövdeyi kaydırmasın diye
      * kareler ayakların ortasından hizalanır.
      */
-    static BufferedImage figures(String raw, int size, int base, String name) throws Exception {
+    static BufferedImage figures(String raw, int size, int base, String name, int spare) throws Exception {
         File file = new File("assets/textures/" + raw + ".jpg");
         if (!file.exists()) return null;
         BufferedImage src = ImageIO.read(file), out = new BufferedImage(4 * size, 2 * size, BufferedImage.TYPE_INT_ARGB);
@@ -126,7 +127,7 @@ class KeyedSprites {
         }
         double step = Math.max(side / (size / 2.0 - 1), tall / (base - 1.0));
         for (int n = 0; n < 8; n++)
-            shrink(src, n % 4 * cw, n / 4 * ch, cw, ch, middle[n] - size / 2.0 * step, floor[n] - base * step, step, out, n % 4 * size, n / 4 * size, size, false);
+            shrink(src, n % 4 * cw, n / 4 * ch, cw, ch, middle[n] - size / 2.0 * step, floor[n] - base * step, step, out, n % 4 * size, n / 4 * size, size, false, spare);
         dropSpecks(out);
         if (name != null) ImageIO.write(out, "png", new File("assets/textures/" + name + ".png"));
         return out;
@@ -198,6 +199,11 @@ class KeyedSprites {
 
     private static void shrink(BufferedImage src, int ox, int oy, int cw, int ch, double left, double top, double step,
                                BufferedImage out, int dx, int dy, int size, boolean violet) {
+        shrink(src, ox, oy, cw, ch, left, top, step, out, dx, dy, size, violet, 24);
+    }
+
+    private static void shrink(BufferedImage src, int ox, int oy, int cw, int ch, double left, double top, double step,
+                               BufferedImage out, int dx, int dy, int size, boolean violet, int spare) {
         for (int py = 0; py < size; py++) for (int px = 0; px < size; px++) {
             int c = average(src, ox, oy, cw, ch, left + px * step, top + py * step, left + (px + 1) * step, top + (py + 1) * step);
             if (c == 0) continue;
@@ -206,7 +212,7 @@ class KeyedSprites {
                 out.setRGB(dx + px, dy + py, 255 << 24 | red * 62 / 100 << 16 | (green * 3 + red) / 5 << 8 | Math.min(255, red * 82 / 100));
                 continue;
             }
-            out.setRGB(dx + px, dy + py, despill(c, 24));
+            out.setRGB(dx + px, dy + py, despill(c, spare));
         }
     }
 

@@ -200,6 +200,38 @@ public class Phase9Test {
         }
     }
 
+    /** Emirler: sabit duran yerinden ayrılmaz, savaşan asker geri dönmez, çizgiye dizilenler yayılır. */
+    private static void orders() {
+        Game g = new Game(0, Game.DEFAULT_SEED, Game.PEACEFUL);
+        soldiers(g, 1, 0);
+        int i = g.people.getYuggCount() - 1;
+        calmRun(g, 60);
+        g.army.selectAll(g);
+        g.army.setStance(g, Army.HOLD);
+        float x = g.people.getTilePosX(i), y = g.people.getTilePosY(i);
+        g.siege.spawn(g, Siege.GOLEM);
+        g.siege.x[0] = x + 5;
+        g.siege.y[0] = y;
+        g.people.updateGame(g);
+        for (int t = 0; t < 20; t++) g.people.updateGame(g);
+        check(Math.hypot(g.people.getTilePosX(i) - x, g.people.getTilePosY(i) - y) < 1f, "Sabit duran asker canavara yürümez");
+        g.army.setStance(g, Army.ATTACK);
+        g.siege.x[0] = x + 20;
+        for (int t = 0; t < 60; t++) g.people.updateGame(g);
+        float far = g.people.getTilePosX(i);
+        check(far - x > 3f, "Saldırı emrindeki asker uzaktaki canavara gider: " + (far - x));
+        g.siege.size = 0;
+        for (int t = 0; t < 100; t++) g.people.updateGame(g);
+        check(Math.abs(g.people.getTilePosX(i) - far) < 1.5f, "Savaş bitince eski yerine dönmez");
+
+        soldiers(g, 3, 0);
+        g.army.selectAll(g);
+        Army.Formation f = g.army.formation(g, 24, 40, 33, 40);
+        java.util.Set<Integer> columns = new java.util.HashSet<>();
+        for (int n = 0; n < f.size; n++) columns.add(f.x[n]);
+        check(f.size == 4 && columns.size() == 4, "Çizgi boyunca yayılırlar");
+    }
+
     private static int[] battle(byte beast, int guards, int throwers, long seed) {
         Game g = new Game(0, seed, Game.PEACEFUL);
         soldiers(g, guards, throwers);
@@ -219,19 +251,22 @@ public class Phase9Test {
         return new int[]{g.siege.size == 0 && !g.gameOver ? 1 : 0, g.army.lost, g.siege.altarHp, t};
     }
 
+    /** Az sayıda harita denge yerine şansı ölçer. */
+    private static final int SAMPLE = 60;
+
     private static void balance() {
         for (byte k = 0; k < 3; k++) {
             int wins = 0, lost = 0, alone = 0;
             StringBuilder log = new StringBuilder();
-            for (int seed = 1; seed <= 6; seed++) {
+            for (int seed = 1; seed <= SAMPLE; seed++) {
                 int[] r = battle(k, 5, 5, seed), few = battle(k, 2, 0, seed);
                 wins += r[0];
                 lost += r[1];
                 alone += few[0];
                 log.append(" ").append(java.util.Arrays.toString(r));
             }
-            System.out.println(Siege.NAMES[k] + ": " + wins + "/6, kayıp " + lost + ", iki muhafız " + alone + "/6" + log);
-            check(wins >= 5 && lost >= 3 && lost <= 36, Siege.NAMES[k] + " on askerle yenilir ama kayıp verdirir");
+            System.out.println(Siege.NAMES[k] + ": " + wins + "/" + SAMPLE + ", kayıp " + lost + ", iki muhafız " + alone + "/" + SAMPLE + log);
+            check(wins * 6 >= SAMPLE * 5 && lost * 2 >= SAMPLE && lost <= SAMPLE * 6, Siege.NAMES[k] + " on askerle yenilir ama kayıp verdirir");
             check(alone == 0, Siege.NAMES[k] + " iki askerle yenilmez");
         }
     }
@@ -498,6 +533,7 @@ public class Phase9Test {
         siege();
         schedule();
         defenses();
+        orders();
         balance();
         training();
         growth();

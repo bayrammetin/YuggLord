@@ -145,6 +145,23 @@ jobs:
           fi
 
           : > notes.md
+          if [[ "$TAG" == v0.8.2* ]]; then
+          cat > notes.md <<'EOF'
+          ## v0.8.2: Asker emirleri, dokuz sunu ve ansiklopedi
+
+          - **Emirler:** Asker seçince emir paneli açılır. Savunma: yaklaşan canavara hücum eder. Saldırı: canavar nerede olursa olsun gider. Sabit kal: yerinden ayrılmaz, yalnızca vurulunca karşılık verir.
+          - **Diziliş:** Sağ tuşla çizgi çek; duracakları yerler çarpıyla gösterilir ve askerler çizgi boyunca dizilir.
+          - **Savaş sonrası:** Askerler eski yerlerine dönmez, savaşın bittiği yerde kalır.
+          - **Kaynaklar:** Yüzeydeki mermer, bakır, bazalt ve yabani mantar yarıya indi; madenler artık daha önemli. Savaşlar da biraz zorlaştı.
+          - **Sunular:** Dokuza çıktı; son dördü her lordda farklı. Her sunu lordun kalıcı bonusunu büyütür.
+          - **Ansiklopedi:** Oyun içinde E tuşu.
+          - **Dünya kodları:** Haritanı paylaş, aynı haritada yeni koloni kur.
+          - **Başlangıç rehberi:** İlk sunuda gereken işçiyi ve malzemeyi gösterir.
+          - **Çizimler:** Yeni zırhhane; Dentra-mûn ve filizlerinin kenarları temizlendi.
+          - Eski kayıtlar açılır. Açılmış bölgelerdeki kaynaklar olduğu gibi kalır.
+
+          EOF
+          fi
           if [[ "$TAG" == v0.7* ]]; then
           cat > notes.md <<'EOF'
           ## v0.7: Tarım ve Hayvancılık

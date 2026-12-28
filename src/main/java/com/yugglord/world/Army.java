@@ -33,6 +33,12 @@ public final class Army implements java.io.Serializable {
     final boolean[] marching = new boolean[YuggColonyManager.MAX_YUGGS];
     /** Saldırılması emredilen canavarın numarası; 0 ise asker kendisi seçer. */
     final int[] foe = new int[YuggColonyManager.MAX_YUGGS];
+    /** Emir: savunma (gördüğüne hücum), saldırı (nerede olursa olsun) veya sabit kal (yalnız karşılık verir). */
+    public static final byte DEFEND = 0, ATTACK = 1, HOLD = 2;
+    byte[] stance = new byte[YuggColonyManager.MAX_YUGGS];
+    /** Yaralanan askerin karşılık vereceği adımlar. */
+    transient byte[] angry = new byte[YuggColonyManager.MAX_YUGGS];
+    private static final byte ANGRY = 80;
     private final int[] queue = new int[3];
     public int lost;
     /** Oyuncunun seçimi kayda girmez. */
@@ -48,6 +54,8 @@ public final class Army implements java.io.Serializable {
 
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
+        if (stance == null) stance = new byte[YuggColonyManager.MAX_YUGGS];
+        angry = new byte[YuggColonyManager.MAX_YUGGS];
         selected = new boolean[YuggColonyManager.MAX_YUGGS];
         stagger = new byte[YuggColonyManager.MAX_YUGGS];
         fling = new byte[YuggColonyManager.MAX_YUGGS];
@@ -123,7 +131,7 @@ public final class Army implements java.io.Serializable {
     }
 
     private void clear(int i) {
-        kind[i] = cooldown[i] = stagger[i] = fling[i] = 0;
+        kind[i] = cooldown[i] = stagger[i] = fling[i] = stance[i] = angry[i] = 0;
         hp[i] = training[i] = 0;
         geared[i] = marching[i] = selected[i] = false;
         foe[i] = 0;
@@ -142,6 +150,8 @@ public final class Army implements java.io.Serializable {
         selected[i] = selected[last];
         stagger[i] = stagger[last];
         fling[i] = fling[last];
+        stance[i] = stance[last];
+        angry[i] = angry[last];
         flingX[i] = flingX[last];
         flingY[i] = flingY[last];
         clear(last);
@@ -151,6 +161,8 @@ public final class Army implements java.io.Serializable {
 
     static final int[] DAMAGE = {0, 14, 11}, COOLDOWN = {0, 22, 34};
     static final float[] RANGE = {0, 2f, 5.8f}, SIGHT = {0, 7f, 8f};
+    /** Sabit duran muhafız, erişimi kendisinden uzun olan canavara da karşılık verebilsin. */
+    static final float RETALIATE = 3.2f;
     /** Zırhın geçirdiği hasar, yüzde olarak. */
     private static final int[] TAKEN = {100, 65, 85};
 
@@ -174,6 +186,7 @@ public final class Army implements java.io.Serializable {
             if (!isReady(g, i) || dx * dx + dy * dy > radius * radius) continue;
             hp[i] -= (short) (damage * TAKEN[kind[i]] / 100);
             stagger[i] = Siege.STAGGER;
+            angry[i] = ANGRY;
             if (hp[i] > 0) continue;
             lost++;
             g.deaths++;
@@ -260,22 +273,128 @@ public final class Army implements java.io.Serializable {
         for (int i = 0; i < g.people.getYuggCount(); i++) select(g, i);
     }
 
-    /** Seçili askerleri kareye yollar; muhafızlar ortada, cidacılar çevrede dizilir. */
-    public boolean march(Game g, int wx, int wy) {
-        int slot = 0;
-        boolean any = false;
+    public int stanceOf(int i) { return stance[i]; }
+
+    /** Seçili askerlerin ortak emri; karışıksa -1. */
+    public int selectedStance() {
+        int found = -1;
+        for (int i = 0; i < selected.length; i++) {
+            if (!selected[i]) continue;
+            if (found >= 0 && found != stance[i]) return -1;
+            found = stance[i];
+        }
+        return found;
+    }
+
+    public void setStance(Game g, byte s) {
+        for (int i = 0; i < g.people.getYuggCount(); i++) {
+            if (!selected[i]) continue;
+            stance[i] = s;
+            if (s != HOLD) continue;
+            foe[i] = 0;
+            marching[i] = false;
+            stayHere(g, i);
+        }
+    }
+
+    /** Bulunduğu kare askerin yeni bekleme yeri olur. */
+    void stayHere(Game g, int i) {
+        postX[i] = (int) Math.floor(g.people.getTilePosX(i));
+        postY[i] = (int) Math.floor(g.people.getTilePosY(i));
+    }
+
+    /** Seçili askerlerin yürüyeceği kareler; who[n] askeri (x[n], y[n]) karesine gider. */
+    public static final class Formation {
+        public final int[] who, x, y;
+        public int size;
+
+        private Formation(int n) {
+            who = new int[n];
+            x = new int[n];
+            y = new int[n];
+        }
+
+        private boolean taken(int tx, int ty) {
+            for (int n = 0; n < size; n++) if (x[n] == tx && y[n] == ty) return true;
+            return false;
+        }
+    }
+
+    /**
+     * Başlangıçla bitiş aynı karedeyse askerler o karenin çevresine toplanır (muhafızlar ortada). Sürüklenen çizgide
+     * ise çizgi boyunca yayılır; sığmayanlar arkaya yeni sıra kurar, muhafızlar ön sırada durur.
+     */
+    public Formation formation(Game g, int x0, int y0, int x1, int y1) {
+        Formation f = new Formation(selectedCount());
+        float dx = x1 - x0, dy = y1 - y0, length = (float) Math.hypot(dx, dy);
+        int[] order = new int[f.who.length];
+        int n = 0;
+        float midX = 0, midY = 0;
         for (int k = GUARD; k <= THROWER; k++) for (int i = 0; i < g.people.getYuggCount(); i++) {
             if (!selected[i] || kind[i] != k) continue;
-            slot = nextSlot(g, wx, wy, slot);
-            if (slot < 0) return any;
-            postX[i] = wx + SPIRAL_X[slot];
-            postY[i] = wy + SPIRAL_Y[slot];
-            slot++;
-            marching[i] = any = true;
+            order[n++] = i;
+            midX += g.people.getTilePosX(i);
+            midY += g.people.getTilePosY(i);
+        }
+        if (n == 0) return f;
+        if (length < 1f) {
+            for (int m = 0; m < n; m++) if (!place(g, f, order[m], x0, y0)) break;
+            return f;
+        }
+        float ux = dx / length, uy = dy / length, backX = -uy, backY = ux;
+        // Arka sıralar askerlerin geldiği tarafa kurulur
+        if ((midX / n - x0) * backX + (midY / n - y0) * backY < 0) {
+            backX = -backX;
+            backY = -backY;
+        }
+        int perRow = (int) length + 1;
+        for (int row = 0, from = 0; from < n; row++, from += perRow) {
+            int count = Math.min(perRow, n - from);
+            // Yolları çaprazlaşmasın diye sıradakiler çizgi yönündeki yerlerine göre dizilir
+            for (int a = from + 1; a < from + count; a++) {
+                int moved = order[a], b = a;
+                float at = along(g, moved, ux, uy);
+                for (; b > from && along(g, order[b - 1], ux, uy) > at; b--) order[b] = order[b - 1];
+                order[b] = moved;
+            }
+            for (int m = 0; m < count; m++) {
+                float t = count == 1 ? length / 2 : length * m / (count - 1);
+                if (!place(g, f, order[from + m], Math.round(x0 + ux * t + backX * row), Math.round(y0 + uy * t + backY * row))) return f;
+            }
+        }
+        return f;
+    }
+
+    private static float along(Game g, int i, float ux, float uy) {
+        return g.people.getTilePosX(i) * ux + g.people.getTilePosY(i) * uy;
+    }
+
+    /** Askeri istenen kareye, doluysa en yakın boş kareye yazar. */
+    private static boolean place(Game g, Formation f, int who, int wx, int wy) {
+        for (int s = nextSlot(g, wx, wy, 0); s >= 0; s = nextSlot(g, wx, wy, s + 1)) {
+            int x = wx + SPIRAL_X[s], y = wy + SPIRAL_Y[s];
+            if (f.taken(x, y)) continue;
+            f.who[f.size] = who;
+            f.x[f.size] = x;
+            f.y[f.size++] = y;
+            return true;
+        }
+        return false;
+    }
+
+    /** Seçili askerleri dizilişteki yerlerine yollar. */
+    public boolean march(Game g, Formation f) {
+        for (int n = 0; n < f.size; n++) {
+            int i = f.who[n];
+            postX[i] = f.x[n];
+            postY[i] = f.y[n];
+            marching[i] = true;
             foe[i] = 0;
         }
-        return any;
+        return f.size > 0;
     }
+
+    public boolean march(Game g, int wx, int wy) { return march(g, formation(g, wx, wy, wx, wy)); }
 
     /** Seçili askerler görevi bırakır, donanımları depoya döner. */
     public int dismiss(Game g) {

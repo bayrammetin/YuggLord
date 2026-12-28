@@ -537,8 +537,9 @@ public final class MapPreviewApp extends Playfield {
             else {overlay.openPause();escUsed=true;}
         }
         if(Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)){
-            if(placing<0 && onWorld() && g.army.selectedCount()>0)command();
-            else{audioPopup=false;open(0);}
+            if(placing<0 && onWorld() && g.army.selectedCount()>0){
+                if(!attack()){ordering=true;orderX=tx;orderY=ty;}
+            }else{audioPopup=false;open(0);}
         }
     }
     /** Fare panellerin değil haritanın üstünde. */
@@ -548,17 +549,45 @@ public final class MapPreviewApp extends Playfield {
         g.army.selectAll(g);
         if(g.army.selectedCount()==0)flash(t("hud.askerYok",Sites.NAMES[Sites.BARRACKS]));
     }
-    /** Seçili askerler sağ tıklanan yere yürür. */
-    private void command(){
+    /** Fare canavarın üstündeyse seçili askerler ona saldırır. */
+    private boolean attack(){
         int beast=monsterUnderMouse();
-        if(beast>0 && g.army.charge(g,beast)){
-            cue(0);
-            g.events().push(WorldEvents.EVT_ORDER,worldX(mx),worldY(my),RESOURCE_NONE,0,1);
-            return;
-        }
-        if(g.army.march(g,tx,ty)){
-            cue(0);
-            g.events().push(WorldEvents.EVT_ORDER,tx+.5f,ty+.5f,RESOURCE_NONE,0,0);
+        if(beast<=0 || !g.army.charge(g,beast))return false;
+        cue(0);
+        touched=true;
+        g.events().push(WorldEvents.EVT_ORDER,worldX(mx),worldY(my),RESOURCE_NONE,0,1);
+        return true;
+    }
+    /** Sağ tuş basılıyken duracakları yerlere çarpı çizilir; bırakınca yürürler ve çarpılar silinir. */
+    private boolean ordering;
+    private int orderX,orderY;
+    private Army.Formation marks;
+    private float markFade;
+    private static final float MARK_FADE=.45f;
+    private void orderPreview(float dt){
+        if(ordering && (g.army.selectedCount()==0 || Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)))ordering=false;
+        if(ordering){
+            marks=g.army.formation(g,orderX,orderY,tx,ty);
+            markFade=MARK_FADE;
+            if(!Gdx.input.isButtonPressed(Input.Buttons.RIGHT)){
+                ordering=false;
+                if(g.army.march(g,marks)){
+                    cue(0);
+                    touched=true;
+                    g.events().push(WorldEvents.EVT_ORDER,tx+.5f,ty+.5f,RESOURCE_NONE,0,0);
+                }
+            }
+        }else markFade-=dt;
+        if(marks==null || markFade<=0){marks=null;return;}
+        float alpha=ordering?1f:markFade/MARK_FADE;
+        for(int n=0;n<marks.size;n++)cross(sx(marks.x[n]+.5f),sy(marks.y[n]+.5f),alpha);
+    }
+    private void cross(int x,int y,float alpha){
+        int dot=Math.max(2,Math.round(tile/13f));
+        for(int pass=0;pass<2;pass++)for(int k=-3;k<=3;k++){
+            int grow=pass==0?1:0,color=pass==0?0x0b0e14:MINT;
+            fill(x+k*dot-grow,y+k*dot-grow,dot+2*grow,dot+2*grow,color,alpha);
+            fill(x+k*dot-grow,y-k*dot-grow,dot+2*grow,dot+2*grow,color,alpha);
         }
     }
     private static final int DRAG_MIN=7;
@@ -573,6 +602,7 @@ public final class MapPreviewApp extends Playfield {
             return;
         }
         pressing=false;
+        if(!dragged && g.army.selectedCount()>0 && attack())return;
         if(!held(SHIFT_LEFT))g.army.clearSelection();
         if(dragged){
             g.army.selectArea(g,worldX(x0),worldY(y0),worldX(x0+a),worldY(y0+b+tile*.4f));
@@ -608,15 +638,20 @@ public final class MapPreviewApp extends Playfield {
             clicked=false;
         }
     }
+    /** Asker seçiliyken emir paneli. */
     private void armyBar(){
-        int n=g.army.selectedCount();
-        if(n==0)return;
+        if(g.army.selectedCount()==0)return;
         String text=t("hud.seciliAsker",g.army.selectedCount(Army.GUARD),g.army.selectedCount(Army.THROWER));
-        int a=width(text,SMALL)+134,x=w/2-a/2,y=h-188;
-        card(x,y,a,36);
+        String[] orders={t("hud.emirSavunma"),t("hud.emirSaldiri"),t("hud.emirSabit")};
+        int bw=116;
+        for(String o:orders)bw=Math.max(bw,width(o,SMALL)+24);
+        int a=Math.max(3*bw+40,width(text,SMALL)+134),x=w/2-a/2,y=h-226,stance=g.army.selectedStance();
+        card(x,y,a,74);
         label(text,x+16,y+9,SMALL,TEXT);
         if(button(t("hud.terhis"),x+a-104,y+5,92,26,RED)){flash(t("hud.terhisEdildi",g.army.dismiss(g)));touched=true;}
-        if(hover(x,y,a,36)){overPanel=true;clicked=false;}
+        int bx=x+(a-3*bw-16)/2;
+        for(byte s=Army.DEFEND;s<=Army.HOLD;s++)if(button(orders[s],bx+s*(bw+8),y+38,bw,28,stance==s?GOLD:TEXT,stance==s)){g.army.setStance(g,s);touched=true;}
+        if(hover(x,y,a,74)){overPanel=true;clicked=false;}
     }
     private void cave(int a,int b){
         int cell=g.world.getChunk(a,b).getCaveTileIndex(0);
@@ -1305,6 +1340,7 @@ public final class MapPreviewApp extends Playfield {
         if(audioPopup)audioPopupCard();
         if(clicked)worldClick();
         if(pressing)boxSelect();
+        orderPreview(Gdx.graphics.getDeltaTime());
         if(gardenDrag && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))layGarden();
         if(wallDrag && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))layWall();
         if(gardenGrip!=0 && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))resizeGarden();

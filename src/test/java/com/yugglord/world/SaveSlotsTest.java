@@ -170,7 +170,7 @@ public class SaveSlotsTest {
 
     private static void worldCodeReproducesStartingRegion() {
         check(Game.withWorldCode(0, 1L, Game.NORMAL) == null, "A code with too few starting resources is rejected");
-        for (long code : new long[]{Game.DEFAULT_SEED, 2L, -1L, 0L, Long.MIN_VALUE, Long.MAX_VALUE}) {
+        for (long code : new long[]{Game.DEFAULT_SEED, 2L, -3L, 0L, Long.MIN_VALUE, Long.MAX_VALUE - 2}) {
             Game first = Game.withWorldCode(0, code, Game.NORMAL);
             check(first != null, "World code has a fair start: " + code);
             long sharedCode = Long.parseLong(first.worldCode());

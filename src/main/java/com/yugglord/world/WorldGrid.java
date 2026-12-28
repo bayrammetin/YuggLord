@@ -25,7 +25,7 @@ public final class WorldGrid implements java.io.Serializable {
     private static final int[] DIR_Y = {-1, 0, 1, 0};
 
     /** Sunak çevresinde temel kaynakların arandığı uzaklık ve her birinden gereken en az kare. */
-    private static final int FAIR_START_RADIUS = 16, FAIR_START_MIN = 12;
+    private static final int FAIR_START_RADIUS = 16, FAIR_START_MIN = 6;
     /** Sunağa bu kadar yakın karelerin en çok yüzde kaçı kayalık olabilir. */
     private static final int FAIR_CENTER_RADIUS = 8, FAIR_CENTER_MAX_STONE_PERCENT = 30;
 
@@ -228,7 +228,7 @@ public final class WorldGrid implements java.io.Serializable {
                         : Terrain.height(style, cx, cy, lx, ly, terrainShiftX, terrainShiftY);
                 if (wave > Terrain.STONE_LEVEL || (rng.nextInt(100) < 18 && wave > -0.1)) {
                     chunk.setTerrain(lx, ly, TERRAIN_STONE);
-                    int roll = rng.nextInt(100);
+                    int roll = rng.nextInt(200); // mermer %3, bakır %3, bazalt %2,5
                     if (roll < 6) {
                         chunk.setSurfaceResource(lx, ly, RESOURCE_MARBLE, (short) (200 + rng.nextInt(300)));
                     } else if (roll < 12) {
@@ -238,7 +238,7 @@ public final class WorldGrid implements java.io.Serializable {
                     }
                 } else {
                     chunk.setTerrain(lx, ly, TERRAIN_DIRT);
-                    if (rng.nextInt(100) < 4) {
+                    if (rng.nextInt(100) < 2) {
                         chunk.setSurfaceResource(lx, ly, RESOURCE_WILD_MUSHROOM, (short) (40 + rng.nextInt(60)));
                     }
                 }

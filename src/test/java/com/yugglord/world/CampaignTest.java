@@ -755,6 +755,8 @@ public class CampaignTest {
         }
         StorageManager store = new StorageManager();
         store.addStorageBuilding(world, 12, 16);
+        // Tek bakır duvarın ardındaki olsun; yongadaki rastgele damarlar toplayıcıyı başka yöne çekmesin
+        for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) c.setSurfaceResource(x, y, RESOURCE_NONE, (short) 0);
         // x = 16 boyunca y = 13..19 arasında dikey bir kaya/bina engeli ör (düz çizgi x=12,y=16 -> x=20,y=16 yolunu tamamen kapatır!)
         for (int wallY = 13; wallY <= 19; wallY++) {
             c.addFlag(16, wallY, FLAG_SOLID);

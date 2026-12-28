@@ -392,9 +392,9 @@ class Playfield extends ApplicationAdapter {
     private static final float SOLDIER_SCALE=YUGG_SCALE*Art.SOLDIER_CELL/Art.UNIT_CELL;
     boolean wallDrag;
     int wallX,wallY;
-    private static final float[] MONSTER_SCALE={5f,4.7f,4.8f,3.1f},
+    private static final float[] MONSTER_SCALE={5f,4.7f,4.5f,3.3f},
             /** Çizimin kare içindeki boyu. */
-            MONSTER_TALL={.47f,.72f,.8f,.66f};
+            MONSTER_TALL={.47f,.72f,.86f,.62f};
     /** Canavarların ekrandaki yeri; adımlar arasını yumuşatır. */
     private final float[] monsterX=new float[Siege.LIMIT],monsterY=new float[Siege.LIMIT];
     private final int[] monsterId=new int[Siege.LIMIT];
@@ -441,7 +441,7 @@ class Playfield extends ApplicationAdapter {
         }
     }
     /** Saldırı karelerinde yumruğun kare içindeki yeri. */
-    private static final float[][] WHIP_HAND={{33f,97f},{63f,24f},{148f,72f},{70f,102f}};
+    private static final float[][] WHIP_HAND={{32f,95f},{60f,13f},{152f,68f},{80f,105f}};
     /** Kırbacı tutan elin yönü, derece: 0 ileri, 90 yukarı, 180 geri. {adım, yön} */
     private static final float[][] WHIP_SWING={{-4f,218f},{0f,208f},{4f,170f},{6.5f,112f},{8f,38f},{9.5f,2f},{13f,-10f},{18f,-28f}};
     private static final float WHIP_LENGTH=3.4f,WHIP_LAG=3.6f;
