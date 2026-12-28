@@ -66,7 +66,7 @@ class Playfield extends ApplicationAdapter {
             STORAGE_SCALE=1.14f, STORAGE_OFFSET_Y=0.44f;
 
     private static final byte RK_CAVE_MINE=0, RK_SITE=1, RK_STORAGE=2, RK_ALTAR=3,
-            RK_FAUNA=4, RK_MOUNT=5, RK_YUGG=6, RK_RUIN=7, RK_LAIR=8, RK_FENCE=9;
+            RK_FAUNA=4, RK_MOUNT=5, RK_YUGG=6, RK_RUIN=7, RK_LAIR=8, RK_FENCE=9, RK_MONSTER=10, RK_RUBBLE=11;
     private float[] rSortY=new float[512], rSortX=new float[512];
     private byte[] rKind=new byte[512];
     private int[] rA=new int[512], rB=new int[512], rOrder=new int[512], rTmp=new int[512];
@@ -284,9 +284,13 @@ class Playfield extends ApplicationAdapter {
 
     /** Birim karesini ayak tabanından yerleştirir; sola bakan birim aynalanır. */
     private void stand(TextureRegion r,float x,float footY,float scale,boolean mirror,float stretch,float liftPx,float alpha){
+        stand(r,x,footY,scale,mirror,stretch,liftPx,alpha,0xffffff);
+    }
+    private static final int HIT_COLOR=0xff2a1c;
+    private void stand(TextureRegion r,float x,float footY,float scale,boolean mirror,float stretch,float liftPx,float alpha,int color){
         float s=tile*scale, dw=s*(2f-stretch), dh=s*stretch;
         float px=sx(x)-dw*.5f, py=sy(footY)-dh*Art.UNIT_BASELINE/Art.UNIT_CELL-liftPx;
-        sprite(r,mirror?px+dw:px,py,mirror?-dw:dw,dh,0xffffff,alpha);
+        sprite(r,mirror?px+dw:px,py,mirror?-dw:dw,dh,color,alpha);
     }
     private static int view(byte facing){return facing==UnitAnimator.DOWN?1:(facing==UnitAnimator.UP?2:0);}
 
@@ -310,19 +314,41 @@ class Playfield extends ApplicationAdapter {
     }
     private static final float BARN_SCALE=3f;
 
-    /** Kervancının elinden hayvanın boynuna sarkan ip. */
+    /** Eğri boyunca dizilen halat ve kırbaç noktaları; ekran pikseli. */
+    private final float[] cordX=new float[64],cordY=new float[64];
+    /** Dilimleri cordX/cordY noktalarının arasına sırayla döşer; kıvrımlarda boşluk kalmasın diye uçları biraz bindirir. */
+    private void drawCord(TextureRegion[] slices,int points,float thick){
+        batch.setColor(1f,1f,1f,1f);
+        for(int k=0;k+1<points;k++){
+            float dx=cordX[k+1]-cordX[k],dy=cordY[k+1]-cordY[k],len=(float)Math.hypot(dx,dy);
+            batch.draw(slices[k%slices.length],cordX[k],h-cordY[k]-thick*.5f,0f,thick*.5f,len+thick*.18f,thick,1f,1f,(float)Math.toDegrees(Math.atan2(-dy,dx)));
+        }
+    }
+
+    private static final float ROPE_LENGTH=1.75f;
+    /** Kervancının elinden hayvanın tasmasına uzanan halat: yakınken sarkar, hayvan geride kalınca gerilir, yürürken dalgalanır. */
     private void drawRope(int m){
         UnitAnimator.Track a=units.mounts,b=units.yuggs;
         int i=g.fauna.leaderOf(m);
-        byte look=a.facing[m];
-        float x0=b.x[i],y0=b.y[i]+.02f,x1=a.x[m]+(look==UnitAnimator.LEFT?-.24f:look==UnitAnimator.RIGHT?.24f:0f),y1=a.y[m]+(look==UnitAnimator.UP?-.08f:.06f);
-        float span=(float)Math.hypot(x1-x0,y1-y0),sag=Math.max(.04f,.30f-span*.18f);
-        int steps=Math.max(4,Math.round(span*tile/2f)),thick=Math.max(2,Math.round(tile/20f));
-        for(int pass=0;pass<2;pass++)for(int k=0;k<=steps;k++){
-            float t=k/(float)steps,rx=x0+(x1-x0)*t,ry=y0+(y1-y0)*t+sag*4f*t*(1f-t);
-            if(pass==0)fill(sx(rx)-1,sy(ry)-1,thick+2,thick+2,0x1c1620,1f);
-            else fill(sx(rx),sy(ry),thick,thick,k%4<2?0xd8bc84:0xb0905c,1f);
+        byte look=a.facing[m],lead=b.facing[i];
+        boolean moving=b.walking(i);
+        // Halatı hayvana yakın eliyle, yürürken adımına uyarak tutar
+        float swing=moving?.03f*(float)Math.sin(b.frame(i)*Math.PI*.5):0f;
+        float x0=b.x[i]+(lead==UnitAnimator.LEFT?.13f:lead==UnitAnimator.RIGHT?-.13f:a.x[m]<b.x[i]?-.2f:.2f)+swing,y0=b.y[i]+.05f;
+        float neckX=a.x[m]+(look==UnitAnimator.LEFT?-.2f:look==UnitAnimator.RIGHT?.2f:0f),neckY=a.y[m]+(look==UnitAnimator.UP?-.02f:.08f);
+        float dx=neckX-x0,dy=neckY-y0,span=(float)Math.hypot(dx,dy);
+        float slack=(float)Math.sqrt(Math.max(0f,ROPE_LENGTH*ROPE_LENGTH-span*span)),sag=Math.min(.24f,.04f+slack*.16f);
+        float wave=moving?.028f*Math.min(1f,span):.008f,nx=span>.01f?-dy/span:0f,ny=span>.01f?dx/span:1f;
+        float thick=Math.max(3f,tile*.1f);
+        int points=Math.clamp(Math.round(span*tile/(thick*.9f)),4,cordX.length-1)+1;
+        for(int k=0;k<points;k++){
+            float t=k/(float)(points-1),hang=4f*t*(1f-t),sway=wave*hang*(float)Math.sin(t*9f-animTime*9f+m);
+            cordX[k]=sx(0f)+(x0+dx*t+nx*sway)*tile;
+            cordY[k]=sy(0f)+(y0+dy*t+ny*sway+sag*hang)*tile;
         }
+        float wide=tile*(look==UnitAnimator.UP||look==UnitAnimator.DOWN?.30f:.24f),high=wide*13f/20f;
+        sprite(art.collar,cordX[points-1]-wide*.5f,cordY[points-1]-high*.55f,wide,high,0xffffff,1f);
+        drawCord(art.rope,points,thick);
     }
 
     private void drawAnimal(boolean beetle,byte facing,boolean walking,int frame,int seed,float x,float footY){
@@ -362,6 +388,131 @@ class Playfield extends ApplicationAdapter {
         if(item!=0)unit(art.goods[item],x,y,.34f);
     }
 
+    /** Asker kareleri silah sığsın diye daha geniştir; gövde Yugg boyundadır. */
+    private static final float SOLDIER_SCALE=YUGG_SCALE*Art.SOLDIER_CELL/Art.UNIT_CELL;
+    boolean wallDrag;
+    int wallX,wallY;
+    private static final float[] MONSTER_SCALE={5f,4.7f,4.8f,3.1f},
+            /** Çizimin kare içindeki boyu. */
+            MONSTER_TALL={.47f,.72f,.8f,.66f};
+    /** Canavarların ekrandaki yeri; adımlar arasını yumuşatır. */
+    private final float[] monsterX=new float[Siege.LIMIT],monsterY=new float[Siege.LIMIT];
+    private final int[] monsterId=new int[Siege.LIMIT];
+    /** Vuruşun geçen adımı, kareler arasında akıcı; vurmuyorsa -1. */
+    private final float[] monsterStrike=new float[Siege.LIMIT];
+    private float monsterClock;
+    private void followMonsters(){
+        Siege s=g.siege;
+        float dt=Math.clamp(animTime-monsterClock,0f,.2f),k=1f-(float)Math.exp(-dt*9f);
+        monsterClock=animTime;
+        for(int i=0;i<s.size;i++){
+            if(monsterId[i]!=s.idOf(i)){
+                monsterId[i]=s.idOf(i);
+                monsterX[i]=s.xOf(i);
+                monsterY[i]=s.yOf(i);
+            }
+            monsterX[i]+=(s.xOf(i)-monsterX[i])*k;
+            monsterY[i]+=(s.yOf(i)-monsterY[i])*k;
+            int step=s.strikeOf(i);
+            monsterStrike[i]=step<0?-1f:Math.clamp(monsterStrike[i]+dt*20f,step,step+1f);
+        }
+    }
+    private void drawMonster(int i){
+        Siege m=g.siege;
+        byte k=m.typeOf(i);
+        float s=tile*MONSTER_SCALE[k],x=monsterX[i],foot=monsterY[i]+.45f,sink=0f,shake=0f;
+        int hit=m.strikeOf(i),row=hit>=0?1:0,frame=hit>=0?Math.min(3,hit*4/(2*Siege.WINDUP)):m.isWalking(i)?(int)(animTime*(k==Siege.GOLEM?2.3f:k==Siege.DENTRA?4.2f:6f)+i*2)&3:0;
+        if(m.isFallen(i)){ // Dizlerinin üstüne çöker, sarsıntıya dek titrer
+            float gone=1f-m.quakeTicksLeft(i)/(float)Siege.QUAKE_DELAY;
+            sink=Math.min(.42f,gone*1.6f);
+            shake=(float)Math.sin(animTime*60f)*tile*.05f*gone;
+        }
+        float breathe=1f+.012f*(float)Math.sin(animTime*1.8f+i);
+        if(k==Siege.GOLEM && m.isWalking(i))breathe=1f-.035f*(float)Math.exp(-3.5f*((animTime*2.3f+i*2)%2f)); // Her basışta ağırlığıyla çöker
+        float dw=s*(2f-breathe),dh=s*breathe*(1f-sink);
+        float px=sx(x)-dw*.5f+shake,py=sy(foot)-dh*Art.MONSTER_BASELINE/Art.MONSTER_CELL;
+        boolean left=m.facesLeft(i);
+        sprite(art.monsters[k][row][frame],left?px+dw:px,py,left?-dw:dw,dh,m.isFallen(i)?0x9a9aa8:0xffffff,1f);
+        float flash=m.flashOf(i);
+        if(flash>0f && !m.isFallen(i))sprite(art.monsterFlash[k][row][frame],left?px+dw:px,py,left?-dw:dw,dh,HIT_COLOR,.6f*flash);
+        if(k==Siege.DENTRA && monsterStrike[i]>=0f){
+            float hx=WHIP_HAND[frame][0]/Art.MONSTER_CELL*dw;
+            drawWhip(monsterStrike[i],left?px+dw-hx:px+hx,py+WHIP_HAND[frame][1]/Art.MONSTER_CELL*dh,left?-1f:1f);
+        }
+    }
+    /** Saldırı karelerinde yumruğun kare içindeki yeri. */
+    private static final float[][] WHIP_HAND={{33f,97f},{63f,24f},{148f,72f},{70f,102f}};
+    /** Kırbacı tutan elin yönü, derece: 0 ileri, 90 yukarı, 180 geri. {adım, yön} */
+    private static final float[][] WHIP_SWING={{-4f,218f},{0f,208f},{4f,170f},{6.5f,112f},{8f,38f},{9.5f,2f},{13f,-10f},{18f,-28f}};
+    private static final float WHIP_LENGTH=3.4f,WHIP_LAG=3.6f;
+    private static float whipAngle(float step){
+        if(step<=WHIP_SWING[0][0])return WHIP_SWING[0][1];
+        for(int k=1;k<WHIP_SWING.length;k++)if(step<WHIP_SWING[k][0]){
+            float t=(step-WHIP_SWING[k-1][0])/(WHIP_SWING[k][0]-WHIP_SWING[k-1][0]);
+            return WHIP_SWING[k-1][1]+(WHIP_SWING[k][1]-WHIP_SWING[k-1][1])*t;
+        }
+        return WHIP_SWING[WHIP_SWING.length-1][1];
+    }
+    /** Sarmaşık kırbaç: ucu ele göre geç kalır, böylece savruluş dipten uca bir dalga gibi ilerler. */
+    private void drawWhip(float step,float x,float y,float side){
+        float grow=clamp01((step+1f)/3f)*clamp01((2*Siege.WINDUP+1f-step)/4f);
+        int parts=art.whip.length;
+        float piece=WHIP_LENGTH*tile*grow/parts;
+        for(int k=0;k<=parts;k++){
+            cordX[k]=x;
+            cordY[k]=y;
+            float p=k/(float)parts;
+            double angle=Math.toRadians(whipAngle(step-WHIP_LAG*p)+20f*p*(float)Math.sin(p*8f-step*.9f));
+            x+=side*piece*(float)Math.cos(angle);
+            y-=piece*(float)Math.sin(angle);
+        }
+        drawCord(art.whip,parts+1,WHIP_LENGTH*tile*.2f*(.4f+.6f*grow));
+    }
+
+    /** Havadaki cida ve kayalar: yay çizerek gider. */
+    private void drawShots(){
+        Siege m=g.siege;
+        for(int s=0;s<m.shots;s++){
+            float p=m.shotProgress(s),dx=m.shotDirX(s),dy=m.shotDirY(s),len=(float)Math.hypot(dx,dy);
+            boolean rock=m.shotKind(s)==Siege.SHOT_ROCK;
+            float lift=(rock?.32f:.13f)*len,x=m.shotX(s),y=m.shotY(s)-4f*lift*p*(1f-p);
+            if(rock){
+                float size=tile*.62f;
+                drawShadow(x,m.shotY(s)+.2f,.5f,.25f,.6f);
+                batch.setColor(1f,1f,1f,1f);
+                batch.draw(art.rock,sx(x)-size*.5f,h-sy(y)-size*.5f,size*.5f,size*.5f,size,size,1f,1f,animTime*300f);
+                continue;
+            }
+            float vy=dy-4f*lift*(1f-2f*p),angle=(float)Math.toDegrees(Math.atan2(-vy,dx)),a=tile*.95f,b=Math.max(4f,a*.15f);
+            batch.setColor(1f,1f,1f,1f);
+            batch.draw(art.javelin,sx(x)-a*.5f,h-sy(y)-b*.5f,a*.5f,b*.5f,a,b,1f,1f,angle);
+        }
+    }
+    private void drawWall(int x,int y,boolean up,boolean down,boolean left,boolean right,int color,float alpha){
+        int x0=sx(x),x1=sx(x+1),y1=sy(y+1);
+        float high=(sy(y+1)-sy(y))*40f/32f;
+        sprite(art.walls[(up?Art.WALL_UP:0)|(down?Art.WALL_DOWN:0)|(left?Art.WALL_LEFT:0)|(right?Art.WALL_RIGHT:0)],x0,y1-high+tile*.12f,x1-x0,high,color,alpha);
+    }
+    /** Yapının henüz onarılmamış hasarı. */
+    private void damageBar(int x,int y,float top){
+        int damage=g.siege.damageAt(g,x,y);
+        if(damage>0){
+            int full=Siege.buildingHp(g,x,y);
+            healthBar(x+.5f,y+top,.9f,full-damage,full);
+        }
+    }
+
+    private void selectionRing(float x,float foot){
+        float a=tile*.86f,b=tile*.40f;
+        sprite(art.mysticRing,sx(x)-a*.5f,sy(foot)-b*.6f,a,b,MINT,1f);
+        sprite(art.mysticRing,sx(x)-a*.5f,sy(foot)-b*.6f,a,b,MINT,.7f);
+    }
+    void healthBar(float x,float y,float wide,int value,int max){
+        int bw=Math.max(8,Math.round(wide*tile)),bx=sx(x)-bw/2,by=sy(y);
+        box(bx-1,by-1,bw+2,5,0x0b0e14);
+        box(bx,by,Math.max(1,bw*Math.max(0,value)/max),3,value*3<max?RED:value*3<max*2?GOLD:MINT);
+    }
+
     private void drawYugg(YuggColonyManager p,int i){
         UnitAnimator.Track t=units.yuggs;
         float x=t.x[i],y=t.y[i],foot=y+.30f;
@@ -369,6 +520,8 @@ class Playfield extends ApplicationAdapter {
         boolean left=facing==UnitAnimator.LEFT,walking=t.walking(i);
         int frame=t.frame(i),view=view(facing);
 
+        boolean soldier=p.getJobRole(i)==JOB_SOLDIER && !g.army.isTraining(i);
+        if(soldier && g.army.isSelected(i))selectionRing(x,foot);
         if(p.sleeping[i]){
             float s=tile*YUGG_SCALE,breathe=1f+.03f*(float)Math.sin(animTime*1.7f+i);
             batch.setColor(.86f,.88f,.96f,1f);
@@ -383,8 +536,25 @@ class Playfield extends ApplicationAdapter {
         x+=units.workShift[i];
         float bob=walking && (frame&1)==1?.022f:0f;
         float breathe=walking?1f:1f+.014f*(float)Math.sin(animTime*2.4f+i*1.3f);
+        if(soldier)bob+=.38f*(float)Math.sin(Math.PI*g.army.flingProgress(i)); // Savrulan asker yay çizerek uçar
         boolean back=facing==UnitAnimator.UP;
         if(back)drawCarried(carried,x+.17f,foot-.50f-bob);
+        if(soldier){
+            int rank=g.army.kindOf(i)-1,full=Army.MAX_HP[rank+1],hp=g.army.getHp(i);
+            if(p.getState(i)==YuggColonyManager.STATE_SOLDIER_FIGHT){
+                int foe=g.siege.nearest(x,y,12f);
+                view=3;
+                frame=Math.min(3,g.army.strikeAge(i)/3);
+                if(foe>=0)left=g.siege.xOf(foe)<x;
+                breathe=1f;
+                bob=0f;
+            }else if(!walking)frame=1;
+            stand(art.soldiers[rank][view][frame],x,foot,SOLDIER_SCALE,left,breathe,bob*tile,1f);
+            float flash=g.army.flashOf(i);
+            if(flash>0f)stand(art.soldierFlash[rank][view][frame],x,foot,SOLDIER_SCALE,left,breathe,bob*tile,.65f*flash,HIT_COLOR);
+            if(hp<full || g.army.isSelected(i))healthBar(x,foot-.95f,.7f,hp,full);
+            return;
+        }
         stand(art.yugg[view][walking?frame:1],x,foot,YUGG_SCALE,left,breathe,bob*tile,1f);
         if(!back)drawCarried(carried,x+(view==1?0f:(left?-.19f:.19f)),foot-.25f-bob);
     }
@@ -498,6 +668,21 @@ class Playfield extends ApplicationAdapter {
         tile=Math.clamp(next,5f,92f);
         cx+=(mx-w*.5f)*(1/old-1/tile);
         cy+=(my-h*.5f)*(1/old-1/tile);
+    }
+    float worldX(float px){return cx+(px-w*.5f-shakePxX)/tile;}
+    float worldY(float py){return cy+(py-h*.5f-shakePxY)/tile;}
+    /** Fare altındaki ayakta canavarın numarası; yoksa 0. */
+    int monsterUnderMouse(){
+        for(int i=0;i<g.siege.size;i++){
+            float s=tile*MONSTER_SCALE[g.siege.typeOf(i)];
+            if(!g.siege.isFallen(i) && Math.abs(sx(monsterX[i])-mx)<s*.3f && my<sy(monsterY[i])+s*.1f && my>sy(monsterY[i])-s*MONSTER_TALL[g.siege.typeOf(i)])return g.siege.idOf(i);
+        }
+        return 0;
+    }
+    int soldierUnderMouse(){
+        for(int i=0;i<g.people.getYuggCount();i++)
+            if(g.army.isReady(g,i) && Math.abs(sx(units.yuggs.x[i])-mx)<tile*.34f && Math.abs(sy(units.yuggs.y[i])-tile*.08f-my)<tile*.46f)return i;
+        return -1;
     }
     void focus(int x,int y){cx=x+.5f;cy=y+.5f;tile=43;}
 
@@ -758,7 +943,7 @@ class Playfield extends ApplicationAdapter {
             if(sites.built[i] && !sites.paused[i]){
                 switch(sites.type[i]){
                     case Sites.FOUNDRY -> {if(!sites.noFuel[i] && sites.slag[i]<slagLimit && hasCrafters)act=1;}
-                    case Sites.CUTTER, Sites.STILL, Sites.WORKSHOP, Sites.WEAVER -> {if(hasCrafters)act=1;}
+                    case Sites.CUTTER, Sites.STILL, Sites.WORKSHOP, Sites.WEAVER, Sites.SMITHY, Sites.ARMORY -> {if(hasCrafters)act=1;}
                     case Sites.SHRINE -> act=(byte)(miracle?2:1);
                     case Sites.HOME -> {if(hasYuggs)act=1;}
                     case Sites.DUMP -> {if(sites.waste>0)act=1;}
@@ -860,6 +1045,13 @@ class Playfield extends ApplicationAdapter {
                 details=t("map.yonetmekIcinTiklaVeya", Fauna.speciesTrait(g.fauna.mountSpecies[m]), settings.keyName(Settings.MOUNTS));
             }
         }
+        followMonsters();
+        for(int i=0;i<g.siege.size;i++)pushRender(RK_MONSTER,monsterY[i]+.3f,monsterX[i],i,0);
+        for(int r=0;r<g.siege.rubble;r++){
+            int x=g.siege.rubbleX[r],y=g.siege.rubbleY[r];
+            if(x==tx && y==ty)inspection=t("map.yikinti");
+            if(x>=left-1 && x<=endX+1 && y>=top-1 && y<=endY+1)pushRender(RK_RUBBLE,y+.1f,x+.5f,x,y);
+        }
         if(tx==32 && ty==32)inspection=t("map.altinSunak");
         if(32>=left-3 && 32<=endX+3 && 32>=top-3 && 32<=endY+3){
             pushRender(RK_ALTAR,32.25f,32.5f,0,0);
@@ -923,6 +1115,7 @@ class Playfield extends ApplicationAdapter {
             int idx=rOrder[k];
             if(rKind[idx]==RK_SITE){
                 int i=rA[idx];
+                if(sites.type[i]==Sites.WALL)continue;
                 if(sites.type[i]!=Sites.BARN)drawPad(sites.x[i],sites.y[i],sites.built[i]?.78f:.42f);
                 else if(tile>=14)drawPen(sites.x[i],sites.y[i]);
                 else box(sx(sites.x[i]-1),sy(sites.y[i]-3),Math.round(tile*4),Math.round(tile*4),0x553f2b);
@@ -941,12 +1134,21 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_SITE -> {
                     int i=rA[idx];
+                    if(sites.type[i]==Sites.WALL)break;
                     if(sites.type[i]==Sites.BARN){if(sites.built[i])drawShadow(sites.x[i]+1f,sites.y[i]-.5f,1.5f+.35f*sites.level[i],1f,.8f);}
                     else if(sites.built[i])drawShadow(sites.x[i]+.5f,sites.y[i]+.62f,1.08f,.72f,.85f);
                 }
                 case RK_STORAGE -> {
                     int i=rA[idx];
                     if(g.store.isStorageBuilt(i))drawShadow(g.store.getStorageWorldX(i)+.5f,g.store.getStorageWorldY(i)+.64f,1.16f,.78f,.88f);
+                }
+                case RK_MONSTER -> {
+                    float s=MONSTER_SCALE[g.siege.typeOf(rA[idx])];
+                    drawShadow(monsterX[rA[idx]],monsterY[rA[idx]]+.32f,s*.62f,s*.17f,.85f);
+                    if(g.siege.isFallen(rA[idx])){
+                        float r=Siege.QUAKE_RADIUS;
+                        sprite(art.mysticRing,sx(monsterX[rA[idx]]-r),sy(monsterY[rA[idx]]-r),2*r*tile,2*r*tile,RED,.45f+.3f*(float)Math.sin(animTime*12f));
+                    }
                 }
                 case RK_ALTAR -> drawShadow(32.5f,32.15f,3.6f,2.0f,.75f);
                 case RK_FAUNA -> {
@@ -1020,7 +1222,7 @@ class Playfield extends ApplicationAdapter {
                                     int col=sites.product[i]==ITEM_FUEL?0xff9a38:0x5cd8a2;
                                     spot(x+.5f,y+.5f,1.5f*flick,col,act==2?.30f:.18f);
                                 }
-                                case Sites.WORKSHOP, Sites.WEAVER -> spot(x+.5f,y+.5f,1.45f*flick,0xffa04a,act==2?.28f:.15f);
+                                case Sites.WORKSHOP, Sites.WEAVER, Sites.SMITHY, Sites.ARMORY -> spot(x+.5f,y+.5f,1.45f*flick,0xffa04a,act==2?.28f:.15f);
                             }
                         }
                         if(kind==Sites.FOUNDRY && mode==1)spot(x+.5f,y+.5f,6,TINT[1],act>0?.85f:.28f);
@@ -1135,6 +1337,10 @@ class Playfield extends ApplicationAdapter {
                         else drawScaffoldBody(art.barnStages,x+1f,y-1.6f,BARN_SCALE,x,y,sites.buildProgressPercent(g,i));
                         break;
                     }
+                    if(kind==Sites.WALL){
+                        drawWall(x,y,sites.isWall(x,y-1),sites.isWall(x,y+1),sites.isWall(x-1,y),sites.isWall(x+1,y),sites.built[i]?0xffffff:0x9db4ff,sites.built[i]?1f:.45f);
+                        break;
+                    }
                     if(!sites.built[i])drawScaffoldBody(art.siteStages[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,x,y,sites.buildProgressPercent(g,i));
                     else {
                         byte act=siteActivity[i];
@@ -1188,6 +1394,7 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_ALTAR -> {
                     unit(art.altar,32.5f,31.05f,4);
+                    if(g.siege.altarHp<Siege.ALTAR_HP)healthBar(32.5f,29.1f,2.6f,g.siege.altarHp,Siege.ALTAR_HP);
                     float br=.5f+.5f*(float)Math.sin(animTime*2.1f);
                     spot(32.5f,30.55f,1.35f,miracle?0xdca2ff:0xffe28a,.16f+.12f*br);
                 }
@@ -1230,8 +1437,15 @@ class Playfield extends ApplicationAdapter {
                     if(tile<16)box(sx(units.yuggs.x[i]),sy(units.yuggs.y[i]),3,3,TEXT);
                     else drawYugg(p,i);
                 }
+                case RK_MONSTER -> {
+                    if(tile<16)box(sx(monsterX[rA[idx]])-4,sy(monsterY[rA[idx]])-4,9,9,RED);
+                    else drawMonster(rA[idx]);
+                }
+                case RK_RUBBLE -> unit(art.rubble,rA[idx]+.5f,rB[idx]+.45f,1.15f);
             }
         }
+
+        drawShots();
 
         // Pass 2.5: Açılmamış Chunk'lar üzerindeki hareketli Kara Bulutlar ve açılma animasyonu
         renderDarkClouds(world,left,top,endX,endY);
@@ -1258,6 +1472,9 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_SITE -> {
                     int i=rA[idx],x=sites.x[i],y=sites.y[i],kind=sites.type[i];
+                    damageBar(x,y,kind==Sites.BARN?-3f:-.45f);
+                    if(kind==Sites.WALL)break;
+                    if(kind==Sites.TOWER && sites.built[i] && sites.inA[i]==0 && g.store.getTotalStoredAcrossAll(ITEM_CIDA)==0)tag(t("map.cidaYok"),sx(x+.5f),sy(y)-34,RED);
                     if(!sites.built[i]){
                         drawScaffoldTag(x,y,sites.buildProgressPercent(g,i));
                     } else {
@@ -1269,8 +1486,15 @@ class Playfield extends ApplicationAdapter {
                 }
                 case RK_STORAGE -> {
                     int i=rA[idx],sxPos=g.store.getStorageWorldX(i),syPos=g.store.getStorageWorldY(i);
+                    damageBar(sxPos,syPos,-.55f);
                     if(!g.store.isStorageBuilt(i))drawScaffoldTag(sxPos,syPos,g.store.buildProgressPercent(i));
                     else if(tile>20)tag(t("map.depoS2", g.store.getStorageLevel(i)),sx(sxPos+.5f),sy(syPos-.4f)-19,BLUE);
+                }
+                case RK_MONSTER -> {
+                    int i=rA[idx],type=g.siege.typeOf(i);
+                    float head=monsterY[i]+.2f-MONSTER_SCALE[type]*MONSTER_TALL[type];
+                    if(!g.siege.isFallen(i))healthBar(monsterX[i],head,MONSTER_SCALE[type]*.36f,g.siege.hpOf(i),g.siege.fullHpOf(i));
+                    if(tile>18)tag(Siege.NAMES[type],sx(monsterX[i]),sy(head)-26,RED);
                 }
                 case RK_FAUNA -> {
                     int i=rA[idx];
@@ -1348,7 +1572,20 @@ class Playfield extends ApplicationAdapter {
                 if(k!=0)unit(art.goods[k],tx+i+.5f,gy+j+.5f,.73f);
             }
             frame(x0,y0,sx(tx+3)-x0,sy(gy+1)-y0,g.sites.valid(g,placing,tx,gy)?MINT:RED);
+        } else if(placing==Sites.WALL) {
+            int[] line=wallDrag?Sites.wallLine(wallX,wallY,tx,ty):new int[]{tx,ty};
+            for(int k=0;k<line.length;k+=2){
+                int x=line[k],y=line[k+1];
+                boolean ok=g.sites.valid(g,Sites.WALL,x,y);
+                drawWall(x,y,false,false,true,true,0xffffff,.6f);
+                frame(sx(x),sy(y),sx(x+1)-sx(x),sy(y+1)-sy(y),ok?MINT:RED);
+            }
+            if(wallDrag)tag(t("map.surUzunlugu",line.length/2,line.length/2*g.siteBuildCost(Sites.WALL)),mx,my-34,GOLD);
         } else if(placing>=0) {
+            if(placing==Sites.TOWER){
+                float r=Siege.TOWER_RANGE;
+                sprite(art.mysticRing,sx(tx+.5f-r*1.35f),sy(ty+.5f-r*1.35f),2.7f*r*tile,2.7f*r*tile,MINT,.35f);
+            }
             unit(art.sites[placing],tx+.5f,ty+SITE_OFFSET_Y,SITE_SCALE);
             frame(fpx,fpy,ftw,fth,g.sites.valid(g,placing,tx,ty)?MINT:RED);
         } else if(gardenOpen<0 && tile>18 && mx>0 && my>0 && g.mines.getMineSlotAt(tx,ty)<0)frame(fpx,fpy,ftw,fth,TEXT);

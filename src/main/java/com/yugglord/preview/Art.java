@@ -39,6 +39,21 @@ final class Art {
     final TextureRegion[] storeStages = new TextureRegion[BuildingArt.STAGES], mineStages = new TextureRegion[BuildingArt.STAGES],
             flames = new TextureRegion[BuildingArt.FLAMES], saws = new TextureRegion[BuildingArt.SAWS];
     static final int UNIT_CELL = 64, UNIT_BASELINE = 61;
+    /** Askerler [muhafız, cidacı][yan, ön, arka yürüyüş, saldırı][kare]. */
+    static final int SOLDIER_CELL = 96;
+    final TextureRegion[][][] soldiers = new TextureRegion[2][4][4];
+    /** Canavarlar [Siege türü][yürüyüş, saldırı][kare]; hepsi sağa bakar. */
+    static final int MONSTER_CELL = 160, MONSTER_BASELINE = 150;
+    final TextureRegion[][][] monsters = new TextureRegion[4][2][4];
+    /** Vuruş parlaması için aynı karelerin düz beyaz gölgeleri. */
+    final TextureRegion[][][] soldierFlash = new TextureRegion[2][4][4], monsterFlash = new TextureRegion[4][2][4];
+    /** Halatın dört burguluk parçasının dilimleri, sarmaşık kırbacın dipten uca dilimleri, havadaki cida ve tasma. */
+    final TextureRegion[] rope = new TextureRegion[3], whip = new TextureRegion[24];
+    final TextureRegion javelin, collar;
+    final TextureRegion rubble, rock;
+    /** Alçak bazalt sur; dizin komşu surların yönleridir. */
+    static final int WALL_UP=1, WALL_DOWN=2, WALL_LEFT=4, WALL_RIGHT=8;
+    final TextureRegion[] walls = new TextureRegion[16];
     final TextureRegion yuggIcon;
     final TextureRegion[][] stoneEdges = new TextureRegion[2][16];
     final TextureRegion white, dirt, stone, cave, altar, glow, smokePuff, spark, buildingPad, contactShadow,
@@ -47,7 +62,8 @@ final class Art {
     final TextureRegion[][] glyphs = new TextureRegion[4][9000];
     final int[][] advances = new int[4][9000];
     final Texture texture;
-    private BufferedImage sheet = new BufferedImage(2048,2048,BufferedImage.TYPE_INT_ARGB);
+    private static final int ATLAS_HEIGHT = 4096;
+    private BufferedImage sheet = new BufferedImage(2048,ATLAS_HEIGHT,BufferedImage.TYPE_INT_ARGB);
     private Graphics2D pen = sheet.createGraphics();
     private int x=1, y=1, row;
 
@@ -57,6 +73,11 @@ final class Art {
         }
     }
 
+    private static BufferedImage silhouette(BufferedImage frame) {
+        BufferedImage out = new BufferedImage(frame.getWidth(), frame.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        for (int j = 0; j < out.getHeight(); j++) for (int i = 0; i < out.getWidth(); i++) out.setRGB(i, j, frame.getRGB(i, j) | 0xffffff);
+        return out;
+    }
     private TextureRegion region(int w, int h) {
         if (x+w >= sheet.getWidth()) { x=1; y+=row+2; row=0; }
         if (y+h >= sheet.getHeight()) throw new IllegalStateException("Atlas doldu");
@@ -104,7 +125,7 @@ final class Art {
     }
 
     Art() throws IOException {
-        texture = new Texture(2048,2048,Pixmap.Format.RGBA8888);
+        texture = new Texture(2048,ATLAS_HEIGHT,Pixmap.Format.RGBA8888);
         white = region(2,2);
         pen.setColor(Color.WHITE);
         pen.fillRect(1,1,2,2);
@@ -132,12 +153,12 @@ final class Art {
         goods[TileConstants.ITEM_ANCIENT_ALLOY] = add(tint(ingotImg, 0.88f, 0.65f, 1.0f), 24, 24);
         String[] crafted = {"tools","harness","beam","monument","runecore"};
         for(int k=0;k<crafted.length;k++) goods[TileConstants.ITEM_TOOLS+k]=add(crafted[k]+"_24");
-        String[] farmed = {"fibershroom","calmshroom","fiber","pulp","cloth","chitin","hide","huntgear"};
+        String[] farmed = {"fibershroom","calmshroom","fiber","pulp","cloth","chitin","hide","huntgear","waraxe","cida","wovenarmor","platearmor"};
         for(int k=0;k<farmed.length;k++) goods[TileConstants.ITEM_FIBER_MUSHROOM+k]=add(farmed[k]+"_24");
         BufferedImage cropSheet = load("crops");
         for(int c=0;c<3;c++) for(int s=0;s<3;s++) crops[c][s]=add(cropSheet.getSubimage(s*48,c*48,48,48),48,48);
         for(int i=0;i<2;i++) soil[i]=add(makeSoil(i==1),32,32);
-        String[] buildings = {"house","temple","smelter","mason","dump",null,"still","workshop","weaver",null}; // null: eski mantar bağı
+        String[] buildings = {"house","temple","smelter","mason","dump",null,"still","workshop","weaver",null,"smithy","armory","barracks",null,"tower"}; // null: eski mantar bağı
         for(int i=0;i<sites.length;i++) if(buildings[i]!=null) sites[i] = add(buildings[i]);
         BufferedImage barnSheet = load("barn");
         for(int i=1;i<=3;i++) barn[i]=add(barnSheet.getSubimage((i-1)*144,0,144,144),144,144);
@@ -166,6 +187,33 @@ final class Art {
             lizard[v][i]=lizard[v][i+2]=cell(fauna,(v-1)*2+i,2,UNIT_CELL);
             beetle[v][i]=beetle[v][i+2]=cell(fauna,(v-1)*2+i,3,UNIT_CELL);
         }
+        String[] ranks = {"soldier_guard","soldier_cida"};
+        for(int k=0;k<2;k++){
+            BufferedImage troop = load(ranks[k]);
+            for(int v=0;v<4;v++)for(int i=0;i<4;i++){
+                BufferedImage frame=troop.getSubimage(i*SOLDIER_CELL,v*SOLDIER_CELL,SOLDIER_CELL,SOLDIER_CELL);
+                soldiers[k][v][i]=add(frame,SOLDIER_CELL,SOLDIER_CELL);
+                soldierFlash[k][v][i]=add(silhouette(frame),SOLDIER_CELL,SOLDIER_CELL);
+            }
+        }
+        String[] giants = {"antalagon","golem","dentra","sapling"};
+        for(int k=0;k<4;k++){
+            BufferedImage giant = load(giants[k]);
+            for(int v=0;v<2;v++)for(int i=0;i<4;i++){
+                BufferedImage frame=giant.getSubimage(i*MONSTER_CELL,v*MONSTER_CELL,MONSTER_CELL,MONSTER_CELL);
+                monsters[k][v][i]=add(frame,MONSTER_CELL,MONSTER_CELL);
+                monsterFlash[k][v][i]=add(silhouette(frame),MONSTER_CELL,MONSTER_CELL);
+            }
+        }
+        BufferedImage cords = load("ropes");
+        for(int i=0;i<rope.length;i++)rope[i]=add(cords.getSubimage(i*8,0,8,9),8,9);
+        for(int i=0;i<whip.length;i++)whip[i]=add(cords.getSubimage(i*10,10,10,33),10,33);
+        javelin = add(cords.getSubimage(0,44,72,8),72,8);
+        collar = add(cords.getSubimage(80,44,20,13),20,13);
+        rubble = add(makeRubble(),48,48);
+        for(int m=0;m<16;m++)walls[m]=add(makeWall(m),32,40);
+        sites[Sites.WALL]=walls[WALL_LEFT|WALL_RIGHT];
+        rock = add(makeRock(),20,20);
         String[] big = {"bull","bear"};
         for(int b=0;b<2;b++){
             BufferedImage sheetOf = load(big[b]);
@@ -308,7 +356,7 @@ final class Art {
         makeFont(HEADER, heading.deriveFont(23f), text);
         makeFont(TITLE, heading.deriveFont(56f), text);
         pen.dispose();
-        Pixmap pix = new Pixmap(2048,2048,Pixmap.Format.RGBA8888);
+        Pixmap pix = new Pixmap(2048,ATLAS_HEIGHT,Pixmap.Format.RGBA8888);
         pix.setBlending(Pixmap.Blending.None);
         for(int j=0;j<=y+row;j++) for(int i=0;i<2048;i++){
             int argb=sheet.getRGB(i,j);
@@ -383,6 +431,69 @@ final class Art {
         beam(img, 1, 0, 6, 48, true);
         beam(img, 0, 6, 8, 12, true);
         beam(img, 0, 30, 8, 12, true);
+        return img;
+    }
+
+    /** 32 × 40: kare alttaki 32 pikseldir, sur 8 piksel yükselir. */
+    private static BufferedImage makeWall(int links) {
+        boolean[][] top = new boolean[40][32];
+        fillTop(top, 9, 9, 23, 23);
+        if ((links & WALL_UP) != 0) fillTop(top, 11, 0, 21, 16);
+        if ((links & WALL_DOWN) != 0) fillTop(top, 11, 16, 21, 32);
+        if ((links & WALL_LEFT) != 0) fillTop(top, 0, 11, 16, 21);
+        if ((links & WALL_RIGHT) != 0) fillTop(top, 16, 11, 32, 21);
+        BufferedImage img = new BufferedImage(32, 40, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 40; y++) for (int x = 0; x < 32; x++) {
+            int n = (x / 2 * 73856093 ^ y / 2 * 19349663) * 1274126177 >>> 28;
+            if (top[y][x]) {
+                boolean rim = y == 0 ? (links & WALL_UP) == 0 : !top[y - 1][x], side = x > 0 && !top[y][x - 1] || x < 31 && !top[y][x + 1];
+                boolean joint = (x + (y / 6 & 1) * 5) % 10 == 0 || y % 6 == 5;
+                img.setRGB(x, y, 0xff000000 | (rim ? 0x9aa3b4 : side ? 0x3a404d : joint ? 0x4b5262 : n < 3 ? 0x7d8698 : n < 6 ? 0x5f6778 : 0x6c7587));
+                continue;
+            }
+            int above = 0;
+            while (above < 9 && y - above > 0 && !top[y - above][x]) above++;
+            if (above == 9 || !top[y - above][x]) continue;
+            boolean joint = above == 5 || (x + (above > 5 ? 4 : 0)) % 9 == 0;
+            img.setRGB(x, y, 0xff000000 | (above >= 8 ? 0x14171e : joint ? 0x20242e : n < 4 ? 0x3b4250 : 0x303643));
+        }
+        return img;
+    }
+    private static void fillTop(boolean[][] top, int x0, int y0, int x1, int y1) {
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) top[y][x] = true;
+    }
+    /** Bir taş: alttan gölgeli, üstten ışıklı. */
+    private static void stoneChunk(BufferedImage img, double cx, double cy, double rx, double ry, int rgb) {
+        for (int j = 0; j < img.getHeight(); j++) for (int i = 0; i < img.getWidth(); i++) {
+            double dx = (i - cx) / rx, dy = (j - cy) / ry, d = Math.max(Math.abs(dx) * .8 + Math.abs(dy) * .55, Math.max(Math.abs(dx), Math.abs(dy)));
+            if (d > 1) continue;
+            float light = d > .8 ? .35f : dy < -.25 ? 1.3f : dx > .4 || dy > .4 ? .65f : 1f;
+            int r = Math.min(255, (int) ((rgb >> 16 & 255) * light)), g = Math.min(255, (int) ((rgb >> 8 & 255) * light)), b = Math.min(255, (int) ((rgb & 255) * light));
+            img.setRGB(i, j, 0xff000000 | r << 16 | g << 8 | b);
+        }
+    }
+    /** Yıkılan yapının taş ve kırık kiriş yığını. */
+    private static BufferedImage makeRubble() {
+        BufferedImage img = new BufferedImage(48, 48, BufferedImage.TYPE_INT_ARGB);
+        double[][] stones = {{13,25,7,6},{34,24,8,6},{24,20,8,7},{22,30,9,6},{38,33,6,5},{9,35,6,5},{30,37,8,6},{18,39,6,5}};
+        int[] tones = {0x59606e, 0x6d7482, 0x4a505d, 0x7d8492};
+        for (int k = 0; k < stones.length; k++) {
+            stoneChunk(img, stones[k][0], stones[k][1], stones[k][2], stones[k][3], tones[k % 4]);
+            if (k != 3) continue;
+            Graphics2D g = img.createGraphics();
+            g.setStroke(new BasicStroke(5));
+            g.setColor(new Color(0x2a1c14));
+            g.drawLine(8, 17, 29, 33);
+            g.setStroke(new BasicStroke(3));
+            g.setColor(new Color(0x7a5232));
+            g.drawLine(8, 17, 29, 33);
+            g.dispose();
+        }
+        return img;
+    }
+    private static BufferedImage makeRock() {
+        BufferedImage img = new BufferedImage(20, 20, BufferedImage.TYPE_INT_ARGB);
+        stoneChunk(img, 9.5, 9.5, 9, 8, 0x59606e);
         return img;
     }
 

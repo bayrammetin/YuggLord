@@ -7,7 +7,7 @@ import static com.yugglord.world.TileConstants.*;
 /** Quotas use the altar's cycle counters. Excess cargo goes back into storage. */
 public final class DivineDemand implements java.io.Serializable {
     private static final long serialVersionUID = 1L;
-    public static final int ASCENSION = 6;
+    public static final int ASCENSION = 7;
     public static final int MAX_WRATH = 100;
     public static final int WRATH_INTERVAL_TICKS = 300; // 20 TPS'de 15 saniye (75 sn acil kurtarma penceresi)
     public static final int WRATH_PER_STRIKE = 20;
@@ -27,15 +27,15 @@ public final class DivineDemand implements java.io.Serializable {
         "lord.kanMucizesiKritikKorku"
     );
     public static final String[] GIFTS = Lang.list("", "lord.islemeVeTarim", "lord.genisLojistik",
-            "lord.derinOcaklar", "lord.ciftHasat", "lord.gucluTasiyicilar", "lord.yukselis");
+            "lord.derinOcaklar", "lord.ciftHasat", "lord.gucluTasiyicilar", "", "lord.yukselis");
     public static final String[] BASE_UNLOCKS = Lang.list("", "lord.islemeVeTarim", "",
-            "", "", "", "lord.yukselis");
+            "", "", "", "", "lord.yukselis");
 
     public static String nextRewardLabel(int completedLevel) {
         return switch (completedLevel) {
             case 0 -> t("lord.isleme1LutufKarti");
-            case 1, 2, 3, 4 -> t("lord.3Karttan1Lutuf");
-            case 5 -> t("lord.buyukYukselisZafer");
+            case 1, 2, 3, 4, 5 -> t("lord.3Karttan1Lutuf");
+            case 6 -> t("lord.buyukYukselisZafer");
             default -> t("lord.yeniBolge");
         };
     }
@@ -48,6 +48,8 @@ public final class DivineDemand implements java.io.Serializable {
     private static final byte[] SPECIALTY = {ITEM_REFINED_COPPER, ITEM_BASALT_BLOCK, ITEM_MUSHROOM_LIQUOR};
     public final int lord;
     private final CentralAltar altar;
+    /** Zor modda ürün kotası büyür; eski kayıtlarda 0, yani olağan. */
+    private final int quotaPercent;
     public int[] quota = new int[MAX_ITEM_TYPES];
     public int sacrifices;
     public int maxPatienceTicks;
@@ -101,6 +103,7 @@ public final class DivineDemand implements java.io.Serializable {
                 case 2 -> t("lord.akanCevher");
                 case 3 -> t("lord.demirOcaklar");
                 case 4 -> t("lord.derinFirinlar");
+                case 5 -> t("lord.runluOrs");
                 default -> t("lord.savasHazirligi");
             };
             case LORD_TASATA -> switch (completedLevel) {
@@ -108,6 +111,7 @@ public final class DivineDemand implements java.io.Serializable {
                 case 2 -> t("lord.bazaltSutunlar");
                 case 3 -> t("lord.tasKemerler");
                 case 4 -> t("lord.kutsalSalon");
+                case 5 -> t("lord.yukselenKubbe");
                 default -> t("lord.buyukDoruk");
             };
             case LORD_MORYA -> switch (completedLevel) {
@@ -115,6 +119,7 @@ public final class DivineDemand implements java.io.Serializable {
                 case 2 -> t("lord.morSporlar");
                 case 3 -> t("lord.kizilImbik");
                 case 4 -> t("lord.korkuAynasi");
+                case 5 -> t("lord.derinFisilti");
                 default -> t("lord.sonRituel");
             };
             default -> t("lord.sunuTamamlandi");
@@ -124,10 +129,10 @@ public final class DivineDemand implements java.io.Serializable {
     public static String cycleBody(int lord, int completedLevel) {
         if (completedLevel >= ASCENSION) {
             return switch (lord) {
-                case LORD_KORHAN -> t("lord.yediBolgeCekicSeslerinle");
+                case LORD_KORHAN -> t("lord.sekizBolgeCekicSeslerinle");
                 case LORD_TASATA -> t("lord.taslarinZamanaMeydanOkudu");
                 case LORD_MORYA -> t("lord.karanlikKoklerTahtiniSardi");
-                default -> t("lord.altiSunuTamamlandi");
+                default -> t("lord.yediSunuTamamlandi");
             };
         }
         return switch (lord) {
@@ -136,6 +141,7 @@ public final class DivineDemand implements java.io.Serializable {
                 case 2 -> t("lord.bakirSicakTunellerDerin");
                 case 3 -> t("lord.depolarDemirleDolsunOcaklar");
                 case 4 -> t("lord.daginKalbiTitriyorDaha");
+                case 5 -> t("lord.runlerKizardi");
                 default -> t("lord.sonSavasOncesiSon");
             };
             case LORD_TASATA -> switch (completedLevel) {
@@ -143,6 +149,7 @@ public final class DivineDemand implements java.io.Serializable {
                 case 2 -> t("lord.herDuvarItaatiBuyutur");
                 case 3 -> t("lord.tasiyicilarMermeriYetistirsinTapinaklar");
                 case 4 -> t("lord.kubbelerTamamlanmadanDagUyanmaz");
+                case 5 -> t("lord.kubbeGogeDegdi");
                 default -> t("lord.sonKaideSeniBekliyor");
             };
             case LORD_MORYA -> switch (completedLevel) {
@@ -150,6 +157,7 @@ public final class DivineDemand implements java.io.Serializable {
                 case 2 -> t("lord.sporlarinKokusuIscileriTitretiyor");
                 case 3 -> t("lord.korkuYukseldigindeBirKurbanla");
                 case 4 -> t("lord.derinlerdekiUgultuKanIstiyor");
+                case 5 -> t("lord.derinlerAdini");
                 default -> t("lord.perdeInceliyorSonSunuyla");
             };
             default -> t("lord.yeniBolgeAcildi");
@@ -188,13 +196,14 @@ public final class DivineDemand implements java.io.Serializable {
     }
 
     public static int patienceDurationForLevel(int level) {
-        return switch (Math.max(0, Math.min(level, 5))) {
+        return switch (Math.max(0, Math.min(level, 6))) {
             case 0 -> 3600;   // 3:00
             case 1 -> 6000;   // 5:00
             case 2 -> 7800;   // 6:30
             case 3 -> 9000;   // 7:30
             case 4 -> 10800;  // 9:00
-            default -> 13200; // 11:00 (toplam: 42:00 dk)
+            case 5 -> 13200;  // 11:00
+            default -> 15600; // 13:00 (toplam: 55:00 dk)
         };
     }
 
@@ -236,6 +245,7 @@ public final class DivineDemand implements java.io.Serializable {
             if (Blessings.isValid(id)) rebuiltMask |= (1 << id);
         }
         blessingMask = rebuiltMask;
+        if (finished()) refresh(); // Sunular sınırsızken alınmış kayıtlar
     }
 
     public boolean hasBlessing(byte id) {
@@ -328,6 +338,11 @@ public final class DivineDemand implements java.io.Serializable {
     }
 
     public DivineDemand(int lord, CentralAltar altar) {
+        this(lord, altar, 100);
+    }
+
+    public DivineDemand(int lord, CentralAltar altar, int quotaPercent) {
+        this.quotaPercent = quotaPercent;
         this.lord = lord;
         this.altar = altar;
         refresh();
@@ -335,11 +350,19 @@ public final class DivineDemand implements java.io.Serializable {
 
     public int level() { return altar.getCompletedDemandCycles(); }
 
+    /** Son sunu da verildi: Lord artık bir şey istemez, sunu paneli kapanır. */
+    public boolean finished() { return level() >= ASCENSION; }
+
     public void refresh() {
         int n = Math.min(Math.max(0, level()), ASCENSION - 1);
         java.util.Arrays.fill(quota, 0);
         structureQuota = 0;
         sacrifices = 0;
+        if (finished()) {
+            forcedSacrifices = wrathStrikes = wrathCooldownTicks = wrath = 0;
+            pendingChoiceCount = 0;
+            return;
+        }
         if (lord == LORD_KORHAN) {
             switch (n) {
                 case 0 -> quota[RESOURCE_COPPER] = 40;
@@ -441,6 +464,7 @@ public final class DivineDemand implements java.io.Serializable {
                 }
             }
         }
+        if (quotaPercent > 100) for (int k = 0; k < quota.length; k++) quota[k] = (quota[k] * quotaPercent + 99) / 100;
         forcedSacrifices = 0;
         wrathStrikes = 0;
         wrathCooldownTicks = 0;

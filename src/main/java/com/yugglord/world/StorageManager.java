@@ -511,6 +511,20 @@ public final class StorageManager implements java.io.Serializable {
      * Stok ve iade kalan depolara sığmıyorsa hiçbir şey yapmadan false döner.
      */
     public boolean demolishStorage(Game g, int slot) {
+        return demolishStorage(g, slot, false);
+    }
+
+    /** Canavar yıktı: stokun yarısı yok olur, kalanı sığdığı kadar öteki depolara gider. Son depo yıkılmaz, dörtte biri yağmalanır (false). */
+    boolean collapse(Game g, int slot) {
+        boolean last = built[slot] && getBuiltStorageCount() <= 1;
+        for (byte k = 1; k < MAX_ITEM_TYPES; k++) {
+            int n = inventory[slot * MAX_ITEM_TYPES + k];
+            if (n > 0) withdraw(slot, k, last ? n / 4 : (n + 1) / 2);
+        }
+        return !last && demolishStorage(g, slot, true);
+    }
+
+    private boolean demolishStorage(Game g, int slot, boolean lost) {
         if (slot < 0 || slot >= storageCount) {
             return false;
         }
@@ -518,13 +532,13 @@ public final class StorageManager implements java.io.Serializable {
         if (wasBuilt && getBuiltStorageCount() <= 1) {
             return false;
         }
-        if (demolishSpaceAvailable(slot) < demolishSpaceNeeded(slot)) {
+        if (!lost && demolishSpaceAvailable(slot) < demolishSpaceNeeded(slot)) {
             return false;
         }
         int wx = worldX[slot];
         int wy = worldY[slot];
-        int refundMarble = demolishRefund(slot, marbleNeed[slot]);
-        int refundBasalt = demolishRefund(slot, basaltNeed[slot]);
+        int refundMarble = lost ? 0 : demolishRefund(slot, marbleNeed[slot]);
+        int refundBasalt = lost ? 0 : demolishRefund(slot, basaltNeed[slot]);
 
         int baseIdx = slot * MAX_ITEM_TYPES;
         for (int k = 0; k < MAX_ITEM_TYPES; k++) {
@@ -804,7 +818,10 @@ public final class StorageManager implements java.io.Serializable {
         return nearestWithSpace(fromWx, fromWy, RESOURCE_NONE);
     }
 
-    private int nearestBuilt(int fromWx, int fromWy) {
+    /** Testler için. */
+    void setLevel(int slot, byte level) { levels[slot] = level; }
+
+    int nearestBuilt(int fromWx, int fromWy) {
         int best = -1, bestDistSq = Integer.MAX_VALUE;
         for (int s = 0; s < storageCount; s++) {
             if (!built[s]) continue;

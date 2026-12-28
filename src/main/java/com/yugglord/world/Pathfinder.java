@@ -163,6 +163,10 @@ public final class Pathfinder {
             return 1;
         }
 
+        if (enclosed(world, sx, sy, gx, gy)) {
+            return -1;
+        }
+
         nextStamp();
         heapSize = 0;
 
@@ -397,5 +401,17 @@ public final class Pathfinder {
             heapF[pos] = lastF;
         }
         return top;
+    }
+
+    /**
+     * Hedefin dört yanı da kapalı mı? Köşeden çapraz girilemediği için böyle bir kareye yol yoktur;
+     * baştan elenmezse her deneme bütün haritayı arar ve oyunu takar.
+     */
+    private static boolean enclosed(WorldGrid world, int sx, int sy, int gx, int gy) {
+        for (int d = 0; d < 4; d++) {
+            int x = gx + DX[d], y = gy + DY[d];
+            if (x == sx && y == sy || !isHardObstacle(world, x, y)) return false;
+        }
+        return true;
     }
 }

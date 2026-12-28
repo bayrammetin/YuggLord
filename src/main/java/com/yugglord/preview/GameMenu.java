@@ -22,7 +22,7 @@ final class GameMenu {
             "menu.ay7", "menu.ay8", "menu.ay9", "menu.ay10", "menu.ay11", "menu.ay12");
     private static final String[] ACTION_NAMES = Lang.list("menu.kameraYukari", "menu.kameraAsagi", "menu.kameraSola", "menu.kameraSaga", "menu.duraklat", "menu.kaydet",
             "menu.isciler", "menu.insa", "menu.depo", "menu.binekler", "menu.ilkMagara", "menu.sonBolgeninMagarasi", "menu.sunagaDon", "menu.makroGorunum",
-            "menu.haritaKatmani", "menu.izgara", "menu.olayGunlugu", "menu.sesAcKapat", "menu.yardim");
+            "menu.haritaKatmani", "menu.izgara", "menu.olayGunlugu", "menu.sesAcKapat", "menu.yardim", "menu.orduSec");
 
     private final MapPreviewApp app;
     private final SaveSlots.Info[] infos = new SaveSlots.Info[SaveSlots.COUNT];
@@ -162,7 +162,7 @@ final class GameMenu {
     private void settings() {
         Settings s = app.settings;
         boolean intro = settingsBack == INTRO;
-        int cw = 560, ch = 472, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
+        int cw = 560, ch = 514, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
         app.card(x, y, cw, ch);
         app.center(t("menu.ayarlar"), app.w / 2, y + 16, HEADER, GOLD);
         app.skin.drawDivider(app.batch, app.h, x + 24, y + 52, cw - 48);
@@ -187,6 +187,7 @@ final class GameMenu {
             Lang.use(s.language);
         }
         if (choice(t("menu.tuslar"), t("menu.tuslariDegistir"), lx, rx, row + 294)) openKeys();
+        if (toggle(t("menu.gelistiriciModu"), s.developer, lx, rx, row + 336)) app.setDeveloper(!s.developer);
         int by = y + ch - 54;
         if (intro && app.button(t("menu.acilisiIzle"), lx, by, 150, 34, TEXT)) {
             close();

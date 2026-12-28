@@ -327,6 +327,10 @@ final class VfxSystem {
                     addShake(0.85f);
                 }
                 case WorldEvents.EVT_BUILD_COMPLETE -> {
+                    if (amt == 1) { // Sur parçası
+                        spawnDustBurst(x, y, 4, COLOR_DUST_BASALT, false);
+                        continue;
+                    }
                     spawnDustBurst(x, y, 6, COLOR_DUST_MARBLE, false);
                     spawnGoldenBurst(x, y - 0.1f, 6, 1.1f, false);
                     spawnFloat(x, y - 0.55f, t("fx.insaTamamlandi"), Playfield.MINT, 1.65f);
@@ -359,6 +363,44 @@ final class VfxSystem {
                         spawnFloat(x, y - 0.55f, "+" + amt + " " + getResourceDisplayName(item), Playfield.GOLD, 1.75f);
                     }
                     addShake(0.30f);
+                }
+                case WorldEvents.EVT_YUGG_JOINED -> {
+                    spawnFloat(x, y - 0.6f, t(extra == 1 ? "fx.dogum" : "fx.goc"), Playfield.MINT, 2.0f);
+                    spawnSparkBurst(x, y, 6, Playfield.MINT, 0.7f, false);
+                }
+                case WorldEvents.EVT_SOLDIER_READY -> {
+                    spawnFloat(x, y - 0.7f, "+1 " + Army.NAMES[extra], Playfield.MINT, 2.0f);
+                    spawnGoldenBurst(x, y, 8, 1.2f, false);
+                }
+                case WorldEvents.EVT_ORDER -> spawnSparkBurst(x, y, 7, extra == 1 ? Playfield.RED : Playfield.MINT, 0.6f, false);
+                case WorldEvents.EVT_BEAST_ARRIVES -> addShake(0.9f);
+                case WorldEvents.EVT_BEAST_HIT -> {
+                    spawnDustBurst(x, y, extra == Siege.GOLEM ? 12 : 7, COLOR_DUST_BASALT, false);
+                    if (extra == Siege.DENTRA) for (int k = 0; k < 4; k++) // Kırbacın yeri sıyırdığı izler
+                        spawnDustBurst(x + (k - 1.5f) * .7f, y + .25f, 3, COLOR_DUST_BASALT, false);
+                    addShake(extra == Siege.GOLEM ? 0.4f : 0.22f);
+                }
+                case WorldEvents.EVT_BEAST_HURT -> spawnSparkBurst(x, y - 0.9f, 3, extra == Siege.GOLEM ? 0xc9ced8 : extra == Siege.ANTALAGON ? COLOR_RED_WARN : 0x86b05a, 0.6f, false);
+                case WorldEvents.EVT_BEAST_DIES -> {
+                    spawnDustBurst(x, y, 16, COLOR_DUST_BASALT, false);
+                    spawnGoldenBurst(x, y - 0.6f, 12, 1.8f, false);
+                    addShake(0.6f);
+                }
+                case WorldEvents.EVT_QUAKE -> {
+                    for (int k = 0; k < 14; k++) {
+                        double a = k * Math.PI / 7, r = Siege.QUAKE_RADIUS * (k % 2 == 0 ? .9 : .5);
+                        spawnDustBurst(x + (float) (Math.cos(a) * r), y + (float) (Math.sin(a) * r), 5, COLOR_DUST_BASALT, false);
+                    }
+                    addShake(1.6f);
+                }
+                case WorldEvents.EVT_COLLAPSE -> {
+                    spawnDustBurst(x, y, 18, COLOR_DUST_STONE, false);
+                    spawnFloat(x, y - 0.8f, t("fx.yikildi"), Playfield.RED, 2.0f);
+                    addShake(0.7f);
+                }
+                case WorldEvents.EVT_SOLDIER_DIES -> {
+                    spawnHazardBurst(x, y, 5, false);
+                    spawnFloat(x, y - 0.6f, "-1 " + Army.NAMES[extra], Playfield.RED, 1.9f);
                 }
                 case WorldEvents.EVT_LAIR_RESOLVED -> {
                     if (extra == 1) {

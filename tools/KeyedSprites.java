@@ -18,6 +18,11 @@ class KeyedSprites {
         sheet("barn_raw", 3, 1, 144, 136, 140, "barn");
         sheet("bull_raw", 4, 2, 96, 86, 92, "bull");
         sheet("bear_raw", 4, 2, 96, 84, 92, "bear");
+        for (String monster : new String[]{"antalagon", "golem", "dentra", "sapling"}) figures(monster + "_raw", 160, 150, monster);
+        for (String soldier : new String[]{"soldier_guard", "soldier_cida"}) soldier(soldier);
+        convert("war_buildings_raw", 2, 2, 80, 78, 78, "smithy", "armory", "barracks", "tower");
+        ropes();
+        convert("war_goods_raw", 2, 2, 40, 38, 20, "waraxe_24", "cida_24", "wovenarmor_24", "platearmor_24");
     }
 
     /** @param fit çizimin en uzun kenarı; bottom çizimin alt kenarı (fit/2 + orta ise ortalanır) */
@@ -40,6 +45,29 @@ class KeyedSprites {
             BufferedImage out = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
             shrink(src, ox, oy, cw, ch, left, top, step, out, 0, 0, size, false);
             ImageIO.write(out, "png", new File("assets/textures/" + names[n] + ".png"));
+        }
+    }
+
+    /** Halat, sarmaşık kırbaç, cida ve tasma; oyunda uzayıp kıvrılan ince parçalar tek dosyadadır (Art.java yerlerini bilir). */
+    static void ropes() throws Exception {
+        BufferedImage src = ImageIO.read(new File("assets/textures/ropes_raw.jpg")), out = new BufferedImage(256, 64, BufferedImage.TYPE_INT_ARGB);
+        // Halattan dört tam burgu alınır ki uç uca eklenince ek yeri görünmesin
+        band(src, 341, 84, 477, 136, out, 0, 0, 24, 9, .45);
+        band(src, 105, 204, 1240, 362, out, 0, 10, 240, 33, 0);
+        band(src, 105, 414, 1240, 498, out, 0, 44, 72, 8, .15);
+        band(src, 546, 550, 799, 714, out, 80, 44, 20, 13, .3);
+        ImageIO.write(out, "png", new File("assets/textures/ropes.png"));
+    }
+
+    /** Dikdörtgeni en boy oranına bakmadan w × h piksele indirir; mute rengi griye yaklaştırıp oyunun loş tonuna uydurur. */
+    private static void band(BufferedImage src, int x0, int y0, int x1, int y1, BufferedImage out, int dx, int dy, int w, int h, double mute) {
+        double sx = (x1 - x0) / (double) w, sy = (y1 - y0) / (double) h;
+        for (int py = 0; py < h; py++) for (int px = 0; px < w; px++) {
+            int c = despill(average(src, x0, y0, x1 - x0, y1 - y0, px * sx, py * sy, (px + 1) * sx, (py + 1) * sy), 0);
+            if (c == 0) continue;
+            int r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255;
+            double gray = r * .35 + g * .5 + b * .15, dim = 1 - mute * .2;
+            out.setRGB(dx + px, dy + py, 255 << 24 | (int) ((r + (gray - r) * mute) * dim) << 16 | (int) ((g + (gray - g) * mute) * dim) << 8 | (int) ((b + (gray - b) * mute) * dim));
         }
     }
 
@@ -66,31 +94,144 @@ class KeyedSprites {
         ImageIO.write(out, "png", new File("assets/textures/" + name + ".png"));
     }
 
+    /**
+     * 4 × 2 canavar veya asker sayfası: üstte yürüyüş, altta saldırı. Uzanan kol ya da silah gövdeyi kaydırmasın diye
+     * kareler ayakların ortasından hizalanır.
+     */
+    static BufferedImage figures(String raw, int size, int base, String name) throws Exception {
+        File file = new File("assets/textures/" + raw + ".jpg");
+        if (!file.exists()) return null;
+        BufferedImage src = ImageIO.read(file), out = new BufferedImage(4 * size, 2 * size, BufferedImage.TYPE_INT_ARGB);
+        int cw = src.getWidth() / 4, ch = src.getHeight() / 2;
+        double[] middle = new double[8], floor = new double[8];
+        double side = 0, tall = 0;
+        for (int n = 0; n < 8; n++) {
+            int x0 = cw, x1 = 0, y0 = ch, y1 = 0;
+            for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) if (solid(src.getRGB(n % 4 * cw + x, n / 4 * ch + y)) > .6f) {
+                x0 = Math.min(x0, x);
+                x1 = Math.max(x1, x);
+                y0 = Math.min(y0, y);
+                y1 = Math.max(y1, y);
+            }
+            double sum = 0, count = 0;
+            for (int y = y1 - (y1 - y0) / 4; y <= y1; y++) for (int x = x0; x <= x1; x++) if (solid(src.getRGB(n % 4 * cw + x, n / 4 * ch + y)) > .6f) {
+                sum += x;
+                count++;
+            }
+            middle[n] = sum / count + .5;
+            floor[n] = y1 + 1;
+            side = Math.max(side, Math.max(middle[n] - x0, x1 + 1 - middle[n]));
+            tall = Math.max(tall, y1 + 1 - y0);
+        }
+        double step = Math.max(side / (size / 2.0 - 1), tall / (base - 1.0));
+        for (int n = 0; n < 8; n++)
+            shrink(src, n % 4 * cw, n / 4 * ch, cw, ch, middle[n] - size / 2.0 * step, floor[n] - base * step, step, out, n % 4 * size, n / 4 * size, size, false);
+        dropSpecks(out);
+        if (name != null) ImageIO.write(out, "png", new File("assets/textures/" + name + ".png"));
+        return out;
+    }
+
+    /**
+     * Asker sayfası: yan, ön, arka yürüyüş ve saldırı. Yan ile saldırı _raw, ön ile arka _turn_raw dosyasından gelir;
+     * ölçek yürüyüş karelerinin boyundan hesaplanır, asker öteki Yugglar gibi 46 piksel olur.
+     */
+    static void soldier(String name) throws Exception {
+        int size = 96, base = 92, tall = 46;
+        BufferedImage out = new BufferedImage(4 * size, 4 * size, BufferedImage.TYPE_INT_ARGB);
+        String[] files = {name + "_raw", name + "_turn_raw"};
+        int[][] rows = {{0, 3}, {1, 2}};
+        for (int f = 0; f < 2; f++) {
+            BufferedImage src = ImageIO.read(new File("assets/textures/" + files[f] + ".jpg"));
+            int cw = src.getWidth() / 4, ch = src.getHeight() / 2;
+            double[] step = new double[2], middle = new double[8], floor = new double[8];
+            for (int n = 0; n < 8; n++) {
+                int y0 = ch, y1 = 0;
+                double sum = 0, count = 0;
+                for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) if (solid(src.getRGB(n % 4 * cw + x, n / 4 * ch + y)) > .6f) {
+                    // Yukarı uzanan silah boyu büyütmesin: ön ve arkada yalnızca gövdenin orta şeridi ölçülür
+                    if (f == 0 || Math.abs(x - cw / 2) < cw / 8) y0 = Math.min(y0, y);
+                    y1 = Math.max(y1, y);
+                }
+                // Yanda ayaklardan, ön ve arkada kalkan ayak kaydırmasın diye baştan hizalanır
+                int from = f == 0 ? y1 - (y1 - y0) / 4 : y0, to = f == 0 ? y1 : y0 + (y1 - y0) / 5, reach = f == 0 ? cw / 2 : cw / 8;
+                for (int y = from; y <= to; y++) for (int x = cw / 2 - reach; x < cw / 2 + reach; x++) if (solid(src.getRGB(n % 4 * cw + x, n / 4 * ch + y)) > .6f) {
+                    sum += x;
+                    count++;
+                }
+                middle[n] = sum / count + .5;
+                floor[n] = y1 + 1;
+                step[n / 4] = Math.max(step[n / 4], (y1 + 1 - y0) / (double) tall);
+            }
+            if (f == 0) step[1] = step[0]; // Kalkan balta saldırı karesini küçültmesin
+            for (int n = 0; n < 8; n++) {
+                double s = step[n / 4];
+                shrink(src, n % 4 * cw, n / 4 * ch, cw, ch, middle[n] - size / 2.0 * s, floor[n] - base * s, s, out, n % 4 * size, rows[f][n / 4] * size, size, false);
+            }
+        }
+        dropSpecks(out);
+        ImageIO.write(out, "png", new File("assets/textures/" + name + ".png"));
+    }
+
+    /** Komşu kareden taşan birkaç piksellik kırıntıları siler. */
+    private static void dropSpecks(BufferedImage img) {
+        int w = img.getWidth(), h = img.getHeight();
+        boolean[] seen = new boolean[w * h];
+        int[] stack = new int[w * h];
+        for (int s = 0; s < seen.length; s++) {
+            if (seen[s] || img.getRGB(s % w, s / w) >>> 24 == 0) continue;
+            int from = 0, to = 0;
+            seen[s] = true;
+            stack[to++] = s;
+            while (from < to) {
+                int p = stack[from++], x = p % w, y = p / w;
+                for (int k = 0; k < 9; k++) {
+                    int nx = x + k % 3 - 1, ny = y + k / 3 - 1;
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h || seen[ny * w + nx] || img.getRGB(nx, ny) >>> 24 == 0) continue;
+                    seen[ny * w + nx] = true;
+                    stack[to++] = ny * w + nx;
+                }
+            }
+            if (to < 16) for (int k = 0; k < to; k++) img.setRGB(stack[k] % w, stack[k] / w, 0);
+        }
+    }
+
     private static void shrink(BufferedImage src, int ox, int oy, int cw, int ch, double left, double top, double step,
                                BufferedImage out, int dx, int dy, int size, boolean violet) {
         for (int py = 0; py < size; py++) for (int px = 0; px < size; px++) {
-            double a = 0, r = 0, g = 0, b = 0;
-            int count = 0;
-            for (int y = (int) Math.floor(top + py * step); y < top + (py + 1) * step; y++)
-                for (int x = (int) Math.floor(left + px * step); x < left + (px + 1) * step; x++) {
-                    count++;
-                    if (x < 0 || y < 0 || x >= cw || y >= ch) continue;
-                    int p = src.getRGB(ox + x, oy + y);
-                    float s = solid(p);
-                    a += s;
-                    r += (p >> 16 & 255) * s;
-                    g += (p >> 8 & 255) * s;
-                    b += (p & 255) * s;
-                }
-            if (a / count < .35) continue;
-            int red = (int) (r / a), green = (int) (g / a), blue = (int) (b / a);
-            int spill = Math.max(0, Math.min(red, blue) - green - 24); // Kenara bulaşan eflatun
+            int c = average(src, ox, oy, cw, ch, left + px * step, top + py * step, left + (px + 1) * step, top + (py + 1) * step);
+            if (c == 0) continue;
+            int red = c >> 16 & 255, green = c >> 8 & 255;
             if (violet && dy == 0 && red * 4 > 7 * green && red > 90) { // Yemeklik mantarın şapkası, yabani mantarın moruyla aynı
                 out.setRGB(dx + px, dy + py, 255 << 24 | red * 62 / 100 << 16 | (green * 3 + red) / 5 << 8 | Math.min(255, red * 82 / 100));
                 continue;
             }
-            out.setRGB(dx + px, dy + py, 255 << 24 | red - spill << 16 | green << 8 | blue - spill);
+            out.setRGB(dx + px, dy + py, despill(c, 24));
         }
+    }
+
+    /** Kaynaktaki dikdörtgenin ortalama rengi; çoğu zeminse 0 (saydam). */
+    private static int average(BufferedImage src, int ox, int oy, int cw, int ch, double left, double top, double right, double bottom) {
+        double a = 0, r = 0, g = 0, b = 0;
+        int count = 0;
+        for (int y = (int) Math.floor(top); y < bottom; y++)
+            for (int x = (int) Math.floor(left); x < right; x++) {
+                count++;
+                if (x < 0 || y < 0 || x >= cw || y >= ch) continue;
+                int p = src.getRGB(ox + x, oy + y);
+                float s = solid(p);
+                a += s;
+                r += (p >> 16 & 255) * s;
+                g += (p >> 8 & 255) * s;
+                b += (p & 255) * s;
+            }
+        if (a / count < .35) return 0;
+        return 255 << 24 | (int) (r / a) << 16 | (int) (g / a) << 8 | (int) (b / a);
+    }
+
+    /** Kenara bulaşan eflatunu temizler; ince parçalarda kenar baskın olduğu için spare 0 verilir. */
+    private static int despill(int c, int spare) {
+        int red = c >> 16 & 255, green = c >> 8 & 255, blue = c & 255, spill = Math.max(0, Math.min(red, blue) - green - spare);
+        return c - (spill << 16) - spill;
     }
 
     /** 0 zemin, 1 çizim. */

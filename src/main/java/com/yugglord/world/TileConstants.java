@@ -59,7 +59,8 @@ public final class TileConstants {
     // Tarım ve hayvancılık ürünleri (Aşama 8)
     public static final byte ITEM_FIBER_MUSHROOM = 26, ITEM_CALM_MUSHROOM = 27, ITEM_FIBER = 28, ITEM_PULP = 29, ITEM_CLOTH = 30, ITEM_CHITIN = 31;
     public static final byte ITEM_HIDE = 32, ITEM_HUNT_GEAR = 33; // İri av postu ve avcının tek kullanımlık takımı
-    public static final byte LAST_ITEM = ITEM_HUNT_GEAR; // Tanımlı son ürün
+    public static final byte ITEM_WAR_AXE = 34, ITEM_CIDA = 35, ITEM_WOVEN_ARMOR = 36, ITEM_PLATE_ARMOR = 37; // Asker donanımı (Aşama 9)
+    public static final byte LAST_ITEM = ITEM_PLATE_ARMOR; // Tanımlı son ürün
     public static final int MAX_ITEM_TYPES = 40;             // İlkel dizi boyutu için üst sınır
 
     // --- MAĞARA (CAVE) VE 6 SEVİYELİ TÜNELLİ MADEN (MINE) KURALLARI ---
@@ -125,7 +126,8 @@ public final class TileConstants {
     public static final byte JOB_HUNTER = 9;          // Avcı / Bakıcı Yugg (Fiziksel avlama ve evcilleştirme)
     public static final byte JOB_FARMER = 10;         // Bahçıvan: eker, hasat eder, depoya taşır
     public static final byte JOB_DROVER = 11;         // Kervancı: kertenkeleyi iple götürüp yük taşır
-    public static final int TOTAL_JOB_TYPES = 12;
+    public static final byte JOB_SOLDIER = 12;        // Asker: kışlada yetişir, oyuncunun emriyle yürür
+    public static final int TOTAL_JOB_TYPES = 13;
 
     public static String getResourceDisplayName(byte resType) {
         return switch (resType) {
@@ -162,6 +164,10 @@ public final class TileConstants {
             case ITEM_CHITIN -> t("item.kitin");
             case ITEM_HIDE -> t("item.post");
             case ITEM_HUNT_GEAR -> t("item.avTakimi");
+            case ITEM_WAR_AXE -> t("item.savasBaltasi");
+            case ITEM_CIDA -> t("item.cida");
+            case ITEM_WOVEN_ARMOR -> t("item.orguZirh");
+            case ITEM_PLATE_ARMOR -> t("item.levhaZirh");
             default -> t("item.yok");
         };
     }

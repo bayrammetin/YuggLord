@@ -21,6 +21,14 @@ public final class Game implements Serializable {
     public final Sites sites = new Sites();
     public final Fauna fauna = new Fauna();
     public Gardens gardens = new Gardens();
+    private Growth growth = new Growth();
+    public Army army = new Army();
+    public Siege siege = new Siege();
+    /** Eski kayıtlarda 0, yani Normal. */
+    public static final byte NORMAL = 0, PEACEFUL = 1, HARD = 2;
+    public static final String[] DIFFICULTIES = Lang.list("game.normal", "game.bariscil", "game.zor");
+    public static final int HARD_QUOTA_PERCENT = 150;
+    public final byte difficulty;
     public final DivineDemand demand;
     public long time;
     public int ancientLoreCount;
@@ -202,6 +210,9 @@ public final class Game implements Serializable {
     public static final byte DEFEAT_COLONY_EXTINCT = 1;
     public static final byte DEFEAT_OBEDIENCE_COLLAPSE = 2;
     public static final byte DEFEAT_LORD_WRATH = 3;
+    public static final byte DEFEAT_ALTAR = 4;
+    /** Lordun sabırsızlandığını söylediği an: son 30 saniye. */
+    public static final int IMPATIENCE_TICKS = 600;
     public static final int OBEDIENCE_COLLAPSE_THRESHOLD = 10;
     public static final int OBEDIENCE_COLLAPSE_TICKS = 600; // 20 TPS'de 30 saniye
     public static final int MIRACLE_DURATION_TICKS = 600; // 20 TPS'de 30 saniye
@@ -338,7 +349,7 @@ public final class Game implements Serializable {
 
     void emit(byte kind, float x, float y, byte item, int amount, int extra) {
         events().push(kind, x, y, item, amount, extra);
-        if (kind == WorldEvents.EVT_BUILD_COMPLETE) {
+        if (kind == WorldEvents.EVT_BUILD_COMPLETE && amount == 0) { // Sur parçaları günlüğü doldurmasın
             logEvent(t("game.insaatTamamlandi"), EVENT_TONE_MINT, (int) x, (int) y);
         } else if (kind == WorldEvents.EVT_LAIR_RESOLVED) {
             logEvent(extra == 1 ? t("game.faunaYuvasiYatistirildi") : t("game.faunaYuvasiTemizlendi"), EVENT_TONE_MINT, (int) x, (int) y);
@@ -353,6 +364,9 @@ public final class Game implements Serializable {
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
         if (gardens == null) gardens = new Gardens(); // v0.6 kaydı
+        if (growth == null) growth = new Growth(); // v0.7 kaydı
+        if (army == null) army = new Army();
+        if (siege == null) siege = new Siege();
         if (news == null) news = "";
         if (eventTitle == null) eventTitle = "";
         if (eventBody == null) eventBody = "";
@@ -411,7 +425,7 @@ public final class Game implements Serializable {
 
     public int siteBuildCost(int siteType) {
         int base = Sites.COST[siteType];
-        return demand.hasBlessing(Blessings.PREFAB_MASONRY) ? Math.max(4, base * 80 / 100) : base;
+        return demand.hasBlessing(Blessings.PREFAB_MASONRY) ? Math.min(base, Math.max(4, base * 80 / 100)) : base;
     }
 
     public int storageBuildCost() {
@@ -447,11 +461,12 @@ public final class Game implements Serializable {
             case DEFEAT_COLONY_EXTINCT -> t("game.kolonideHicYuggKalmadi");
             case DEFEAT_OBEDIENCE_COLLAPSE -> t("game.itaatTamamenCoktuVe");
             case DEFEAT_LORD_WRATH -> t("game.sabriTukendi", DivineDemand.GENITIVE[demand.lord]);
+            case DEFEAT_ALTAR -> t("game.sunakYikildi");
             default -> "";
         };
     }
 
-    private void triggerDefeat(byte reason) {
+    void triggerDefeat(byte reason) {
         if (gameOver) return;
         gameOver = true;
         defeatReason = reason;
@@ -504,21 +519,36 @@ public final class Game implements Serializable {
         }
     }
 
+    /** Barışçıl modda sununun süresi yoktur; ordu beklenirken ve canavar haritadayken süre durur. */
+    public boolean patienceRuns() {
+        return difficulty != PEACEFUL && !underAttack() && !siege.waitingForArmy(this);
+    }
+
+    /** Haritada canavar varken göç ve doğum durur. */
+    public boolean underAttack() {
+        return siege.size > 0;
+    }
+
+    int celebrateVictory() {
+        return growth.celebrate(this);
+    }
+
     private void updatePatienceAndWrath() {
-        if (gameOver || demand.level() >= DivineDemand.ASCENSION) return;
+        if (gameOver || demand.finished() || !patienceRuns()) return;
         // Mucize sabrı yarı hıza indirir; tamamen durdurursa art arda kurbanla sunu hiç yapılmayabilir
         if (isMiracleActive() && time % 2 != 0) return;
         if (demand.patienceTicks > 0) {
             demand.patienceTicks--;
-            if (demand.patienceTicks == 600) {
+            if (demand.patienceTicks == IMPATIENCE_TICKS) {
                 announce(t("game.sabirsizlaniyorSunuIcin30", DivineDemand.NAMES[demand.lord]), EVENT_TONE_RED, 32, 32);
                 triggerLordEvent(t("game.sabirsizlaniyor", DivineDemand.NAMES[demand.lord]),
                         DivineDemand.impatienceQuote(demand.lord),
-                        t("game.sunuIcin30Sn"),
+                        t(difficulty == HARD && demand.level() >= 1 ? "siege.zorUyari" : "game.sunuIcin30Sn"),
                         EVENT_TONE_RED, LORD_EVENT_DURATION_TICKS);
             } else if (demand.patienceTicks == 0) {
                 applyWrathStrike();
                 demand.wrathCooldownTicks = DivineDemand.WRATH_INTERVAL_TICKS;
+                siege.onPatienceOver(this);
             }
         } else {
             if (--demand.wrathCooldownTicks <= 0) {
@@ -553,12 +583,16 @@ public final class Game implements Serializable {
 
     /** Her çağrıda farklı ama başlangıç kaynakları yeterli bir haritayla yeni oyun kurar. */
     public static Game random(int lord) {
+        return random(lord, NORMAL);
+    }
+
+    public static Game random(int lord, byte difficulty) {
         Random seeds = new Random();
         for (int i = 0; i < 200; i++) {
-            Game g = new Game(lord, seeds.nextLong());
+            Game g = new Game(lord, seeds.nextLong(), difficulty);
             if (g.world.hasFairStart()) return g;
         }
-        return new Game(lord);
+        return new Game(lord, DEFAULT_SEED, difficulty);
     }
 
     public Game(int lord) {
@@ -566,11 +600,16 @@ public final class Game implements Serializable {
     }
 
     public Game(int lord, long seed) {
+        this(lord, seed, NORMAL);
+    }
+
+    public Game(int lord, long seed, byte difficulty) {
         this.seed = seed;
+        this.difficulty = difficulty;
         rng = new Random(seed);
         if (seed != DEFAULT_SEED) world.shiftTerrain(new Random(~seed));
         Chunk start = world.initializeStartingWorld(rng);
-        demand = new DivineDemand(lord, world.getCentralAltar());
+        demand = new DivineDemand(lord, world.getCentralAltar(), difficulty == HARD ? HARD_QUOTA_PERCENT : 100);
         store.addStorageBuilding(world, 35, 32);
         for (byte i = 1; i <= 4; i++) store.deposit(0, i, i == RESOURCE_WILD_MUSHROOM ? 50 : 80);
         store.deposit(0, RESOURCE_COAL, 24);
@@ -790,18 +829,7 @@ public final class Game implements Serializable {
         if (time % 20 == 0) {
             people.needs(this);
             sites.refreshFuelFlags(this);
-            int growthInterval = demand.hasBlessing(Blessings.BLOOD_FRENZY) ? 400 : 600;
-            if (!gameOver && people.getYuggCount() > 0 && obedience >= OBEDIENCE_COLLAPSE_THRESHOLD
-                    && time % growthInterval == 0 && people.getYuggCount() < Math.min(beds(), YuggColonyManager.MAX_YUGGS)) {
-                if (people.getYuggCount() < 4 || time % (growthInterval * 2) != 0) {
-                    people.spawnYugg(32, 37, JOB_IDLE);
-                    migrants++;
-                } else if (obedience >= 55 && store.hasEnoughAcrossAll(RESOURCE_WILD_MUSHROOM, 2)) {
-                    store.withdrawNearest(32, 33, RESOURCE_WILD_MUSHROOM, 2);
-                    people.spawnYugg(32, 33, JOB_IDLE);
-                    births++;
-                }
-            }
+            growth.second(this);
         }
         geology();
         boolean wrathMineSlow = demand.wrath >= 40 && time % 2 != 0;
@@ -810,21 +838,24 @@ public final class Game implements Serializable {
         }
         gardens.tick(this);
         fauna.tick(this);
+        army.tick(this);
         people.updateGame(this);
+        siege.tick(this);
         updatePatienceAndWrath();
         checkFailStates();
-        if (!gameOver && demand.percent() == 100) {
+        if (!gameOver && !demand.finished() && demand.percent() == 100) {
             world.getCentralAltar().completeCurrentCycle();
             Chunk c = world.unlockRandomAdjacentChunk(rng);
             newestX = c.chunkX;
             newestY = c.chunkY;
             fauna.populate(c);
             demand.onCycleCompleted();
+            siege.onCycle(this);
             demand.builtStructures = sites.monumentScore();
             int n = demand.level();
             String baseUnlock = n < DivineDemand.BASE_UNLOCKS.length ? DivineDemand.BASE_UNLOCKS[n] : "";
             String gift;
-            if (n < DivineDemand.ASCENSION) {
+            if (!demand.finished()) {
                 demand.offerBlessingChoices(rng, n);
                 if (demand.hasBlessing(Blessings.BLOOD_FRENZY) && demand.lord != DivineDemand.LORD_MORYA) {
                     miracleDurationTicks = 400;

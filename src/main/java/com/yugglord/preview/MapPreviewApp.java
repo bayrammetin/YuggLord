@@ -50,9 +50,9 @@ public final class MapPreviewApp extends Playfield {
 
     private static final Path SAVE = resolveSavePath();
     private static final int WORK=1, BUILD=2, STOCK=3, HELP=4, MINE=5, SITE=6, ANIMAL=7, CAVE=8, MOUNTS=9,
-            RUIN=10, VEIN=11, LAIR=12, GARDEN=13;
+            RUIN=10, VEIN=11, LAIR=12, GARDEN=13, DEV=14;
     private static final String[] JOBS = Lang.list("hud.bosta","hud.bakir","hud.mermer","hud.bazalt","hud.mantar","hud.sunakTasiyicisi",
-            "hud.madenci","hud.madenTasiyicisi","hud.uretimIscisi","hud.avciBakici","hud.bahcivan","hud.kervanci");
+            "hud.madenci","hud.madenTasiyicisi","hud.uretimIscisi","hud.avciBakici","hud.bahcivan","hud.kervanci","hud.asker");
     private final SimulationEngine engine=new SimulationEngine();
     private final Guide.Hints guideHints=new Guide.Hints();
     private Guide.Hint openingHint, contextualHint, focusedHint;
@@ -133,6 +133,7 @@ public final class MapPreviewApp extends Playfield {
         if(args.length>0){
             switch(args[0]){
                 case "--check" -> {app.capture=0;cfg.setInitialVisible(false);}
+                case "--war-check" -> {app.capture=WAR_CAPTURE;cfg.setInitialVisible(false);}
                 case "--intro-check" -> {app.checkIntro=true;cfg.setInitialVisible(false);}
                 case "--menu-check" -> {app.checkMenu=true;cfg.setInitialVisible(false);}
                 case "--blessing-check" -> {app.checkBlessing=true;cfg.setInitialVisible(false);}
@@ -172,7 +173,7 @@ public final class MapPreviewApp extends Playfield {
             }
             if(n!=g.demand.level()){
                 offeringDone=true;
-                win=g.demand.level()==DivineDemand.ASCENSION;
+                win=g.demand.finished();
                 audio.playCycleComplete(win);
             }
         });
@@ -471,7 +472,7 @@ public final class MapPreviewApp extends Playfield {
         panel=tab;
         placing=dropdown=-1;
         focusedHint=null;
-        gardenDrag=false;
+        gardenDrag=wallDrag=false;
         gardenGrip=0;
         int panelW=tab==STOCK?416:392;
         px=HudLayout.defaultPanelX(Math.max(HudLayout.MIN_VIRTUAL_W,w),panelW,logExpanded || Guide.active(g));
@@ -500,14 +501,96 @@ public final class MapPreviewApp extends Playfield {
         if(act(Settings.BUILD))open(panel==BUILD?0:BUILD);
         if(act(Settings.STOCK)){if(selected<0||selected>=g.store.getStorageCount())selected=0;open(panel==STOCK?0:STOCK);}
         if(act(Settings.MOUNTS))open(panel==MOUNTS?0:MOUNTS);
+        if(act(Settings.ARMY))selectArmy();
         if(act(Settings.HELP))open(panel==HELP?0:HELP);
         if(key(ESCAPE)){
             if(audioPopup)audioPopup=false;
             else if(dropdown>=0)dropdown=-1;
             else if(placing>=0 || panel!=0)open(0);
+            else if(g.army.selectedCount()>0)g.army.clearSelection();
             else {overlay.openPause();escUsed=true;}
         }
-        if(Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)){audioPopup=false;open(0);}
+        if(Gdx.input.isButtonJustPressed(Input.Buttons.RIGHT)){
+            if(placing<0 && onWorld() && g.army.selectedCount()>0)command();
+            else{audioPopup=false;open(0);}
+        }
+    }
+    /** Fare panellerin değil haritanın üstünde. */
+    private boolean onWorld(){return !overPanel && my>58 && my<h-HudLayout.DOCK_H && mx<w-298;}
+    private void selectArmy(){
+        if(g.army.selectedCount()>0){g.army.clearSelection();return;}
+        g.army.selectAll(g);
+        if(g.army.selectedCount()==0)flash(t("hud.askerYok",Sites.NAMES[Sites.BARRACKS]));
+    }
+    /** Seçili askerler sağ tıklanan yere yürür. */
+    private void command(){
+        int beast=monsterUnderMouse();
+        if(beast>0 && g.army.charge(g,beast)){
+            cue(0);
+            g.events().push(WorldEvents.EVT_ORDER,worldX(mx),worldY(my),RESOURCE_NONE,0,1);
+            return;
+        }
+        if(g.army.march(g,tx,ty)){
+            cue(0);
+            g.events().push(WorldEvents.EVT_ORDER,tx+.5f,ty+.5f,RESOURCE_NONE,0,0);
+        }
+    }
+    private static final int DRAG_MIN=7;
+    private boolean pressing;
+    private int pressX,pressY;
+    /** Basılı tutulup sürüklenen alandaki askerleri seçer; sürüklenmediyse olağan tıklamadır. */
+    private void boxSelect(){
+        boolean dragged=Math.max(Math.abs(mx-pressX),Math.abs(my-pressY))>=DRAG_MIN;
+        int x0=Math.min(mx,pressX),y0=Math.min(my,pressY),a=Math.abs(mx-pressX),b=Math.abs(my-pressY);
+        if(Gdx.input.isButtonPressed(Input.Buttons.LEFT)){
+            if(dragged){fill(x0,y0,a,b,MINT,.12f);frame(x0,y0,a,b,MINT);}
+            return;
+        }
+        pressing=false;
+        if(!held(SHIFT_LEFT))g.army.clearSelection();
+        if(dragged){
+            g.army.selectArea(g,worldX(x0),worldY(y0),worldX(x0+a),worldY(y0+b+tile*.4f));
+            return;
+        }
+        int i=soldierUnderMouse();
+        if(i>=0)g.army.select(g,i);
+        else tapWorld();
+    }
+    /** Saldırı sürerken canavarların ve sunağın canı, öncesinde kalan süre. */
+    private void threatBar(){
+        Siege s=g.siege;
+        int top=eventW>0?184:124; // Lordun sözü açıkken onun altına iner
+        if(s.size==0){
+            int ticks=s.ticksToAttack(g);
+            if(ticks>0)tag(t("hud.canavarSuresi",formatTime(ticks/20)),w/2,top+4,RED);
+            else if(s.waitingForArmy(g))tag(t("hud.orduBekleniyor",g.army.count(g,0),Army.READY_SIZE),w/2,top+4,GOLD);
+            return;
+        }
+        int hp=0,full=0,a=400,x=w/2-a/2,y=top;
+        for(int i=0;i<s.size;i++){
+            hp+=s.hpOf(i);
+            full+=s.fullHpOf(i);
+        }
+        card(x,y,a,54);
+        label(Siege.NAMES[s.typeOf(0)],x+16,y+8,SMALL,RED);
+        bar(x+16,y+32,176,hp,full,RED);
+        label(t("hud.sunakCani"),x+208,y+8,SMALL,GOLD);
+        bar(x+208,y+32,176,s.altarHp,Siege.ALTAR_HP,s.altarHp*3<Siege.ALTAR_HP?RED:BAR_GOLD);
+        if(hover(x,y,a,54)){
+            overPanel=true;
+            if(clicked)focus(Math.round(s.xOf(0)),Math.round(s.yOf(0)));
+            clicked=false;
+        }
+    }
+    private void armyBar(){
+        int n=g.army.selectedCount();
+        if(n==0)return;
+        String text=t("hud.seciliAsker",g.army.selectedCount(Army.GUARD),g.army.selectedCount(Army.THROWER));
+        int a=width(text,SMALL)+134,x=w/2-a/2,y=h-188;
+        card(x,y,a,36);
+        label(text,x+16,y+9,SMALL,TEXT);
+        if(button(t("hud.terhis"),x+a-104,y+5,92,26,RED)){flash(t("hud.terhisEdildi",g.army.dismiss(g)));touched=true;}
+        if(hover(x,y,a,36)){overPanel=true;clicked=false;}
     }
     private void cave(int a,int b){
         int cell=g.world.getChunk(a,b).getCaveTileIndex(0);
@@ -723,7 +806,12 @@ public final class MapPreviewApp extends Playfield {
             case 1 -> overlay.openLoad(GameMenu.PAUSE);
             case 2 -> overlay.guard(()->{});
             case 3 -> {overlay.close();overlay.openSettings(GameMenu.PAUSE);}
-            case 4 -> overlay.openKeys();
+            case 4 -> {settings.developer=true;overlay.openKeys();}
+            case 5 -> {
+                overlay.close();
+                menu=false;
+                open(DEV);
+            }
             default -> Gdx.app.exit();
         }
     }
@@ -847,9 +935,60 @@ public final class MapPreviewApp extends Playfield {
                 Gdx.input.setCursorPosition(576,314);
             }
             case 18 -> {}
+            case WAR_CAPTURE -> {
+                start(new Game(0,Game.DEFAULT_SEED,Game.NORMAL));
+                Guide.skip(g);
+                g.world.getCentralAltar().completeCurrentCycle();
+                g.demand.refresh();
+                g.store.deposit(0,RESOURCE_MARBLE,120);
+                g.store.deposit(0,RESOURCE_BASALT,120);
+                g.sites.build(g,Sites.SMITHY,29,35);
+                g.sites.build(g,Sites.ARMORY,27,35);
+                g.sites.build(g,Sites.BARRACKS,31,37);
+                for(int j=0;j<700;j++)g.tick();
+                for(byte k=ITEM_WAR_AXE;k<=ITEM_PLATE_ARMOR;k++)g.store.deposit(0,k,8);
+                while(g.people.getYuggCount()<24)g.people.spawnYugg(32,35,JOB_IDLE);
+                g.army.enqueue(g,Army.GUARD,5);
+                g.army.enqueue(g,Army.THROWER,5);
+                for(int j=0;j<2400;j++)g.tick();
+                g.army.selectAll(g);
+                selected=g.sites.at(31,37);
+                open(SITE);
+            }
+            case WAR_CAPTURE+1 -> {buildTab=1;open(BUILD);}
+            case WAR_CAPTURE+2 -> {selected=0;stockTab=2;open(STOCK);}
+            case WAR_CAPTURE+3 -> {stockTab=3;chainItem=ITEM_PLATE_ARMOR;open(STOCK);}
+            case WAR_CAPTURE+4,WAR_CAPTURE+5,WAR_CAPTURE+6 -> {
+                open(0);
+                g.army.clearSelection();
+                g.siege.preview(g,capture-WAR_CAPTURE-5);
+                for(int j=0;j<(capture==WAR_CAPTURE+7?150:75);j++)g.tick();
+                focus(32,37);
+            }
+            case WAR_CAPTURE+7 -> {
+                g.siege.preview(g,0);
+                g.siege.clearPreview();
+                g.world.getCentralAltar().completeCurrentCycle();
+                g.demand.refresh();
+                g.store.deposit(0,RESOURCE_BASALT,200);
+                g.sites.buildWall(g,28,41,36,41);
+                g.sites.buildWall(g,36,42,38,45);
+                for(int j=0;j<1200;j++)g.tick();
+                g.sites.buildWall(g,24,41,27,41);
+                g.sites.build(g,Sites.TOWER,34,40);
+                for(int j=0;j<60;j++)g.tick();
+                placing=Sites.WALL;
+                focus(32,40);
+            }
+            case WAR_CAPTURE+8 -> {buildTab=1;open(BUILD);}
             default -> Gdx.app.exit();
         }
     }
+    private static final int WAR_CAPTURE=100;
+
+    private static final byte[] DIFFICULTY_ORDER={Game.PEACEFUL,Game.NORMAL,Game.HARD};
+    private static final String[] DIFFICULTY_NOTES=Lang.list("hud.normalNotu","hud.bariscilNotu","hud.zorNotu");
+    private byte difficulty=Game.NORMAL;
 
     private void selection(){
         fill(0,0,w,h,0x06080d,.90f);
@@ -874,12 +1013,17 @@ public final class MapPreviewApp extends Playfield {
             center(DivineDemand.SHORT_TRAITS[i],x+149,y+367,SMALL,color[i]);
             if(hot)skin.drawPanelGlowFrame(batch,h,x,y,298,392,color[i]);
             int lord=i;
-            if(hit(x,y,298,392))overlay.guard(()->start(Game.random(lord)));
+            if(hit(x,y,298,392))overlay.guard(()->start(Game.random(lord,difficulty)));
         }
-        center(t("hud.altiSunuyuTamamlaVe"),mid,top+566,BODY,TEXT);
+        for(int k=0;k<DIFFICULTY_ORDER.length;k++){
+            byte d=DIFFICULTY_ORDER[k];
+            int tone=d==Game.PEACEFUL?MINT:d==Game.HARD?RED:GOLD;
+            if(button(Game.DIFFICULTIES[d],mid-246+k*166,top+562,160,30,d==difficulty?tone:MUTED,d==difficulty))difficulty=d;
+        }
+        center(DIFFICULTY_NOTES[difficulty],mid,top+598,SMALL,TEXT);
         boolean esc=!overlay.isOpen() && escape();
-        if(resume && (menuButton(t("hud.oyunaDon"),mid-105,top+598,210,44)||esc))menu=false;
-        else if(!resume && intro!=null && (menuButton(t("hud.anaMenu"),mid-105,top+598,210,44)||esc))returnToIntroMenu();
+        if(resume && (menuButton(t("hud.oyunaDon"),mid-105,top+622,210,40)||esc))menu=false;
+        else if(!resume && intro!=null && (menuButton(t("hud.anaMenu"),mid-105,top+622,210,40)||esc))returnToIntroMenu();
     }
 
     private void victory(){
@@ -889,7 +1033,7 @@ public final class MapPreviewApp extends Playfield {
         skin.drawPortraitFrame(batch,h,x-86,y-174,172,art.lords[g.demand.lord]);
         skin.drawDivider(batch,h,x-210,y+14,420);
         center(t("hud.daginHakimi"),x,y+28,HEADER,GOLD);
-        center(t("hud.altiSunuTamamlandiYedi"),x,y+72,BODY,TEXT);
+        center(t("hud.yediSunuTamamlandi"),x,y+72,BODY,TEXT);
         if(menuButton(t("hud.koloniyiYonetmeyeDevamEt"),x-140,y+122,280,44))win=false;
     }
 
@@ -967,7 +1111,7 @@ public final class MapPreviewApp extends Playfield {
         center(t("hud.tamamlananSunuSureOlum", g.demand.level(), formatTime((int)(g.time/20)), (g.deaths+g.fled)),x,y+52,SMALL,TEXT);
         skin.drawDivider(batch,h,x-220,y+80,440);
         if(button(t("hud.yeniOyun", DivineDemand.NAMES[g.demand.lord]),x-150,y+98,300,40,GOLD))
-            start(Game.random(g.demand.lord));
+            start(Game.random(g.demand.lord,g.difficulty));
         if(button(t("hud.lordSec"),x-150,y+150,144,36,MINT)){
             resume=false;
             menu=true;
@@ -1026,7 +1170,7 @@ public final class MapPreviewApp extends Playfield {
         layoutLordEvent();
         int layer=clicked?topLayerUnderMouse():LAYER_NONE;
         if(layer!=LAYER_NONE)clicked=false;
-        demand();
+        if(!g.demand.finished())demand();
         // Winged bottom dock
         int dockW=HudLayout.dockWidth(w),dockH=HudLayout.DOCK_H,dockX=HudLayout.dockX(w),dockY=HudLayout.dockY(h);
         int dockBtnW=HudLayout.dockButtonWidth(w),dockBtnStep=HudLayout.dockButtonStep(w);
@@ -1055,19 +1199,29 @@ public final class MapPreviewApp extends Playfield {
         overPanel=false;
         eventLogWidget();
         minimapWidget();
+        if(settings.developer){
+            int dy=HudLayout.minimapY(h,minimapCollapsed)-38;
+            if(button(t("dev.baslik"),HudLayout.MINIMAP_X,dy,HudLayout.MINIMAP_W,30,RITUAL,panel==DEV))open(panel==DEV?0:DEV);
+            if(hover(HudLayout.MINIMAP_X,dy,HudLayout.MINIMAP_W,30)){overPanel=true;clicked=false;}
+        }
         if(Guide.active(g))guideCard();
+        armyBar();
+        threatBar();
         if(layer==LAYER_PANEL)clicked=true;
         if(panel!=0)management();
         if(layer==LAYER_AUDIO)clicked=true;
         if(audioPopup)audioPopupCard();
         if(clicked)worldClick();
+        if(pressing)boxSelect();
         if(gardenDrag && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))layGarden();
+        if(wallDrag && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))layWall();
         if(gardenGrip!=0 && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))resizeGarden();
         if(g.collapseTicks>0)tag(t("hud.itaatCokuyorKoloniDagilmak"),w/2,h-134,RED);
         else if(g.demand.wrath>0)tag(t("hud.lordOfkeliSunuyuAcilen", g.demand.wrath),w/2,h-134,RED);
         else if(g.store.getTotalRemainingSpaceAcrossAll()==0)tag(t("hud.depolarDoluIleYukselt", settings.keyName(Settings.STOCK)),w/2,h-134,RED);
         else if(g.danger>0)tag(t("hud.itaatDusuyorYiyecekVe"),w/2,h-134,RED);
         if(placing==PLACE_GARDEN)tag(t("hud.bahceCiz",Gardens.MIN_SIDE,Gardens.MAX_SIDE),w/2,75,MINT);
+        else if(placing==Sites.WALL)tag(t("hud.surCiz"),w/2,75,MINT);
         else if(placing>=0)tag(t("hud.bosKareSecSag", (placing==PLACE_STORAGE?t("hud.depo"):Sites.NAMES[placing])),w/2,75,MINT);
         else if(g.time<g.newsUntil && !g.hasActiveLordEvent())tag(g.news,w/2,75,GOLD);
         layoutLordEvent();
@@ -1201,6 +1355,7 @@ public final class MapPreviewApp extends Playfield {
             if(site<0)return;
             selected=site;
         }
+        if(tab==BUILD)buildTab=0;
         open(tab);
         focusedHint=hint;
     }
@@ -1340,6 +1495,18 @@ public final class MapPreviewApp extends Playfield {
             float fx=HudLayout.worldToMinimapX(p.getTilePosX(i),minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
             float fy=HudLayout.worldToMinimapY(p.getTilePosY(i),minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
             box(Math.round(fx)-1,Math.round(fy)-1,2,2,p.mood[i]!=0?RED:TEXT);
+        }
+        // Harabeler ve canavarlar
+        for(int r=0;r<g.siege.rubble;r++){
+            float fx=HudLayout.worldToMinimapX(g.siege.rubbleX[r]+0.5f,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+            float fy=HudLayout.worldToMinimapY(g.siege.rubbleY[r]+0.5f,minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+            box(Math.round(fx)-1,Math.round(fy)-1,2,2,MUTED);
+        }
+        for(int i=0;i<g.siege.size;i++){
+            float fx=HudLayout.worldToMinimapX(g.siege.xOf(i),minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
+            float fy=HudLayout.worldToMinimapY(g.siege.yOf(i),minCx,maxCx,minCy,maxCy,mapY,mapW,mapH);
+            int big=animTime%.8f<.4f?9:7;
+            box(Math.round(fx)-big/2,Math.round(fy)-big/2,big,big,RED);
         }
         // Merkezi Sunak
         float ax=HudLayout.worldToMinimapX(32.5f,minCx,maxCx,minCy,maxCy,mapX,mapW,mapH);
@@ -1482,11 +1649,13 @@ public final class MapPreviewApp extends Playfield {
         label(t("hud.sunu2", (n+1), d.percent()),x+(compact?72:88),y+(compact?36:45),SMALL,TEXT);
         int traitCol=d.lord==DivineDemand.LORD_MORYA?RITUAL:(d.lord==DivineDemand.LORD_KORHAN?RED:GOLD);
         label(DivineDemand.SHORT_TRAITS[d.lord],x+16,y+(compact?64:82),SMALL,traitCol);
+        String level=Game.DIFFICULTIES[g.difficulty];
+        label(level,x+width-16-width(level,SMALL),y+(compact?36:45),SMALL,g.difficulty==Game.PEACEFUL?MINT:g.difficulty==Game.HARD?RED:MUTED);
         skin.drawDivider(batch,h,x+16,y+(compact?84:104),width-32);
         int a=y+(compact?92:114);
         boolean overdue=d.isOverdue();
         int pPct=d.patiencePercent();
-        String pLabel=overdue?t("hud.sureDoldu"):(showMiracle?(t("hud.sabirYavas", formatTime(d.patienceSecondsLeft()))):(t("hud.sabir", formatTime(d.patienceSecondsLeft()))));
+        String pLabel=!g.patienceRuns()?t("hud.sureYok"):overdue?t("hud.sureDoldu"):(showMiracle?(t("hud.sabirYavas", formatTime(d.patienceSecondsLeft()))):(t("hud.sabir", formatTime(d.patienceSecondsLeft()))));
         int pCol=overdue?RED:(showMiracle?RITUAL:(pPct>30?BAR_GOLD:GOLD));
         label(pLabel,x+16,a,SMALL,pCol);
         bar(x+16,a+(compact?18:22),width-32,overdue?100:pPct,100,pCol);
@@ -1607,6 +1776,15 @@ public final class MapPreviewApp extends Playfield {
         open(GARDEN);
     }
 
+    /** Fare bırakılınca çizilen hatta sur kurar; sağ tıklanana dek yeni hat çizilebilir. */
+    private void layWall(){
+        wallDrag=false;
+        if(g.sites.buildWall(g,wallX,wallY,tx,ty)>0){
+            audio.playUi(SoundSystem.SFX_BUILD);
+            touched=true;
+        }else flash(t("hud.surOlmaz"));
+    }
+
     /** Fare bırakılınca bahçeyi sürüklenen kenara kadar genişletir veya daraltır. */
     private void resizeGarden(){
         int[] a=gripArea();
@@ -1634,6 +1812,12 @@ public final class MapPreviewApp extends Playfield {
             }else flash(t("hud.bosAraziyiVeInsa"));
             return;
         }
+        if(placing==Sites.WALL){
+            wallDrag=true;
+            wallX=tx;
+            wallY=ty;
+            return;
+        }
         if(placing>=0){
             if(g.sites.build(g,placing,tx,placing==Sites.BARN?ty+1:ty)){
                 audio.playUi(SoundSystem.SFX_BUILD);
@@ -1642,6 +1826,14 @@ public final class MapPreviewApp extends Playfield {
             }else flash(t(placing==Sites.BARN && !g.sites.valid(g,placing,tx,ty+1)?"hud.ahirOlmaz":"hud.bosAraziyiVeInsa"));
             return;
         }
+        if(g.people.getJobCount(JOB_SOLDIER)>0){
+            pressing=true;
+            pressX=mx;
+            pressY=my;
+        }else tapWorld();
+    }
+
+    private void tapWorld(){
         int animal=animalUnderMouse(),tamed=g.fauna.tamedAt(tx,ty),site=g.sites.at(tx,ty),storeSlot=g.store.getStorageSlotAt(tx,ty);
         int lair=g.fauna.lairAt(tx,ty),ruinSlot=g.world.getRuinSlotAt(tx,ty);
         if(animal>=0){selected=animal;open(ANIMAL);}
@@ -1670,13 +1862,14 @@ public final class MapPreviewApp extends Playfield {
         return switch(panel){
             case MINE -> 244+33*g.mines.getUnlockedTunnelCount(selected);
             case STOCK -> stockTab==2?580:516;
-            case BUILD -> 98+BUILD_STEP*(BUILD_ORDER.length+2);
+            case BUILD -> 98+BUILD_STEP*(buildTab==0?BUILD_ORDER.length+2:WAR_ORDER.length);
             case WORK -> 442+74;
             case GARDEN -> 362;
-            case HELP -> 498;
+            case HELP -> 548;
+            case DEV -> 440;
             case SITE -> selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.BARN?412:(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.FOUNDRY)?472
                     :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WORKSHOP?476:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WEAVER?382
-                    :selected>=0 && selected<g.sites.size && g.sites.built[selected] && Sites.works(g.sites.type[selected])?358:322);
+                    :selected>=0 && selected<g.sites.size && g.sites.built[selected] && Sites.works(g.sites.type[selected])?358:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.BARRACKS?376:322);
             case ANIMAL -> 228;
             case MOUNTS -> 492;
             case RUIN -> 266;
@@ -1701,7 +1894,7 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void management(){
-        String[] titles={"",t("hud.isciler"),t("hud.insa"),t("hud.depoEkonomi"),t("hud.rehber2"),t("hud.maden"),t("hud.yapi"),t("hud.fauna"),t("hud.magara"),t("hud.binekler"),t("hud.kadimHarabe"),t("hud.zenginDamar"),t("hud.faunaYuvasi"),t("hud.mantarBahcesi")};
+        String[] titles={"",t("hud.isciler"),t("hud.insa"),t("hud.depoEkonomi"),t("hud.rehber2"),t("hud.maden"),t("hud.yapi"),t("hud.fauna"),t("hud.magara"),t("hud.binekler"),t("hud.kadimHarabe"),t("hud.zenginDamar"),t("hud.faunaYuvasi"),t("hud.mantarBahcesi"),t("dev.baslik")};
         int height=panelHeight(),width=panelWidth();
         if(!Gdx.input.isButtonPressed(Input.Buttons.LEFT))dragging=false;
         if(dragging){px=mx-dragX;py=my-dragY;}
@@ -1722,6 +1915,7 @@ public final class MapPreviewApp extends Playfield {
             case SITE -> site(x,y);
             case MOUNTS -> mountsPanel(x,y);
             case GARDEN -> garden(x,y);
+            case DEV -> developer(x,y);
             case ANIMAL -> {
                 if(selected<0 || selected>=g.fauna.size || g.fauna.respawn[selected]!=0){open(0);break;}
                 if(g.fauna.isBeast(selected)){beastPanel(x,y);break;}
@@ -1841,7 +2035,7 @@ public final class MapPreviewApp extends Playfield {
         skin.drawDivider(batch,h,x,y+28,352);
         int j=0;
         for(byte role=1;role<TOTAL_JOB_TYPES;role++){
-            if(role==JOB_MINE_WORKER)continue;
+            if(role==JOB_MINE_WORKER || role==JOB_SOLDIER)continue;
             int a=y+38+37*j++;
             byte item=YuggColonyManager.jobToResourceType(role);
             icon(item>0?art.goods[item]:switch(role){
@@ -1909,8 +2103,11 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void buildings(int x,int y){
-        label(t("hud.bedelEsitMiktardaMermer"),x,y,SMALL,GOLD);
+        for(int k=0;k<2;k++)if(button(t(k==0?"hud.koloniYapilari":"hud.askeriYapilar"),x-4+k*122,y-5,118,26,buildTab==k?GOLD:TEXT,buildTab==k))buildTab=k;
+        String price=t("hud.bedelKisa");
+        label(price,x+352-width(price,SMALL),y,SMALL,GOLD);
         int depY=y+26;
+        if(buildTab==1){buildRows(x,depY,WAR_ORDER);return;}
         int depCost=g.storageBuildCost();
         skin.drawInsetSlot(batch,h,x-4,depY-3,360,BUILD_STEP-4);
         icon(art.stores[1],x+4,depY,36);
@@ -1918,8 +2115,8 @@ public final class MapPreviewApp extends Playfield {
         int depCap=STORAGE_CAPACITY_LVL1*(g.demand.hasBlessing(Blessings.DEEP_VAULTS)?140:100)/100;
         label(t("hud.kapasiteEnYakinLojistik", depCap),x+54,depY+18,SMALL,MUTED);
         Guide.Hint marked=focusedHint==null?openingHint:focusedHint;
-        if(marked!=null && marked.issue()==Guide.Issue.STORAGE)guideGlow(x+274,depY+3,76,30);
-        if(button(depCost+" + "+depCost,x+274,depY+3,76,30,MINT)){
+        if(marked!=null && marked.issue()==Guide.Issue.STORAGE)guideGlow(x+252,depY+3,PRICE_W,30);
+        if(priceButton(depCost,depCost,x+252,depY+3,MINT)){
             if(!g.canAffordBlueprint(depCost,depCost))
                 flash(t("hud.serbestMermerVeBazalt"));
             else {open(0);placing=PLACE_STORAGE;return;}
@@ -1929,29 +2126,56 @@ public final class MapPreviewApp extends Playfield {
         icon(art.crops[0][2],x+4,gardenY,36);
         label(t("hud.mantarBahcesi"),x+54,gardenY-2,BODY,TEXT);
         label(t("hud.bahceBilgi"),x+54,gardenY+18,SMALL,MUTED);
-        if(button(t("hud.ciz"),x+274,gardenY+3,76,30,MINT)){open(0);placing=PLACE_GARDEN;return;}
-        for(int row=0;row<BUILD_ORDER.length;row++){
-            int t=BUILD_ORDER[row],a=depY+BUILD_STEP*(row+2);
-            boolean locked=t>=2 && g.demand.level()<1;
-            int cost=g.siteBuildCost(t);
+        if(button(t("hud.ciz"),x+252,gardenY+3,PRICE_W,30,MINT)){open(0);placing=PLACE_GARDEN;return;}
+        buildRows(x,depY+2*BUILD_STEP,BUILD_ORDER);
+    }
+
+    private void buildRows(int x,int y,int[] order){
+        Guide.Hint marked=focusedHint==null?openingHint:focusedHint;
+        for(int row=0;row<order.length;row++){
+            int t=order[row],a=y+BUILD_STEP*row;
+            int need=Sites.requiredCycle(t),cost=g.siteBuildCost(t),marble=t==Sites.WALL?0:cost;
+            boolean locked=g.demand.level()<need;
             skin.drawInsetSlot(batch,h,x-4,a-3,360,BUILD_STEP-4);
             icon(art.sites[t],x+4,a,36);
             label(Sites.NAMES[t],x+54,a-2,BODY,TEXT);
             String info=t==Sites.FOUNDRY?t("hud.cevherYakitAlasimCuruf"):Sites.INFO[t];
             label(info,x+54,a+18,SMALL,MUTED);
             if(marked!=null && hintPanel(marked)==BUILD && marked.issue()!=Guide.Issue.STORAGE && t==marked.target())
-                guideGlow(x+274,a+3,76,30);
-            if(button(locked?t("hud.1Sunu"):cost+" + "+cost,x+274,a+3,76,30,locked?MUTED:MINT)){
-                if(locked)flash(t("hud.onceIlkSunuyuTamamla"));
-                else if(!g.canAffordBlueprint(cost,cost))
+                guideGlow(x+252,a+3,PRICE_W,30);
+            if(locked?button(t("hud.nSunu",need),x+252,a+3,PRICE_W,30,MUTED):priceButton(marble,cost,x+252,a+3,MINT)){
+                if(locked)flash(need==1?t("hud.onceIlkSunuyuTamamla"):t("hud.onceNSunu",need));
+                else if(!g.canAffordBlueprint(marble,cost))
                     flash(t("hud.serbestMermerVeBazalt"));
                 else {open(0);placing=t;return;}
             }
         }
     }
 
+    private static final int PRICE_W=98,PRICE_ICON=20;
+    /** Bedeli simgeleriyle yazan inşa düğmesi: 15 (mermer) + 15 (bazalt). Mermer 0 ise yalnızca bazalt yazılır. */
+    private boolean priceButton(int marble,int basalt,int x,int y,int color){
+        boolean pressed=button("",x,y,PRICE_W,30,color);
+        int tone=hover(x,y,PRICE_W,30)?0xfff5dc:color;
+        String first=marble>0?""+marble:"",second=(marble>0?"+ ":"")+basalt;
+        int wide=width(second,SMALL)+PRICE_ICON+1+(marble>0?width(first,SMALL)+PRICE_ICON+4:0),at=x+(PRICE_W-wide)/2;
+        if(marble>0){
+            label(first,at,y+6,SMALL,tone);
+            at+=width(first,SMALL)+1;
+            icon(art.goods[RESOURCE_MARBLE],at,y+5,PRICE_ICON);
+            at+=PRICE_ICON+3;
+        }
+        label(second,at,y+6,SMALL,tone);
+        at+=width(second,SMALL)+1;
+        sprite(art.glow,at-6,y-1,PRICE_ICON+12,PRICE_ICON+12,0xa9bcd8,.55f); // Koyu bazalt koyu düğmede kaybolmasın
+        icon(art.goods[RESOURCE_BASALT],at,y+5,PRICE_ICON);
+        return pressed;
+    }
+
+    private int buildTab;
     private static final int BUILD_STEP=45;
-    private static final int[] BUILD_ORDER={Sites.HOME,Sites.SHRINE,Sites.FOUNDRY,Sites.CUTTER,Sites.DUMP,Sites.STILL,Sites.WORKSHOP,Sites.WEAVER,Sites.BARN};
+    private static final int[] BUILD_ORDER={Sites.HOME,Sites.SHRINE,Sites.FOUNDRY,Sites.CUTTER,Sites.DUMP,Sites.STILL,Sites.WORKSHOP,Sites.WEAVER,Sites.BARN},
+            WAR_ORDER={Sites.SMITHY,Sites.ARMORY,Sites.BARRACKS,Sites.WALL,Sites.TOWER};
 
     private void garden(int x,int y){
         Gardens f=g.gardens;
@@ -2153,12 +2377,12 @@ public final class MapPreviewApp extends Playfield {
     private void chain(int x,int y){
         for(int i=0;i<Sites.CRAFTED.length;i++){
             byte k=Sites.CRAFTED[i];
-            int a=x+(i%9)*42,b=y+(i/9)*40;
+            int a=x+(i%11)*34,b=y+(i/11)*36;
             boolean on=k==chainItem;
-            skin.drawInsetSlot(batch,h,a,b,39,36);
-            if(on)box(a+3,b+32,33,2,GOLD);
-            icon(art.goods[k],a+7,b+4,26);
-            if(hit(a,b,39,36))chainItem=k;
+            skin.drawInsetSlot(batch,h,a,b,32,33);
+            if(on)box(a+3,b+29,26,2,GOLD);
+            icon(art.goods[k],a+4,b+3,24);
+            if(hit(a,b,32,33))chainItem=k;
         }
         label(getResourceDisplayName(chainItem),x,y+86,BODY,GOLD);
         chainRow=0;
@@ -2222,7 +2446,41 @@ public final class MapPreviewApp extends Playfield {
         }
         label(t("hud.filtreAciklama"),x,y+36+((j+1)/2)*FILTER_STEP+3,SMALL,MUTED);
     }
-    private static final int FILTER_STEP=21;
+    private static final int FILTER_STEP=19;
+
+    /** Geliştirici modu kapanınca paneli de kapanır, hız normale döner. */
+    void setDeveloper(boolean on){
+        settings.developer=on;
+        if(on)return;
+        if(panel==DEV)open(0);
+        if(engine.getClock().getSpeedMultiplier()>5)engine.getClock().setSpeedMultiplier(1);
+    }
+    private static final int DEV_SPEED=15;
+    private static final int[] DEV_SKIPS={30,120,300};
+    /** Deneme kısayolları: zaman, malzeme, sunu ve savaş. */
+    private void developer(int x,int y){
+        var clock=engine.getClock();
+        label(t("dev.zaman"),x,y,SMALL,GOLD);
+        boolean fast=clock.getSpeedMultiplier()==DEV_SPEED && !clock.isPaused();
+        if(button(DEV_SPEED+"×",x,y+20,82,30,fast?GOLD:TEXT,fast)){clock.setSpeedMultiplier(fast?1:DEV_SPEED);clock.setPaused(false);}
+        for(int i=0;i<3;i++)if(button(t("dev.atla",formatTime(DEV_SKIPS[i])),x+90+i*90,y+20,82,30,TEXT)){
+            int done=Cheats.skip(g,DEV_SKIPS[i]*20);
+            g.events().clear(); // Atlanan sürenin sesleri ve parıltıları bir anda patlamasın
+            flash(t("dev.atlandi",formatTime(done/20)));
+        }
+        label(t("dev.koloni"),x,y+62,SMALL,GOLD);
+        if(button(t("dev.depo"),x,y+82,172,30,TEXT))Cheats.stock(g,100);
+        if(button(t("dev.insaat"),x+180,y+82,172,30,TEXT))Cheats.finishBuildings(g);
+        if(button(t("dev.yugg"),x,y+118,172,30,TEXT))Cheats.addYuggs(g,5);
+        if(button(t("dev.iyilestir"),x+180,y+118,172,30,TEXT))Cheats.heal(g);
+        label(t("dev.sunu"),x,y+160,SMALL,GOLD);
+        if(button(t("dev.sunuTamam"),x,y+180,172,30,MINT))Cheats.finishOffering(g);
+        if(button(t("dev.sureBitir"),x+180,y+180,172,30,RED))Cheats.endPatience(g);
+        label(t("dev.savas"),x,y+222,SMALL,GOLD);
+        for(byte k=Army.GUARD;k<=Army.THROWER;k++)if(button("+5 "+Army.NAMES[k],x+(k-1)*180,y+242,172,30,TEXT))Cheats.addSoldiers(g,k,5);
+        for(byte k=0;k<3;k++)if(button(Siege.NAMES[k],x+k*120,y+278,112,30,RED))Cheats.summon(g,k);
+        if(button(t("dev.canavarYen"),x,y+314,352,30,MINT))Cheats.slay(g);
+    }
 
     private static String beams(int n){return n==0?"":t("hud.kiris",n);}
 
@@ -2302,7 +2560,7 @@ public final class MapPreviewApp extends Playfield {
                 }
                 demolishY=y+312;
             }else{
-                if(t==Sites.WORKSHOP)label(t("hud.tamponAB", s.inA[selected], s.inB[selected], s.outBuf[selected]),x+117,y+124,SMALL,GOLD);
+                if(t==Sites.WORKSHOP || Sites.isMilitary(t))label(t("hud.tamponAB", s.inA[selected], s.inB[selected], s.outBuf[selected]),x+117,y+124,SMALL,GOLD);
                 else label(t("hud.tamponGirdiCikti", s.inA[selected], s.outBuf[selected]),x+117,y+124,SMALL,GOLD);
                 if(t==Sites.WORKSHOP)for(int r=0;r<Sites.WORKSHOP_RECIPES.length;r++){
                     byte rec=Sites.WORKSHOP_RECIPES[r];
@@ -2317,6 +2575,11 @@ public final class MapPreviewApp extends Playfield {
                     }
                     label(t("hud.posaBirikti",s.pulpAt(selected)),x,y+202,SMALL,MUTED);
                 }
+                if(Sites.isMilitary(t)){
+                    byte[] recipes=t==Sites.SMITHY?Sites.SMITHY_RECIPES:Sites.ARMORY_RECIPES;
+                    for(int r=0;r<recipes.length;r++)if(button(getResourceDisplayName(recipes[r]),x+r*179,y+165,173,30,recipes[r]==prod?GOLD:MUTED,recipes[r]==prod)
+                            && recipes[r]!=prod && !noRoom(s.productSpaceNeeded(selected)))s.setProduct(g,selected,recipes[r]);
+                }
                 if(t==Sites.STILL){
                     int j=0;
                     for(byte k:Sites.POTIONS){
@@ -2330,6 +2593,16 @@ public final class MapPreviewApp extends Playfield {
             }
             siteRules(x,demolishY,selected);
             demolishY+=42;
+        }else if(t==Sites.BARRACKS){
+            barracks(x,y);
+            demolishY=y+262;
+        }else if(t==Sites.WALL || t==Sites.TOWER){
+            int full=Siege.buildingHp(g,s.x[selected],s.y[selected]);
+            label(t("hud.dayaniklilik",full-g.siege.damageAt(g,s.x[selected],s.y[selected]),full),x,y+85,BODY,MINT);
+            if(t==Sites.TOWER){
+                int left=s.inA[selected],stock=g.store.getTotalStoredAcrossAll(ITEM_CIDA);
+                label(t("hud.kuleCida",left,stock),x,y+112,SMALL,left+stock==0?RED:TEXT);
+            }
         }else if(t==Sites.DUMP)label(t("hud.toplamCuruf", s.waste),x,y+85,BODY,GOLD);
         else label(t==Sites.HOME?t("hud.yatak", g.beds()):t("hud.itaat2", g.obedience),x,y+85,BODY,MINT);
         if(t==Sites.SHRINE){
@@ -2342,9 +2615,16 @@ public final class MapPreviewApp extends Playfield {
                 }
             }else label(t("hud.maksimumSeviyeS", Sites.FOUNDRY_MAX_LEVEL),x,y+130,SMALL,MINT);
         }
-        if(t==Sites.HOME)upgradeButton(x,y+124);
+        if(t==Sites.HOME){
+            upgradeButton(x,y+124);
+            int birth=Growth.birthRate(g),migration=Growth.migrationRate(g);
+            label(t("hud.dogumHizi",perMinute(birth),Growth.yuggsPerBirth(g),Growth.variety(g)),x,y+164,SMALL,birth>0?MINT:MUTED);
+            label(t("hud.gocHizi",perMinute(migration),Growth.MIGRATION_OBEDIENCE),x,y+184,SMALL,migration>0?MINT:MUTED);
+        }
         demolishButton(x,demolishY);
     }
+
+    private static String perMinute(int percent){return percent%100==0?""+percent/100:percent/100+(Lang.code().equals("tr")?",":".")+percent%100/10;}
 
     /** Kumaş ve kitin isteyen yükseltmeler: bedeli yapının kendisi söyler. */
     private void upgradeButton(int x,int y){
@@ -2362,6 +2642,30 @@ public final class MapPreviewApp extends Playfield {
             if(s.upgrade(g,selected))audio.playUi(SoundSystem.SFX_BUILD);
             else flash(t("hud.gerekli",need));
         }
+    }
+
+    private void barracks(int x,int y){
+        Army a=g.army;
+        label(t("hud.orduDurumu",a.count(g,Army.GUARD),a.count(g,Army.THROWER),a.trainees(g,0)),x,y+78,SMALL,BLUE);
+        for(byte k=Army.GUARD;k<=Army.THROWER;k++){
+            int b=y+102+(k-1)*60,weapon=g.store.getTotalStoredAcrossAll(Army.WEAPON[k]),armor=g.store.getTotalStoredAcrossAll(Army.ARMOR[k]);
+            skin.drawInsetSlot(batch,h,x-4,b-3,360,54);
+            icon(art.soldiers[k-1][1][1],x-14,b-21,70);
+            label(Army.NAMES[k],x+50,b,BODY,TEXT);
+            icon(art.goods[Army.WEAPON[k]],x+50,b+24,22);
+            label(""+weapon,x+75,b+26,SMALL,weapon>0?MINT:RED);
+            icon(art.goods[Army.ARMOR[k]],x+106,b+24,22);
+            label(""+armor,x+131,b+26,SMALL,armor>0?MINT:RED);
+            label(t("hud.saniye",Army.TRAINING_TICKS[k]/20),x+164,b+26,SMALL,MUTED);
+            if(button("–",x+222,b+10,32,28,TEXT))a.enqueue(g,k,-1);
+            skin.drawCounterWell(batch,h,x+256,b+10,58,28);
+            center(""+a.queued(k),x+285,b+14,BODY,TEXT);
+            if(button("+",x+316,b+10,32,28,TEXT)){
+                if(!a.enqueue(g,k,1) && a.queued(k)<Army.QUEUE_MAX)flash(t("hud.donanimGerekli",getResourceDisplayName(Army.WEAPON[k]),getResourceDisplayName(Army.ARMOR[k])));
+                else if(g.people.getJobCount(JOB_IDLE)==0)flash(t("hud.bostaYuggYok"));
+            }
+        }
+        if(button(t("hud.orduyuSec",keyHint(Settings.ARMY)),x,y+224,352,30,MINT)){g.army.clearSelection();selectArmy();}
     }
 
     private void barn(int x,int y){
@@ -2408,10 +2712,11 @@ public final class MapPreviewApp extends Playfield {
     private void demolishButton(int x,int demolishY){
         Sites s=g.sites;
         int t=s.type[selected],refund=s.demolishRefund(g,selected);
-        if(button(t("hud.yapiyiYikMermerBazalt", refund),x,demolishY,352,34,RED)){
+        boolean wall=t==Sites.WALL;
+        if(button(t(wall?"hud.suruYik":"hud.yapiyiYikMermerBazalt", refund),x,demolishY,352,34,RED)){
             if(!noRoom(s.demolishSpaceNeeded(g,selected)) && s.demolish(g,selected)){
                 audio.playUi(SoundSystem.SFX_STONE);
-                flash(t("hud.yikildiMermerVeBazalt", Sites.NAMES[t], refund));
+                flash(t(wall?"hud.surYikildi":"hud.yikildiMermerVeBazalt", Sites.NAMES[t], refund));
                 open(0);
             }
         }
@@ -2510,12 +2815,13 @@ public final class MapPreviewApp extends Playfield {
                 t("hud.03DerinMadenler"),t("hud.ileMagarayiBulTunele", settings.keyName(Settings.CAVE)),
                 t("hud.komurS2KalayS3"),
                 t("hud.depoyaTasimakIcinMaden2"),
-                t("hud.04Harita"),t("hud.kameraTekerlekYakinlastir", keyHint(Settings.UP), keyHint(Settings.LEFT), keyHint(Settings.DOWN), settings.keyName(Settings.RIGHT)),
+                t("hud.04Ordu"),t("hud.orduRehberi"),t("hud.orduEmri", settings.keyName(Settings.ARMY)),
+                t("hud.05Harita"),t("hud.kameraTekerlekYakinlastir", keyHint(Settings.UP), keyHint(Settings.LEFT), keyHint(Settings.DOWN), settings.keyName(Settings.RIGHT)),
                 t("hud.makroKatmanIzgaraOlay", settings.keyName(Settings.MACRO), settings.keyName(Settings.LAYER), settings.keyName(Settings.GRID), settings.keyName(Settings.LOG)),
                 t("hud.yeniBolgeDuraklatKaydet", settings.keyName(Settings.NEW_CAVE), settings.keyName(Settings.PAUSE), settings.keyName(Settings.SAVE))};
         for(int i=0;i<lines.length;i++){
             boolean header=lines[i].startsWith("0");
-            label(lines[i],x,y+40+i*26,header?BODY:SMALL,header?GOLD:TEXT);
+            label(lines[i],x,y+40+i*24,header?BODY:SMALL,header?GOLD:TEXT);
         }
     }
 }
