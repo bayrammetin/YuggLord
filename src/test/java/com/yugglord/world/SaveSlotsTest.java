@@ -2,6 +2,7 @@ package com.yugglord.world;
 
 import java.io.*;
 import java.nio.file.*;
+import java.util.Arrays;
 import java.util.Random;
 
 /** Kayıt yuvaları, eski biçimler ve bozuk dosyalar. */
@@ -123,6 +124,24 @@ public class SaveSlotsTest {
         check(slots.load(SaveSlots.PREVIOUS).seed == 11L, "Bozuk otomatik kayıt sağlam önceki kaydı silmemeli");
     }
 
+    private static void sameWorldCodeKeepsSeparateColonies(Path dir) throws IOException {
+        SaveSlots slots = new SaveSlots(dir.resolve("same-map/colony.dat"));
+        Game first = Game.withWorldCode(0, 0L, Game.NORMAL);
+        first.tick();
+        slots.autosave(first);
+        slots.beginSession();
+        Game second = Game.withWorldCode(0, 0L, Game.NORMAL);
+        slots.autosave(second);
+        check(slots.load(SaveSlots.PREVIOUS).time == 1 && slots.load(SaveSlots.AUTO).time == 0,
+                "A new colony on the same map preserves the old autosave");
+
+        slots.beginSession();
+        Game resumed = slots.load(SaveSlots.AUTO);
+        check("0".equals(resumed.worldCode()), "Code zero survives a save round trip");
+        slots.autosave(resumed);
+        check(slots.load(SaveSlots.PREVIOUS).time == 1, "Continuing the same colony leaves the previous autosave intact");
+    }
+
     private static void oldFolderIsImported(Path dir) throws IOException {
         Path old = dir.resolve("eski/saves"), now = dir.resolve("yeni2/saves");
         SaveSlots.importFrom(old, now);
@@ -147,8 +166,23 @@ public class SaveSlotsTest {
             maps.add(java.util.Arrays.hashCode(g.world.getChunk(0, 0).terrainTypes));
         }
         check(maps.size() == 20, "Her yeni oyunun haritası farklı olmalı: " + maps.size());
-        check(java.util.Arrays.equals(new Game(0, 5L).world.getChunk(0, 0).terrainTypes, new Game(2, 5L).world.getChunk(0, 0).terrainTypes),
-                "Aynı tohum aynı haritayı vermeli");
+    }
+
+    private static void worldCodeReproducesStartingRegion() {
+        check(Game.withWorldCode(0, 1L, Game.NORMAL) == null, "A code with too few starting resources is rejected");
+        for (long code : new long[]{Game.DEFAULT_SEED, 2L, -1L, 0L, Long.MIN_VALUE, Long.MAX_VALUE}) {
+            Game first = Game.withWorldCode(0, code, Game.NORMAL);
+            check(first != null, "World code has a fair start: " + code);
+            long sharedCode = Long.parseLong(first.worldCode());
+            Game second = Game.withWorldCode(2, sharedCode, Game.HARD);
+            check(sharedCode == code && second != null, "Shared world code reopens the starting region: " + code);
+            Chunk a = first.world.getChunk(0, 0), b = second.world.getChunk(0, 0);
+            check(Arrays.equals(a.terrainTypes, b.terrainTypes)
+                    && Arrays.equals(a.surfaceResourceTypes, b.surfaceResourceTypes)
+                    && Arrays.equals(a.surfaceResourceAmounts, b.surfaceResourceAmounts), "Same terrain and resources: " + code);
+            check(a.getCaveCount() == 1 && b.getCaveCount() == 1 && a.getCaveTileIndex(0) == b.getCaveTileIndex(0),
+                    "Same starting cave: " + code);
+        }
     }
 
     public static void main(String[] args) throws IOException {
@@ -159,8 +193,10 @@ public class SaveSlotsTest {
             corruptFilesNeverCrash(dir);
             autosaveTiming();
             autosaveKeepsPreviousColony(dir);
+            sameWorldCodeKeepsSeparateColonies(dir);
             oldFolderIsImported(dir);
             newGamesDiffer();
+            worldCodeReproducesStartingRegion();
         } finally {
             try (var files = Files.walk(dir)) {
                 files.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());

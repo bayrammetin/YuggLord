@@ -178,6 +178,25 @@ public final class MapPreviewApp extends Playfield {
             }
         });
         Gdx.input.setInputProcessor(new InputAdapter(){
+            @Override public boolean keyDown(int code){
+                if(!editingWorldCode())return false;
+                if(code==V && (held(CONTROL_LEFT) || held(CONTROL_RIGHT) || held(SYM))){
+                    String pasted=Gdx.app.getClipboard().getContents();
+                    if(pasted!=null){
+                        String value=pasted.strip();
+                        setWorldCode(value.substring(0,Math.min(value.length(),WORLD_CODE_LENGTH+1)));
+                    }
+                    return true;
+                }
+                return false;
+            }
+            @Override public boolean keyTyped(char c){
+                if(!editingWorldCode())return false;
+                if(c=='\b' && !worldCode.isEmpty())setWorldCode(worldCode.substring(0,worldCode.length()-1));
+                else if(worldCode.length()<WORLD_CODE_LENGTH && (c>='0' && c<='9' || worldCode.isEmpty() && (c=='-' || c=='+')))
+                    setWorldCode(worldCode+c);
+                return true;
+            }
             @Override public boolean scrolled(float x,float y){
                 if(!introActive && !halted() && !win && !g.gameOver && !g.demand.hasPendingBlessingChoice())zoom(tile*(float)Math.pow(1.18,-y));
                 return true;
@@ -357,7 +376,11 @@ public final class MapPreviewApp extends Playfield {
         }catch(IOException e){flash(t("hud.kayitOkunamadi"));e.printStackTrace();}
     }
 
-    void openLordSelection(){menu=true;}
+    void openLordSelection(){
+        menu=true;
+        worldCodeFocused=false;
+        setWorldCode("");
+    }
     void leaveToMainMenu(){
         resume=false;
         menu=true;
@@ -624,7 +647,7 @@ public final class MapPreviewApp extends Playfield {
                 int act=intro.pollAction();
                 if(act==IntroScreen.ACTION_NEW_GAME){
                     leaveIntro();
-                    menu=true;
+                    openLordSelection();
                 }else if(act==IntroScreen.ACTION_SETTINGS){
                     leaveIntro();
                     menu=true;
@@ -998,42 +1021,94 @@ public final class MapPreviewApp extends Playfield {
 
     private static final byte[] DIFFICULTY_ORDER={Game.PEACEFUL,Game.NORMAL,Game.HARD};
     private static final String[] DIFFICULTY_NOTES=Lang.list("hud.normalNotu","hud.bariscilNotu","hud.zorNotu");
+    private static final int WORLD_CODE_LENGTH=20;
     private byte difficulty=Game.NORMAL;
+    private boolean worldCodeFocused;
+    private String worldCode="",worldCodeError="";
 
     private void selection(){
         fill(0,0,w,h,0x06080d,.90f);
-        int mid=w/2,top=Math.max(16,h/2-332);
+        int mid=w/2,top=Math.max(16,h/2-340);
         sprite(art.glow,mid-560,top-200,1120,620,0x8a6534,.22f);
-        sprite(skin.logo,mid-105+2,top+3,210,122,0x040508,.65f);
-        sprite(skin.logo,mid-105,top,210,122,0xffffff,1f);
-        center(t("hud.kADI"),mid,top+132,SMALL,GOLD);
-        box(mid-232,top+141,94,1,RIM);
-        box(mid+138,top+141,94,1,RIM);
+        sprite(skin.logo,mid-88+2,top+3,176,102,0x040508,.65f);
+        sprite(skin.logo,mid-88,top,176,102,0xffffff,1f);
+        center(t("hud.kADI"),mid,top+106,SMALL,GOLD);
+        box(mid-232,top+115,94,1,RIM);
+        box(mid+138,top+115,94,1,RIM);
+        drawWorldCode(mid,top+565);
         int[] color={RED,GOLD,RITUAL};
         String[] notes={t("hud.bakirVeSavasMetalleri"),t("hud.mermerVeBazaltBloklar"),t("hud.mantarLikoruVeKurbanlar")};
         for(int i=0;i<3;i++){
-            int x=mid-471+i*322,y=top+162;
-            boolean hot=hover(x,y,298,392);
-            card(x,y,298,392);
-            skin.drawPortraitFrame(batch,h,x+16,y+14,266,art.lords[i]);
-            box(x+16,y+284,266,2,color[i]);
-            center(DivineDemand.NAMES[i],x+149,y+292,HEADER,color[i]);
-            center(DivineDemand.TITLES[i],x+149,y+322,BODY,TEXT);
-            center(notes[i],x+149,y+346,SMALL,MUTED);
-            center(DivineDemand.SHORT_TRAITS[i],x+149,y+367,SMALL,color[i]);
-            if(hot)skin.drawPanelGlowFrame(batch,h,x,y,298,392,color[i]);
-            int lord=i;
-            if(hit(x,y,298,392))overlay.guard(()->start(Game.random(lord,difficulty)));
+            int x=mid-471+i*322,y=top+126;
+            boolean hot=hover(x,y,298,366);
+            card(x,y,298,366);
+            skin.drawPortraitFrame(batch,h,x+27,y+12,244,art.lords[i]);
+            box(x+27,y+260,244,2,color[i]);
+            center(DivineDemand.NAMES[i],x+149,y+267,HEADER,color[i]);
+            center(DivineDemand.TITLES[i],x+149,y+297,BODY,TEXT);
+            center(notes[i],x+149,y+321,SMALL,MUTED);
+            center(DivineDemand.SHORT_TRAITS[i],x+149,y+342,SMALL,color[i]);
+            if(hot)skin.drawPanelGlowFrame(batch,h,x,y,298,366,color[i]);
+            if(hit(x,y,298,366))startSelectedWorld(i);
         }
         for(int k=0;k<DIFFICULTY_ORDER.length;k++){
             byte d=DIFFICULTY_ORDER[k];
             int tone=d==Game.PEACEFUL?MINT:d==Game.HARD?RED:GOLD;
-            if(button(Game.DIFFICULTIES[d],mid-246+k*166,top+562,160,30,d==difficulty?tone:MUTED,d==difficulty))difficulty=d;
+            if(button(Game.DIFFICULTIES[d],mid-246+k*166,top+501,160,30,d==difficulty?tone:MUTED,d==difficulty))difficulty=d;
         }
-        center(DIFFICULTY_NOTES[difficulty],mid,top+598,SMALL,TEXT);
+        center(DIFFICULTY_NOTES[difficulty],mid,top+538,SMALL,TEXT);
+        if(!worldCodeError.isEmpty())center(worldCodeError,mid,top+603,SMALL,RED);
         boolean esc=!overlay.isOpen() && escape();
-        if(resume && (menuButton(t("hud.oyunaDon"),mid-105,top+622,210,40)||esc))menu=false;
-        else if(!resume && intro!=null && (menuButton(t("hud.anaMenu"),mid-105,top+622,210,40)||esc))returnToIntroMenu();
+        if(worldCodeFocused && (esc || key(ENTER) || key(NUMPAD_ENTER))){
+            worldCodeFocused=false;
+            esc=false;
+        }
+        if(resume && (menuButton(t("hud.oyunaDon"),mid-105,top+630,210,40)||esc))menu=false;
+        else if(!resume && intro!=null && (menuButton(t("hud.anaMenu"),mid-105,top+630,210,40)||esc))returnToIntroMenu();
+    }
+
+    private boolean editingWorldCode(){return worldCodeFocused && menu && !introActive && !overlay.isOpen();}
+
+    private void setWorldCode(String value){
+        worldCode=value;
+        worldCodeError="";
+    }
+
+    private void drawWorldCode(int mid,int y){
+        int x=mid-290,field=x+110,fieldW=234;
+        if(clicked && !hover(field,y,fieldW,32))worldCodeFocused=false;
+        if(hit(field,y,fieldW,32))worldCodeFocused=true;
+        label(t("menu.dunyaKodu"),x,y+7,SMALL,GOLD);
+        skin.drawInsetSlot(batch,h,field,y,fieldW,32);
+        if(worldCodeFocused)frame(field,y,fieldW,32,GOLD);
+        String shown=truncateToWidth(worldCode.isEmpty()?t("menu.kodGir"):worldCode,SMALL,fieldW-22);
+        label(shown,field+10,y+7,SMALL,worldCode.isEmpty()?MUTED:TEXT);
+        if(worldCodeFocused && (int)(animTime*2)%2==0){
+            int caret=worldCode.isEmpty()?field+8:field+11+width(shown,SMALL);
+            box(caret,y+7,1,18,GOLD);
+        }
+        String classic=Long.toString(Game.DEFAULT_SEED);
+        if(button(t("menu.klasikHarita"),x+352,y,106,32,GOLD,classic.equals(worldCode)))setWorldCode(classic);
+        if(button(t("menu.rastgeleHarita"),x+466,y,114,32,GOLD,worldCode.isEmpty()))setWorldCode("");
+    }
+
+    private void startSelectedWorld(int lord){
+        byte mode=difficulty;
+        if(worldCode.isEmpty()){
+            overlay.guard(()->start(Game.random(lord,mode)));
+            return;
+        }
+        long code;
+        try{
+            if(!worldCode.matches("[+-]?[0-9]{1,19}"))throw new NumberFormatException();
+            code=Long.parseLong(worldCode);
+        }catch(NumberFormatException e){
+            worldCodeError=t("menu.dunyaKoduGecersiz");
+            return;
+        }
+        Game next=Game.withWorldCode(lord,code,mode);
+        if(next==null)worldCodeError=t("menu.dunyaKoduKaynakYok");
+        else overlay.guard(()->start(next));
     }
 
     private void victory(){
@@ -1124,7 +1199,7 @@ public final class MapPreviewApp extends Playfield {
             start(Game.random(g.demand.lord,g.difficulty));
         if(button(t("hud.lordSec"),x-150,y+150,144,36,MINT)){
             resume=false;
-            menu=true;
+            openLordSelection();
         }
         if(button(t("hud.kayitYukle"),x+6,y+150,144,36,BLUE))overlay.openLoad(GameMenu.CLOSED);
     }

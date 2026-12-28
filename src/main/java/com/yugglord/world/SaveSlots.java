@@ -64,6 +64,9 @@ public final class SaveSlots {
     private static boolean holdsSameColony(Path file, Game game) {
         try {
             Game old = GameSave.read(file);
+            if (old.colonyId != null || game.colonyId != null) {
+                return old.colonyId != null && old.colonyId.equals(game.colonyId);
+            }
             // Tohumu olmayan eski kayıtlarda koloni ancak Lord ve süreden tahmin edilir
             return old.seed == game.seed && old.demand.lord == game.demand.lord && (game.seed != 0 || old.time <= game.time);
         } catch (IOException | RuntimeException e) { // Sağlaması olmayan eski biçimde bozuk nesne okunmuş olabilir

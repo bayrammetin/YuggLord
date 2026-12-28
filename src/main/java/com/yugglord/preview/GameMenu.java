@@ -1,6 +1,7 @@
 package com.yugglord.preview;
 
 import static com.yugglord.core.Lang.t;
+import com.badlogic.gdx.Gdx;
 import com.yugglord.core.Lang;
 import static com.yugglord.preview.Art.*;
 import static com.yugglord.preview.Playfield.*;
@@ -32,6 +33,7 @@ final class GameMenu {
     private String keyNote = "";
     private int armed = SaveSlots.NONE;
     private Runnable pending;
+    private boolean worldCodeCopied;
 
     GameMenu(MapPreviewApp app) {
         this.app = app;
@@ -49,6 +51,7 @@ final class GameMenu {
 
     void openPause() {
         close();
+        worldCodeCopied = false;
         screen = PAUSE;
     }
 
@@ -143,7 +146,8 @@ final class GameMenu {
     }
 
     private void pause() {
-        int cw = 340, ch = 412, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
+        String code = app.g.worldCode();
+        int cw = 340, ch = code == null ? 412 : 470, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
         app.card(x, y, cw, ch);
         app.center(t("menu.oyunDuraklatildi"), app.w / 2, y + 20, HEADER, GOLD);
         app.skin.drawDivider(app.batch, app.h, x + 24, y + 58, cw - 48);
@@ -157,6 +161,16 @@ final class GameMenu {
             app.openLordSelection();
         } else if (app.menuButton(t("menu.anaMenu"), bx, by + 230, bw, 40)) guard(app::leaveToMainMenu);
         else if (app.menuButton(t("menu.oyundanCik"), bx, by + 276, bw, 40)) guard(app::quit);
+        if (code != null) {
+            int row = y + 406;
+            app.skin.drawInsetSlot(app.batch, app.h, x + 18, row, cw - 36, 46);
+            app.label(t("menu.dunyaKodu"), x + 30, row + 5, SMALL, MUTED);
+            app.label(code, x + 30, row + 23, SMALL, TEXT);
+            if (app.button(t(worldCodeCopied ? "menu.kodKopyalandi" : "menu.kodKopyala"), x + 222, row + 7, 90, 32, MINT)) {
+                Gdx.app.getClipboard().setContents(code);
+                worldCodeCopied = true;
+            }
+        }
     }
 
     private void settings() {

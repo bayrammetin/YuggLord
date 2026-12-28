@@ -71,7 +71,9 @@ Geliştirme yapmak veya kaynak koddan derlemek için **JDK 21** ve **Maven** kur
 
 ## İlk sunudan yükselişe
 
-Bir Lord ve bir zorluk seç. Her yeni oyunun haritası farklıdır. **Tab** ile İşçiler panelini açıp **Sunak taşıyıcısı** satırında `+` düğmesine bas. Taşıyıcı eksik malzemeyi depodan alır. Sağdaki panelde kotayı, sabır sayacını ve bir sonraki ödülü izleyebilirsin.
+Yeni oyun ekranında harita varsayılan olarak **Rastgele** seçilir. Sabit başlangıç için **Klasik** düğmesine bas veya **Dünya kodu** alanına başka bir koloniden aldığın kodu gir. `Esc` ile duraklatma menüsünü açıp oynadığın haritanın kodunu kopyalayabilirsin. Aynı kod ilk bölgenin zeminini, yüzey kaynaklarını ve mağarasını yeniden oluşturur.
+
+Bir Lord ve bir zorluk seç. **Tab** ile İşçiler panelini açıp **Sunak taşıyıcısı** satırında `+` düğmesine bas. Taşıyıcı eksik malzemeyi depodan alır. Sağdaki panelde kotayı, sabır sayacını ve bir sonraki ödülü izleyebilirsin.
 
 Başlangıç rehberi, Lord’un istediği ilk işlenmiş ürün sunağa ulaşana kadar sürer. İkinci sunuda bir engel devam ederse ilgili menüyü açan bir ipucu gösterilir. **Atla** rehberi ve otomatik ipuçlarını kapatır.
 

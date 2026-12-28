@@ -148,9 +148,9 @@ Yapı kotasında tamamlanmış her yapı bir, her tapınak iki sayılır, tapın
 
 [GameSave](src/main/java/com/yugglord/world/GameSave.java) önce geçici bir dosya yazar. Dosya sistemi destekliyorsa kaydı atomik olarak değiştirir. Okuma sırasında sınıf, nesne sayısı, dizi uzunluğu, derinlik ve boyut sınırları uygulanır. Dünya, rastgele sayı üreteci, hareket hâlindeki yükler ve işçiler kayda dahildir. Kamera, menü ve hız ayarı uygulama katmanında kalır.
 
-[SaveSlots](src/main/java/com/yugglord/world/SaveSlots.java) üç elle kayıt yuvasını, otomatik kaydı ve bir önceki koloninin otomatik kaydını tutar. Koloniler `Game.seed` ile ayırt edilir. Windows paketinde kayıtlar `%APPDATA%\YuggLord\saves` klasöründedir; oyun açılırken `YuggLord.exe` yanındaki eski `saves` klasöründen eksik dosyalar kopyalanır, var olanların üzerine yazılmaz.
+[SaveSlots](src/main/java/com/yugglord/world/SaveSlots.java) üç elle kayıt yuvasını, otomatik kaydı ve bir önceki koloninin otomatik kaydını tutar. Yeni kolonileri aynı dünya kodunu kullansalar da `Game.colonyId` ayırt eder. Kimlik alanı bulunmayan iki eski kaydı karşılaştırırken mevcut tohum, Lord ve süre denetimi kullanılır. Windows paketinde kayıtlar `%APPDATA%\YuggLord\saves` klasöründedir. Oyun açılırken `YuggLord.exe` yanındaki eski `saves` klasöründen eksik dosyalar kopyalanır.
 
-`Game.random(lord)` her yeni oyunda farklı bir tohum seçer. `WorldGrid.hasFairStart()` sunağın çevresinde dört temel kaynaktan yeterince bulunmayan veya merkezi çoğunlukla kayalık olan haritaları eler. `new Game(lord)` testler ve ekran görüntüleri için sabit haritayı kullanır.
+`Game.random(lord)` yeni oyun için rastgele bir tohum arar. `Game.withWorldCode()` belirtilen tohumu kullanır. Her ikisi de `WorldGrid.hasFairStart()` ile başlangıç kaynaklarını ve sunağın çevresindeki kayalık oranını denetler. Klasik harita ve `new Game(lord)` sabit `421337` tohumunu kullanır.
 
 Yıkım, tarif değişimi ve harabe ödülü depolara tamamen sığmıyorsa işlem yapılmaz ve oyuncuya gereken yer söylenir. Kan Mucizesi sırasında sabır yarı hızda azalır.
 

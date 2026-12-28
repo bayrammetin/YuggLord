@@ -175,8 +175,8 @@ public class CampaignTest {
     }
 
     // Realistic colony bot: no free resources, instant deliveries or debug unlocks.
-    private static void campaign(int lord, BalanceReport report) {
-        Game g=new Game(lord);
+    private static void campaign(Game g, BalanceReport report) {
+        int lord = g.demand.lord;
         check(!g.sites.build(g,Sites.STILL,31,34),"Locked technology");
         initial(g);
         byte firstBlessing = pickBotBlessing(g, lord);
@@ -1886,8 +1886,20 @@ public class CampaignTest {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length > 1 && args[0].equals("--world-codes")) {
+            for (int i = 1; i < args.length; i++) {
+                long code = Long.parseLong(args[i]);
+                System.out.println("World code " + code);
+                for (int lord = 0; lord < DivineDemand.NAMES.length; lord++) {
+                    Game g = Game.withWorldCode(lord, code, Game.NORMAL);
+                    check(g != null, "Playable start for world code " + code);
+                    campaign(g, null);
+                }
+            }
+            return;
+        }
         boolean balanceReport = args.length == 1 && args[0].equals("--balance-report");
-        for(int i=0;i<3;i++)campaign(i, balanceReport ? new BalanceReport() : null);
+        for(int i=0;i<3;i++)campaign(new Game(i), balanceReport ? new BalanceReport() : null);
         if (balanceReport) return;
         productionAndSave();
         workshopAndHazard();

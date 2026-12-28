@@ -9,10 +9,12 @@ import static com.yugglord.world.TileConstants.*;
 /** Complete state of one colony. No rendering or wall-clock dependencies. */
 public final class Game implements Serializable {
     private static final long serialVersionUID = 1L;
-    /** Testlerin ve ekran görüntülerinin kullandığı sabit harita. */
+    /** Klasik başlangıç haritası. */
     public static final long DEFAULT_SEED = 421337L;
-    /** Haritayı ve olay sırasını belirler, koloniyi kayıtlarda ayırt eder. Eski kayıtlarda 0'dır. */
+    /** Harita ve simülasyon rastgeleliğinin başlangıç değeri. Eski kayıtlarda 0 olabilir. */
     public final long seed;
+    /** Aynı dünya koduyla açılan yeni koloniler de ayrı otomatik kayıtlar alır. */
+    final String colonyId = java.util.UUID.randomUUID().toString();
     public final Random rng;
     public final WorldGrid world = new WorldGrid();
     public final StorageManager store = new StorageManager();
@@ -591,10 +593,21 @@ public final class Game implements Serializable {
     public static Game random(int lord, byte difficulty) {
         Random seeds = new Random();
         for (int i = 0; i < 200; i++) {
-            Game g = new Game(lord, seeds.nextLong(), difficulty);
-            if (g.world.hasFairStart()) return g;
+            Game g = withWorldCode(lord, seeds.nextLong(), difficulty);
+            if (g != null) return g;
         }
         return new Game(lord, DEFAULT_SEED, difficulty);
+    }
+
+    /** Verilen tohum yeterli başlangıç kaynaklarına sahip değilse null döner. */
+    public static Game withWorldCode(int lord, long code, byte difficulty) {
+        Game g = new Game(lord, code, difficulty);
+        return g.world.hasFairStart() ? g : null;
+    }
+
+    /** Eski, tohumsuz kayıtlar paylaşılabilir bir dünya kodu içermez. */
+    public String worldCode() {
+        return seed == 0 && colonyId == null ? null : Long.toString(seed);
     }
 
     public Game(int lord) {
