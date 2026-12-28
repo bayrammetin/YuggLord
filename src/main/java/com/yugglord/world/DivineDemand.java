@@ -19,13 +19,16 @@ public final class DivineDemand implements java.io.Serializable {
     public static final String[] TRAITS = Lang.list(
         "lord.dokumMadenHizli2",
         "lord.itaatVeBarinmaDevasa",
-        "lord.mantarIksirKanMucizesi"
+        "lord.mantarIksirBolluk"
     );
     public static final String[] SHORT_TRAITS = Lang.list(
         "lord.hizliDokumMaden2",
         "lord.barinmaItaatBuyukYapi",
-        "lord.kanMucizesiKritikKorku"
+        "lord.bolHasatKritikKorku"
     );
+    /** Tamamlanan her sununun kalıcı lord bonusu, yüzde olarak. */
+    public static final int SOLDIER_BONUS = 5, STURDY_BONUS = 10, CRAFT_BONUS = 3, FOOD_BONUS = 8;
+    public static final String[] BONUSES = Lang.list("lord.herSunuAsker", "lord.herSunuYapi", "lord.herSunuYiyecek");
     public static final String[] GIFTS = Lang.list("", "lord.islemeVeTarim", "lord.genisLojistik",
             "lord.derinOcaklar", "lord.ciftHasat", "lord.gucluTasiyicilar", "", "", "", "lord.yukselis");
     public static final String[] BASE_UNLOCKS = Lang.list("", "lord.islemeVeTarim", "",
@@ -203,10 +206,6 @@ public final class DivineDemand implements java.io.Serializable {
         };
     }
 
-    public static String miracleQuote() {
-        return t("lord.kanDokulduSporlarParladi");
-    }
-
     public static int patienceDurationForLevel(int level) {
         return switch (Math.max(0, Math.min(level, 8))) {
             case 0 -> 3600;   // 3:00
@@ -370,6 +369,25 @@ public final class DivineDemand implements java.io.Serializable {
     }
 
     public int level() { return altar.getCompletedDemandCycles(); }
+
+    private int bonus(int owner, int perOffering) { return lord == owner ? perOffering * level() : 0; }
+
+    /** Korhan: askerlerin canı ve hasarı. */
+    public int soldierBonus() { return bonus(LORD_KORHAN, SOLDIER_BONUS); }
+    /** Taşata: yapıların dayanıklılığı ve üretim hızı. */
+    public int sturdyBonus() { return bonus(LORD_TASATA, STURDY_BONUS); }
+    public int craftBonus() { return bonus(LORD_TASATA, CRAFT_BONUS); }
+    /** Morya: mantar, et ve likör. */
+    public int foodBonus() { return bonus(LORD_MORYA, FOOD_BONUS); }
+
+    /** Şimdiye dek birikmiş lord bonusunun metni. */
+    public String bonusLabel() {
+        return switch (lord) {
+            case LORD_KORHAN -> t("lord.askerGuclu", soldierBonus());
+            case LORD_TASATA -> t("lord.yapiSaglam", sturdyBonus(), craftBonus());
+            default -> t("lord.yiyecekBol", foodBonus());
+        };
+    }
 
     /** Son sunu da verildi: Lord artık bir şey istemez, sunu paneli kapanır. */
     public boolean finished() { return level() >= ASCENSION; }

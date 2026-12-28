@@ -904,7 +904,6 @@ public final class MapPreviewApp extends Playfield {
         box(mid-232,top+141,94,1,RIM);
         box(mid+138,top+141,94,1,RIM);
         int[] color={RED,GOLD,RITUAL};
-        String[] notes={t("hud.bakirVeSavasMetalleri"),t("hud.mermerVeBazaltBloklar"),t("hud.mantarLikoruVeKurbanlar")};
         for(int i=0;i<3;i++){
             int x=mid-471+i*322,y=top+162;
             boolean hot=hover(x,y,298,392);
@@ -913,7 +912,7 @@ public final class MapPreviewApp extends Playfield {
             box(x+16,y+284,266,2,color[i]);
             center(DivineDemand.NAMES[i],x+149,y+292,HEADER,color[i]);
             center(DivineDemand.TITLES[i],x+149,y+322,BODY,TEXT);
-            center(notes[i],x+149,y+346,SMALL,MUTED);
+            center(DivineDemand.BONUSES[i],x+149,y+346,SMALL,MUTED);
             center(DivineDemand.SHORT_TRAITS[i],x+149,y+367,SMALL,color[i]);
             if(hot)skin.drawPanelGlowFrame(batch,h,x,y,298,392,color[i]);
             int lord=i;
@@ -1490,7 +1489,7 @@ public final class MapPreviewApp extends Playfield {
         CentralAltar altar=g.world.getCentralAltar();
         int rows=0;
         for(int q:d.quota)if(q>0)rows++;
-        boolean showSacBtn=d.sacrifices>0 || d.lord==DivineDemand.LORD_MORYA;
+        boolean showSacBtn=d.sacrifices>0;
         boolean showStruct=d.structureQuota>0;
         boolean showMiracle=g.isMiracleActive();
         int chosenCount=d.getChosenBlessingCount();
@@ -1506,7 +1505,7 @@ public final class MapPreviewApp extends Playfield {
         label(DivineDemand.NAMES[d.lord],x+(compact?72:88),y+(compact?10:14),compact?BODY:HEADER,GOLD);
         label(t("hud.sunu2", (n+1), d.percent()),x+(compact?72:88),y+(compact?36:45),SMALL,TEXT);
         int traitCol=d.lord==DivineDemand.LORD_MORYA?RITUAL:(d.lord==DivineDemand.LORD_KORHAN?RED:GOLD);
-        label(DivineDemand.SHORT_TRAITS[d.lord],x+16,y+(compact?64:82),SMALL,traitCol);
+        label(n>0?d.bonusLabel():DivineDemand.SHORT_TRAITS[d.lord],x+16,y+(compact?64:82),SMALL,traitCol);
         String level=Game.DIFFICULTIES[g.difficulty];
         label(level,x+width-16-width(level,SMALL),y+(compact?36:45),SMALL,g.difficulty==Game.PEACEFUL?MINT:g.difficulty==Game.HARD?RED:MUTED);
         skin.drawDivider(batch,h,x+16,y+(compact?84:104),width-32);
@@ -1519,8 +1518,7 @@ public final class MapPreviewApp extends Playfield {
         bar(x+16,a+(compact?18:22),width-32,overdue?100:pPct,100,pCol);
         a+=compact?30:40;
         if(showMiracle){
-            String mLabel=d.lord==DivineDemand.LORD_MORYA?t("hud.kanMucizesi"):t("hud.ayinCoskusu");
-            label(t("hud.sn", mLabel, g.miracleSecondsLeft()),x+16,a,SMALL,RITUAL);
+            label(t("hud.sn", t("hud.ayinCoskusu"), g.miracleSecondsLeft()),x+16,a,SMALL,RITUAL);
             bar(x+16,a+(compact?16:20),width-32,g.miracleTicks,Math.max(1,g.miracleDurationTicks),RITUAL);
             a+=compact?28:36;
         }
@@ -1557,11 +1555,7 @@ public final class MapPreviewApp extends Playfield {
             a+=compact?30:42;
         }
         if(showSacBtn){
-            String sacText=d.sacrifices>0
-                    ?(t("hud.kurbanSun", altar.getCurrentCycleSacrifices(), d.sacrifices))
-                    :t("hud.kanMucizesi1Kurban");
-            int sacCol=d.sacrifices>0?RED:RITUAL;
-            if(button(sacText,x+16,a,width-32,compact?26:32,sacCol)
+            if(button(t("hud.kurbanSun", altar.getCurrentCycleSacrifices(), d.sacrifices),x+16,a,width-32,compact?26:32,RED)
                     && !g.sacrifice())flash(t("hud.kotaDoluVeyaBosta"));
             a+=compact?34:44;
         }

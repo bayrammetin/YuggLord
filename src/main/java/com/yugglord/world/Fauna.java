@@ -428,7 +428,7 @@ public final class Fauna implements java.io.Serializable {
         if (isBeast(i)) {
             order[i] = ORDER_NONE;
             engaged[i] = false;
-            carcassMeat[i] = (short) beastMeat(g, i);
+            carcassMeat[i] = (short) g.moreFood(beastMeat(g, i));
             carcassHide[i] = (short) beastHide(i);
             respawn[i] = BEAST_RESPAWN;
             g.announce(t("fauna.iriAv", displayName(i), carcassMeat[i], carcassHide[i]));
@@ -682,7 +682,7 @@ public final class Fauna implements java.io.Serializable {
         for (int m = 0; m < mounts; m++) {
             if (barn[m] != b || !penned[m] || !isAdult(m)) continue;
             removeTamed(m);
-            g.sites.outBuf[b] += (short) (g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES) ? SLAUGHTER_MEAT * 3 / 2 : SLAUGHTER_MEAT);
+            g.sites.outBuf[b] += (short) g.moreFood(g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES) ? SLAUGHTER_MEAT * 3 / 2 : SLAUGHTER_MEAT);
             g.sites.inB[b] += SLAUGHTER_CHITIN;
             g.emit(WorldEvents.EVT_HARVEST, g.sites.x[b] + .5f, g.sites.y[b] + .5f, ITEM_MEAT, SLAUGHTER_MEAT, 1);
             return true;

@@ -604,7 +604,7 @@ public final class MineManager implements java.io.Serializable {
                     continue;
                 }
 
-                // İçerideki Yugg sayısı kadar iş ilerlemesi ekle (+Korhan verimi, +Morya Kan Mucizesi, +Derin Matkaplar)
+                // İçerideki Yugg sayısı kadar iş ilerlemesi ekle (+Korhan verimi, +Ayin Coşkusu, +Derin Matkaplar)
                 int workGain = activeInside;
                 if (lord == DivineDemand.LORD_KORHAN) {
                     workGain += Math.max(1, activeInside / 2);

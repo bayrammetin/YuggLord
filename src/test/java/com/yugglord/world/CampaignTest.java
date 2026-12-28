@@ -84,6 +84,31 @@ public class CampaignTest {
         }
     }
 
+    /** Her sunu lordun kendi bonusunu büyütür; öteki lordlarınkini değiştirmez. */
+    private static void lordBonuses() {
+        Game[] games = new Game[3];
+        for (int lord = 0; lord < 3; lord++) {
+            Game g = games[lord] = new Game(lord);
+            check(g.demand.soldierBonus() + g.demand.sturdyBonus() + g.demand.foodBonus() == 0, "Oyun başında bonus yok");
+            for (int n = 0; n < 4; n++) g.world.getCentralAltar().completeCurrentCycle();
+            g.demand.refresh();
+            check(!g.demand.bonusLabel().contains("{"), "Bonus metni dolu");
+        }
+        Game korhan = games[0], tasata = games[1], morya = games[2];
+        check(Army.maxHp(korhan, Army.GUARD) == 168 && Army.damage(korhan, Army.GUARD) == 17
+                && Army.maxHp(tasata, Army.GUARD) == 140 && Army.damage(morya, Army.THROWER) == 11, "Korhan askerleri güçlendirir");
+        for (Game g : games) build(g, Sites.HOME);
+        for (Game g : games) Cheats.finishBuildings(g);
+        check(Siege.buildingHp(tasata, tasata.sites.x[0], tasata.sites.y[0]) == 588
+                && Siege.buildingHp(korhan, korhan.sites.x[0], korhan.sites.y[0]) == 420, "Taşata yapıları sağlamlaştırır");
+        int food = 0, plain = 0;
+        for (int i = 0; i < 100; i++) {
+            food += morya.moreFood(3);
+            plain += korhan.moreFood(3);
+        }
+        check(food == 396 && plain == 300, "Morya yiyeceği yüzdesi kaybolmadan artırır: " + food);
+    }
+
     private static byte pickBotBlessing(Game g, int lord) {
         byte[] preferred = switch (lord) {
             case DivineDemand.LORD_KORHAN -> new byte[]{
@@ -1055,23 +1080,13 @@ public class CampaignTest {
         check(oTasata.obedience > oKorhan.obedience && oKorhan.obedience > oMorya.obedience,
                 "Taşata has highest obedience and Morya suffers sharpest fear penalty");
 
-        // 3) Morya (Ritüel Lordu): mantar/imbik bonusu, gönüllü Kan Mucizesi, korku, sabrın yavaşlaması
+        // 3) Morya (Ritüel Lordu): mantar/imbik bonusu, yiyecek, korku
         Game morya = new Game(DivineDemand.LORD_MORYA);
         check(Gardens.yieldOf(RESOURCE_WILD_MUSHROOM, morya) == 6
                 && Sites.outputCount(Sites.STILL, ITEM_MUSHROOM_LIQUOR, 1, DivineDemand.LORD_MORYA) == 3,
                 "Morya boosts farm mushrooms and still potions");
         check(morya.demand.sacrificesLeft() == 0, "Morya starts with no mandatory sacrifice at cycle 0");
-        int patienceBeforeMiracle = morya.demand.patienceTicks;
-        int fearBeforeMiracle = morya.people.fear[0];
-        check(morya.sacrifice(), "Morya permits voluntary sacrifice for Blood Miracle");
-        check(morya.isMiracleActive() && morya.miracleTicks == Game.MIRACLE_DURATION_TICKS,
-                "Voluntary sacrifice activates 30s Blood Miracle");
-        check(morya.people.fear[0] >= fearBeforeMiracle + 14, "Blood Miracle spreads fear wave");
-        check(morya.hasActiveLordEvent() && morya.eventTitle.equals("Kan Mucizesi"),
-                "Blood Miracle triggers ritual event card");
-        run(morya, 40);
-        check(morya.demand.patienceTicks == patienceBeforeMiracle - 20,
-                "Blood Miracle halves patience countdown");
+        check(!morya.sacrifice() && !morya.isMiracleActive(), "Morya takes no sacrifice she did not ask for");
 
         // 4) Sabır uyarısı ve öfke olay kartları
         morya.miracleTicks = 0;
@@ -1196,22 +1211,20 @@ public class CampaignTest {
         check(mods.demand.maxPatienceTicks == patBefore * 125 / 100 && mods.demand.wrath == 20,
                 "LORD_FAVOR extends patience by 25% and reduces wrath by 20");
 
-        // BLOOD_FRENZY (Korhan -> 20 sn coşku, Morya -> 45 sn / +8 korku)
+        // BLOOD_FRENZY (her lordda 20 sn coşku)
         mods.demand.pendingChoices[0] = Blessings.BLOOD_FRENZY;
         mods.demand.pendingChoiceCount = 1;
         check(mods.chooseBlessing(Blessings.BLOOD_FRENZY), "Select BLOOD_FRENZY on Korhan");
         check(mods.isMiracleActive() && mods.miracleDurationTicks == 400 && mods.miracleTicks == 400,
-                "BLOOD_FRENZY triggers 20s frenzy for non-Morya lords");
+                "BLOOD_FRENZY triggers 20s frenzy on selection");
 
         Game moryaFrenzy = new Game(DivineDemand.LORD_MORYA);
         moryaFrenzy.demand.pendingChoices[0] = Blessings.BLOOD_FRENZY;
         moryaFrenzy.demand.pendingChoiceCount = 1;
-        check(moryaFrenzy.chooseBlessing(Blessings.BLOOD_FRENZY), "Select BLOOD_FRENZY on Morya");
-        int fearBeforeFrenzy = moryaFrenzy.people.fear[0];
-        check(moryaFrenzy.sacrifice(), "Morya voluntary sacrifice with BLOOD_FRENZY");
-        check(moryaFrenzy.miracleDurationTicks == 900 && moryaFrenzy.miracleTicks == 900
-                && moryaFrenzy.people.fear[0] == fearBeforeFrenzy + 8,
-                "Morya BLOOD_FRENZY gives 45s miracle and reduced fear (+8)");
+        int patience = moryaFrenzy.demand.patienceTicks;
+        check(moryaFrenzy.chooseBlessing(Blessings.BLOOD_FRENZY) && moryaFrenzy.miracleTicks == 400, "BLOOD_FRENZY is the same for Morya");
+        run(moryaFrenzy, 40);
+        check(moryaFrenzy.demand.patienceTicks == patience - 20, "Frenzy halves patience countdown");
 
         // BLAST_FURNACE & CLEAN_SMELTING & BOUNTIFUL_SPORES & SANCTUARY_HYMN & DEEP_DRILLS
         check(Sites.slagLimit(mods) == 4, "Default slag limit is 4");
@@ -1931,6 +1944,7 @@ public class CampaignTest {
             return;
         }
         offeringVariety();
+        lordBonuses();
         for(int i=0;i<3;i++)campaign(i);
         productionAndSave();
         workshopAndHazard();

@@ -72,7 +72,7 @@ public final class Blessings {
         "blessing.2MantarBagi6",
         "blessing.50Tapinak6Konut",
         "blessing.25SunuSuresi20",
-        "blessing.50GocDogumGuclu"
+        "blessing.50GocDogumCosku"
     );
 
     public static final String[] DESC1 = Lang.list(
@@ -102,7 +102,7 @@ public final class Blessings {
         "blessing.avlananHayvanlardan12Yerine",
         "blessing.herKonut6Ek",
         "blessing.sunuVeKurbanlarLord",
-        "blessing.moryaDa45Sn"
+        "blessing.sunudanSonraCosku"
     );
 
     public static boolean isValid(byte id) {

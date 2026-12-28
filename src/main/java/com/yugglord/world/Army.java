@@ -67,6 +67,10 @@ public final class Army implements java.io.Serializable {
     public int trainingPercent(int i) { return kind[i] == 0 ? 0 : 100 - 100 * training[i] / TRAINING_TICKS[kind[i]]; }
     public boolean isSelected(int i) { return selected[i]; }
     public boolean isMarching(int i) { return marching[i]; }
+    /** Korhan'ın sunuları askerleri güçlendirir. */
+    public static int maxHp(Game g, int k) { return Math.round(MAX_HP[k] * (100 + g.demand.soldierBonus()) / 100f); }
+    static int damage(Game g, int k) { return Math.round(DAMAGE[k] * (100 + g.demand.soldierBonus()) / 100f); }
+
     /** Eğitimi bitmiş asker. */
     public boolean isReady(Game g, int i) { return g.people.getJobRole(i) == JOB_SOLDIER && training[i] == 0; }
 
@@ -113,7 +117,7 @@ public final class Army implements java.io.Serializable {
             clear(i);
             kind[i] = k;
             training[i] = (short) TRAINING_TICKS[k];
-            hp[i] = (short) MAX_HP[k];
+            hp[i] = (short) maxHp(g, k);
             queue[k]--;
         }
     }
@@ -196,7 +200,7 @@ public final class Army implements java.io.Serializable {
 
     /** Saldırı yokken yaralar kapanır. */
     void rest(Game g) {
-        if (g.people.getJobCount(JOB_SOLDIER) > 0) for (int i = 0; i < g.people.getYuggCount(); i++) if (isReady(g, i) && hp[i] < MAX_HP[kind[i]]) hp[i]++;
+        if (g.people.getJobCount(JOB_SOLDIER) > 0) for (int i = 0; i < g.people.getYuggCount(); i++) if (isReady(g, i) && hp[i] < maxHp(g, kind[i])) hp[i]++;
     }
 
     /** Son vuruştan beri geçen adım. */
@@ -206,13 +210,13 @@ public final class Army implements java.io.Serializable {
     void enlist(Game g, int i, byte k) {
         clear(i);
         kind[i] = k;
-        hp[i] = (short) MAX_HP[k];
+        hp[i] = (short) maxHp(g, k);
         geared[i] = true;
         rally(g, i, 32, 36);
     }
 
     void healAll(Game g) {
-        for (int i = 0; i < g.people.getYuggCount(); i++) if (isReady(g, i)) hp[i] = (short) MAX_HP[kind[i]];
+        for (int i = 0; i < g.people.getYuggCount(); i++) if (isReady(g, i)) hp[i] = (short) maxHp(g, kind[i]);
     }
 
     /** Seçili askerlere canavara saldırma emri. */
