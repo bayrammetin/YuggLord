@@ -157,7 +157,8 @@ public final class MapPreviewApp extends Playfield {
         });
         Gdx.input.setInputProcessor(new InputAdapter(){
             @Override public boolean scrolled(float x,float y){
-                if(!introActive && !halted() && !win && !g.gameOver && !g.demand.hasPendingBlessingChoice())zoom(tile*(float)Math.pow(1.18,-y));
+                if(overlay.isOpen())overlay.scroll(y);
+                else if(!introActive && !halted() && !win && !g.gameOver && !g.demand.hasPendingBlessingChoice())zoom(tile*(float)Math.pow(1.18,-y));
                 return true;
             }
         });
@@ -406,13 +407,14 @@ public final class MapPreviewApp extends Playfield {
         introActive=true;
         intro.openAtMenu();
     }
-    private boolean act(int action){return key(settings.keys[action]);}
+    boolean act(int action){return key(settings.keys[action]);}
     boolean key(int code){return Gdx.input.isKeyJustPressed(code);}
     /** Menüyü açan Esc basışı aynı karede menüyü geri kapatmasın. */
+    boolean escUsed(){return escUsed;}
     boolean escape(){return !escUsed && key(ESCAPE);}
     private boolean held(int code){return Gdx.input.isKeyPressed(code);}
-    private boolean hover(int x,int y,int a,int b){return mx>=x && mx<x+a && my>=y && my<y+b;}
-    private boolean hit(int x,int y,int a,int b){
+    boolean hover(int x,int y,int a,int b){return mx>=x && mx<x+a && my>=y && my<y+b;}
+    boolean hit(int x,int y,int a,int b){
         if(!clicked || !hover(x,y,a,b))return false;
         clicked=false;
         cue(0);
@@ -424,7 +426,7 @@ public final class MapPreviewApp extends Playfield {
     boolean button(String text,int x,int y,int a,int b,int color){
         return button(text,x,y,a,b,color,false);
     }
-    private boolean button(String text,int x,int y,int a,int b,int color,boolean active){
+    boolean button(String text,int x,int y,int a,int b,int color,boolean active){
         boolean over=hover(x,y,a,b);
         skin.drawButton(batch,h,x,y,a,b,over,active,color);
         int textColor=(over||active)?0xfff5dc:((color==RED||color==MINT||color==MUTED||color==RITUAL)?color:TEXT);
@@ -477,6 +479,7 @@ public final class MapPreviewApp extends Playfield {
         if(act(Settings.STOCK)){if(selected<0||selected>=g.store.getStorageCount())selected=0;open(panel==STOCK?0:STOCK);}
         if(act(Settings.MOUNTS))open(panel==MOUNTS?0:MOUNTS);
         if(act(Settings.ARMY))selectArmy();
+        if(act(Settings.CODEX)){overlay.openCodex(GameMenu.CLOSED);escUsed=true;}
         if(act(Settings.HELP))open(panel==HELP?0:HELP);
         if(key(ESCAPE)){
             if(audioPopup)audioPopup=false;
@@ -715,6 +718,10 @@ public final class MapPreviewApp extends Playfield {
                 overlay.close();
                 menu=false;
                 open(DEV);
+            }
+            case 6,7,8,9,10,11 -> {
+                if(menuCapture==7)overlay.openCodex(GameMenu.CLOSED);
+                overlay.codexPage(menuCapture-7,new int[]{1,0,2,18,3,3}[menuCapture-7]);
             }
             default -> Gdx.app.exit();
         }
@@ -1154,7 +1161,7 @@ public final class MapPreviewApp extends Playfield {
         };
     }
 
-    private String truncateToWidth(String s,int font,int maxW){
+    String truncateToWidth(String s,int font,int maxW){
         if(s==null || s.isEmpty() || width(s,font)<=maxW)return s==null?"":s;
         int dots=width("...",font);
         int end=s.length();
@@ -1434,7 +1441,7 @@ public final class MapPreviewApp extends Playfield {
         else if(clicked){audioPopup=false;clicked=false;}
     }
 
-    private String[] wrapLines(String s,int maxW){
+    String[] wrapLines(String s,int maxW){
         java.util.ArrayList<String> lines=new java.util.ArrayList<>();
         StringBuilder line=new StringBuilder();
         for(String word:s.split(" ")){
@@ -1709,7 +1716,7 @@ public final class MapPreviewApp extends Playfield {
             case BUILD -> 98+BUILD_STEP*(buildTab==0?BUILD_ORDER.length+2:WAR_ORDER.length);
             case WORK -> 442+74;
             case GARDEN -> 362;
-            case HELP -> 548;
+            case HELP -> 580;
             case DEV -> 440;
             case SITE -> selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.BARN?412:(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.FOUNDRY)?472
                     :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WORKSHOP?476:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WEAVER?382
@@ -2645,5 +2652,6 @@ public final class MapPreviewApp extends Playfield {
             boolean header=lines[i].startsWith("0");
             label(lines[i],x,y+40+i*24,header?BODY:SMALL,header?GOLD:TEXT);
         }
+        if(button(t("hud.ansiklopediyiAc",settings.keyName(Settings.CODEX)),x,y+44+lines.length*24,352,28,MINT))overlay.openCodex(GameMenu.CLOSED);
     }
 }

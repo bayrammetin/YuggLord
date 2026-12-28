@@ -20,6 +20,7 @@ public final class Fauna implements java.io.Serializable {
     public static final int SLAUGHTER_MEAT = 10, SLAUGHTER_CHITIN = 4;
     /** Ahırın çit içindeki halkası, kapıdan başlayarak; sol üst köşeye göre. */
     private static final int[] RING_X = {1, 0, 0, 0, 0, 1, 2, 3, 3, 3, 3, 2}, RING_Y = {3, 3, 2, 1, 0, 0, 0, 0, 1, 2, 3, 3};
+    static final int BULL_MEAT = 45, BEAR_MEAT = 35, BULL_HIDE = 8, BEAR_HIDE = 6;
     public static final int LIZARD_LOAD = 25, HARNESS_LOAD = 15;
     private static final float LIZARD_SPEED = 0.24f;
 
@@ -178,10 +179,10 @@ public final class Fauna implements java.io.Serializable {
 
     public boolean isBeast(int i) { return beast[i] != 0; }
     public int beastMeat(Game g, int i) {
-        int meat = beast[i] == SPECIES_BULL ? 45 : 35;
+        int meat = beast[i] == SPECIES_BULL ? BULL_MEAT : BEAR_MEAT;
         return g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES) ? meat * 3 / 2 : meat;
     }
-    public int beastHide(int i) { return beast[i] == SPECIES_BULL ? 8 : 6; }
+    public int beastHide(int i) { return beast[i] == SPECIES_BULL ? BULL_HIDE : BEAR_HIDE; }
     public boolean hasCarcass(int i) { return carcassMeat[i] + carcassHide[i] > 0; }
     public int getCarcassMeat(int i) { return carcassMeat[i]; }
     public int getCarcassHide(int i) { return carcassHide[i]; }

@@ -13,7 +13,7 @@ import java.util.Locale;
 
 /** Oyunun üstünde açılan ekranlar: duraklatma menüsü, kayıt yuvaları ve kaydedilmemiş ilerleme sorusu. */
 final class GameMenu {
-    static final int CLOSED = 0, PAUSE = 1, SAVE = 2, LOAD = 3, CONFIRM = 4, SETTINGS = 5, KEYS = 6;
+    static final int CLOSED = 0, PAUSE = 1, SAVE = 2, LOAD = 3, CONFIRM = 4, SETTINGS = 5, KEYS = 6, CODEX = 7;
     /** Yuva veya ayar ekranı ana menüden açıldıysa geri dönülecek yer. */
     static final int INTRO = -1;
 
@@ -22,11 +22,12 @@ final class GameMenu {
             "menu.ay7", "menu.ay8", "menu.ay9", "menu.ay10", "menu.ay11", "menu.ay12");
     private static final String[] ACTION_NAMES = Lang.list("menu.kameraYukari", "menu.kameraAsagi", "menu.kameraSola", "menu.kameraSaga", "menu.duraklat", "menu.kaydet",
             "menu.isciler", "menu.insa", "menu.depo", "menu.binekler", "menu.ilkMagara", "menu.sonBolgeninMagarasi", "menu.sunagaDon", "menu.makroGorunum",
-            "menu.haritaKatmani", "menu.izgara", "menu.olayGunlugu", "menu.sesAcKapat", "menu.yardim", "menu.orduSec");
+            "menu.haritaKatmani", "menu.izgara", "menu.olayGunlugu", "menu.sesAcKapat", "menu.yardim", "menu.orduSec", "menu.ansiklopedi");
 
     private final MapPreviewApp app;
     private final SaveSlots.Info[] infos = new SaveSlots.Info[SaveSlots.COUNT];
-    private int screen = CLOSED, slotsBack, confirmBack, settingsBack;
+    private int screen = CLOSED, slotsBack, confirmBack, settingsBack, codexBack;
+    private final CodexScreen codex;
     /** Yeni tuşu beklenen işlev; yoksa -1. */
     private int binding = -1;
     private String keyNote = "";
@@ -35,6 +36,7 @@ final class GameMenu {
 
     GameMenu(MapPreviewApp app) {
         this.app = app;
+        codex = new CodexScreen(app);
     }
 
     boolean isOpen() {
@@ -63,6 +65,20 @@ final class GameMenu {
     void openSettings(int back) {
         screen = SETTINGS;
         settingsBack = back;
+    }
+
+    /** Oyundan açılınca oyuna, duraklatma menüsünden açılınca menüye döner. */
+    void openCodex(int back) {
+        codexBack = back;
+        codex.show();
+        screen = CODEX;
+    }
+
+    /** Ekran görüntüsü kipi için. */
+    void codexPage(int category, int entry) { codex.select(category, entry); }
+
+    void scroll(float amount) {
+        if (screen == CODEX) codex.scroll(amount);
     }
 
     void openKeys() {
@@ -119,6 +135,7 @@ final class GameMenu {
                 if (binding >= 0) binding = -1;
                 else screen = SETTINGS;
             }
+            case CODEX -> screen = codexBack;
             case CONFIRM -> {
                 pending = null;
                 // Yuva ekranı arada değişmiş olabilir; özetler tazelensin
@@ -138,12 +155,15 @@ final class GameMenu {
             case CONFIRM -> confirm();
             case SETTINGS -> settings();
             case KEYS -> keys();
+            case CODEX -> {
+                if (codex.draw()) back();
+            }
         }
         if (screen == shown && app.escape()) back();
     }
 
     private void pause() {
-        int cw = 340, ch = 412, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
+        int cw = 340, ch = 458, x = app.w / 2 - cw / 2, y = app.h / 2 - ch / 2;
         app.card(x, y, cw, ch);
         app.center(t("menu.oyunDuraklatildi"), app.w / 2, y + 20, HEADER, GOLD);
         app.skin.drawDivider(app.batch, app.h, x + 24, y + 58, cw - 48);
@@ -151,12 +171,13 @@ final class GameMenu {
         if (app.menuButton(t("menu.oyunaDon"), bx, by, bw, 40)) close();
         else if (app.menuButton(t("menu.kaydet"), bx, by + 46, bw, 40)) openSave(PAUSE);
         else if (app.menuButton(t("menu.kayitYukle"), bx, by + 92, bw, 40)) openLoad(PAUSE);
-        else if (app.menuButton(t("menu.ayarlar"), bx, by + 138, bw, 40)) openSettings(PAUSE);
-        else if (app.menuButton(t("menu.yeniOyun"), bx, by + 184, bw, 40)) {
+        else if (app.menuButton(t("menu.ansiklopedi"), bx, by + 138, bw, 40)) openCodex(PAUSE);
+        else if (app.menuButton(t("menu.ayarlar"), bx, by + 184, bw, 40)) openSettings(PAUSE);
+        else if (app.menuButton(t("menu.yeniOyun"), bx, by + 230, bw, 40)) {
             close();
             app.openLordSelection();
-        } else if (app.menuButton(t("menu.anaMenu"), bx, by + 230, bw, 40)) guard(app::leaveToMainMenu);
-        else if (app.menuButton(t("menu.oyundanCik"), bx, by + 276, bw, 40)) guard(app::quit);
+        } else if (app.menuButton(t("menu.anaMenu"), bx, by + 276, bw, 40)) guard(app::leaveToMainMenu);
+        else if (app.menuButton(t("menu.oyundanCik"), bx, by + 322, bw, 40)) guard(app::quit);
     }
 
     private void settings() {
