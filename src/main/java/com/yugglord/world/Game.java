@@ -750,9 +750,8 @@ public final class Game implements Serializable {
     }
 
     public boolean isProduced(byte item) {
-        for (byte role = JOB_GATHER_COPPER; role <= JOB_GATHER_MUSHROOM; role++) {
-            if (YuggColonyManager.jobToResourceType(role) == item && people.getJobCount(role) > 0) return true;
-        }
+        byte gatherer = YuggColonyManager.gathererFor(item);
+        if (gatherer != JOB_IDLE && people.getJobCount(gatherer) > 0) return true;
         for (int i = 0; i < sites.size; i++) {
             if (sites.built[i] && !sites.paused[i] && sites.product[i] == item) return true;
         }
@@ -782,6 +781,11 @@ public final class Game implements Serializable {
      * yeni bir şantiye kurmak için depolarda yeterli serbest mermer ve bazalt olup olmadığını doğrular.
      */
     public boolean canAffordBlueprint(int marbleCost, int basaltCost) {
+        return missingBlueprintMaterial(marbleCost, basaltCost) == RESOURCE_NONE;
+    }
+
+    /** İnşa düğmesi ve rehber aynı serbest stok hesabını kullanır. */
+    byte missingBlueprintMaterial(int marbleCost, int basaltCost) {
         int pendingMarble = 0;
         int pendingBasalt = 0;
         for (int i = 0; i < sites.size; i++) {
@@ -804,8 +808,9 @@ public final class Game implements Serializable {
         }
         pendingMarble = Math.max(0, pendingMarble - people.carriedForBlueprints(RESOURCE_MARBLE));
         pendingBasalt = Math.max(0, pendingBasalt - people.carriedForBlueprints(RESOURCE_BASALT));
-        return store.getTotalStoredAcrossAll(RESOURCE_MARBLE) >= pendingMarble + marbleCost
-                && store.getTotalStoredAcrossAll(RESOURCE_BASALT) >= pendingBasalt + basaltCost;
+        if (store.getTotalStoredAcrossAll(RESOURCE_MARBLE) < pendingMarble + marbleCost) return RESOURCE_MARBLE;
+        if (store.getTotalStoredAcrossAll(RESOURCE_BASALT) < pendingBasalt + basaltCost) return RESOURCE_BASALT;
+        return RESOURCE_NONE;
     }
 
     public boolean sacrifice() {

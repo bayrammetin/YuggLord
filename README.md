@@ -73,9 +73,9 @@ Geliştirme yapmak veya kaynak koddan derlemek için **JDK 21** ve **Maven** kur
 
 Yeni oyun ekranında harita varsayılan olarak **Rastgele** seçilir. Sabit başlangıç için **Klasik** düğmesine bas veya **Dünya kodu** alanına başka bir koloniden aldığın kodu gir. `Esc` ile duraklatma menüsünü açıp oynadığın haritanın kodunu kopyalayabilirsin. Aynı kod ilk bölgenin zeminini, yüzey kaynaklarını ve mağarasını yeniden oluşturur.
 
-Bir Lord ve bir zorluk seç. **Tab** ile İşçiler panelini açıp **Sunak taşıyıcısı** satırında `+` düğmesine bas. Taşıyıcı eksik malzemeyi depodan alır. Sağdaki panelde kotayı, sabır sayacını ve bir sonraki ödülü izleyebilirsin.
+Bir Lord ve bir zorluk seç. **Tab** ile İşçiler panelini aç. Korhan için **Bakır**, Taşata için **Mermer**, Morya için **Mantar** satırındaki `+` düğmesine bas. Ardından **Sunak taşıyıcısı** satırında `+` düğmesine bas. Toplayıcı kaynağı depoya, taşıyıcı da depodan sunağa götürür. Sağdaki panelde kotayı, sabır sayacını ve bir sonraki ödülü izleyebilirsin.
 
-Başlangıç rehberi, Lord’un istediği ilk işlenmiş ürün sunağa ulaşana kadar sürer. İkinci sunuda bir engel devam ederse ilgili menüyü açan bir ipucu gösterilir. **Atla** rehberi ve otomatik ipuçlarını kapatır.
+Başlangıç rehberi, Lord’un istediği ilk işlenmiş ürün sunağa ulaşana kadar sürer. Kaynak eksikse rehberin düğmesi ilgili menüyü açar ve gereken satırı vurgular. İşçiyi sen atarsın. İkinci sunuda bir engel devam ederse ipucu sunu panelinde görünür. **Atla** rehberi ve otomatik ipuçlarını kapatır.
 
 Sunuya son 30 oyun saniyesi kaldığında sayaç belirginleşir ve tek bir uyarı sesi çalar. Süre ordu kurulurken veya kuşatmada durduğunda nedenini sayaçta görebilirsin.
 

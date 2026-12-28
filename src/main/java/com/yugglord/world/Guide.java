@@ -14,7 +14,8 @@ public final class Guide {
     );
 
     public enum Issue {
-        WORKSHOP, BUILD_MATERIALS, CRAFTER, HAULER, STORAGE, INPUT, SLAG, FUEL, RESUME, RECIPE, MONUMENT, SACRIFICE, FREE_WORKER
+        WORKSHOP, BUILD_MATERIALS, CRAFTER, HAULER, STORAGE, INPUT, SECOND_GATHERER, SLAG, FUEL, RESUME, RECIPE,
+        MONUMENT, SACRIFICE, FREE_WORKER
     }
 
     /** Hedef, soruna göre yapı türü, ürün veya meslek. Yapı paneli açılacaksa harita konumu kullanılır. */
@@ -27,14 +28,24 @@ public final class Guide {
             this(issue, 0);
         }
 
+        /** İşçiler panelindeki tek + hedefi. Kaynak ve meslek numaraları farklıdır. */
+        public byte workerRole() {
+            return switch (issue) {
+                case INPUT, SECOND_GATHERER, BUILD_MATERIALS -> YuggColonyManager.gathererFor((byte) target);
+                case CRAFTER, HAULER -> (byte) target;
+                default -> JOB_IDLE;
+            };
+        }
+
         public String text() {
             return switch (issue) {
                 case WORKSHOP -> t("guide.atolyeyiKur", Sites.NAMES[target]);
-                case BUILD_MATERIALS -> t("guide.mermerVeyaBazaltYetmiyor");
+                case BUILD_MATERIALS -> t("guide.insaatEksigi", getResourceDisplayName((byte) target));
                 case CRAFTER -> t("guide.uretimIscisiAta");
                 case HAULER -> t("guide.tasiyiciAta");
                 case STORAGE -> t("guide.depoDolu");
                 case INPUT -> t("guide.girdiEksik", getResourceDisplayName((byte) target));
+                case SECOND_GATHERER -> t("guide.ikinciToplayici");
                 case SLAG -> t("guide.curufUretimiDurdurdu");
                 case FUEL -> t("guide.yakitEksik");
                 case RESUME -> t("guide.atolyeyiBaslat");
@@ -46,18 +57,20 @@ public final class Guide {
         }
     }
 
-    /** Engel bir süre aynı kalınca görünür. Duraklatma ve yükleme bekleme süresini ilerletmez. */
+    /** Zorunlu adımlar hemen, ek işçi ve ikinci sunu önerileri engel sürerse görünür. */
     public static final class Hints {
         private Hint pending;
         private long since;
 
         public Hint update(Game g) {
-            Hint next = contextualHint(g);
+            boolean opening = active(g);
+            Hint next = opening ? openingHint(g) : contextualHint(g);
             if (!java.util.Objects.equals(next, pending)) {
                 pending = next;
                 since = g.time;
             }
-            return pending != null && g.time - since >= HINT_DELAY_TICKS ? pending : null;
+            if (opening && next != null && next.issue() != Issue.SECOND_GATHERER) return next;
+            return g.time - since >= HINT_DELAY_TICKS ? pending : null;
         }
 
         public void reset() {
@@ -73,19 +86,36 @@ public final class Guide {
     }
 
     public static String text(Game g, String workersKey, Hint hint) {
+        if (hint != null && g.guideStep != ASSIGN_WORKER) return hint.text();
         return switch (g.guideStep) {
-            case ASSIGN_WORKER -> t("guide.alttakiIscilerDugmesineBas", workersKey);
-            case ASSIGN_HAULER -> t("guide.iscilerPanelindeSunakTasiyicisi");
-            case FIRST_OFFERING -> needsFirstHauler(g) ? t("guide.tasiyiciAta") : t("guide.tasiyiciSagdakiPaneldeYazan");
+            case ASSIGN_WORKER -> t("guide.ilkKaynak", workersKey, getResourceDisplayName(firstResource(g)));
+            case ASSIGN_HAULER -> t("guide.tasiyiciAta");
+            case FIRST_OFFERING -> {
+                byte item = firstResource(g);
+                if (needsFirstHauler(g)) yield t("guide.tasiyiciAta");
+                if (waitingForStock(g, item)) yield t("guide.kaynakBekleniyor", getResourceDisplayName(item));
+                yield t("guide.tasiyiciSagdakiPaneldeYazan");
+            }
             case PICK_BLESSING -> t("guide.ucKarttanBiriniSec");
-            case FIRST_PRODUCTION -> hint != null ? hint.text() : productionProgress(g);
+            case FIRST_PRODUCTION -> productionProgress(g);
             default -> "";
         };
     }
 
-    public static boolean needsFirstHauler(Game g) {
+    private static boolean needsFirstHauler(Game g) {
         return (g.guideStep == ASSIGN_HAULER || g.guideStep == FIRST_OFFERING)
                 && g.people.getJobCount(JOB_HAUL_TO_ALTAR) == 0;
+    }
+
+    private static byte firstResource(Game g) {
+        for (byte item = 1; item < MAX_ITEM_TYPES; item++) {
+            if (g.demand.quota[item] > 0) return item;
+        }
+        return RESOURCE_NONE;
+    }
+
+    private static boolean waitingForStock(Game g, byte item) {
+        return g.demand.remaining(item) > 0 && g.store.getTotalStoredAcrossAll(item) == 0 && !inTransitToAltar(g, item);
     }
 
     public static int recommendedSite(int lord) {
@@ -144,11 +174,23 @@ public final class Guide {
                     return t("guide.santiyeIlerlemesi", Sites.NAMES[type], g.sites.buildProgressPercent(g, i));
                 }
             }
+            int cost = g.siteBuildCost(type);
+            byte missing = g.missingBlueprintMaterial(cost, cost);
+            if (missing != RESOURCE_NONE) return t("guide.insaatBekleniyor", getResourceDisplayName(missing));
         }
         return t("guide.uretimVeTeslimatSuruyor", getResourceDisplayName(requiredProduct(g.demand.lord)));
     }
 
     public static Hint openingHint(Game g) {
+        if (g.gameOver) return null;
+        if (g.demand.level() == 0) {
+            if (g.guideStep == ASSIGN_WORKER) return new Hint(Issue.INPUT, firstResource(g));
+            if (needsFirstHauler(g)) return haulerHint(g);
+            if (g.guideStep == FIRST_OFFERING) {
+                byte item = firstResource(g);
+                if (waitingForStock(g, item)) return gatherHint(g, Issue.INPUT, item);
+            }
+        }
         return g.guideStep == FIRST_PRODUCTION && g.demand.level() == 1 ? productionHint(g) : null;
     }
 
@@ -171,7 +213,7 @@ public final class Guide {
         for (byte item = 1; item < MAX_ITEM_TYPES; item++) {
             if (g.demand.remaining(item) == 0 || inTransitToAltar(g, item)) continue;
             if (g.store.getTotalStoredAcrossAll(item) > 0) return haulerHint(g);
-            if (!incomingMaterial(g, item)) return new Hint(Issue.INPUT, item);
+            return gatherHint(g, Issue.INPUT, item);
         }
         return null;
     }
@@ -230,10 +272,14 @@ public final class Guide {
         if (g.people.getJobCount(JOB_CRAFTER) == 0) return workerHint(g, Issue.CRAFTER, JOB_CRAFTER);
         if (g.sites.outBuf[site] > 0) return storageFull ? new Hint(Issue.STORAGE) : null;
         byte input = Sites.inputA(type, product);
-        int availableInput = g.sites.inA[site] + g.store.getTotalStoredAcrossAll(input) + g.people.cargoForWorkshop(site, input);
-        if (availableInput < Sites.inputACount(type, product) && !incomingMaterial(g, input)) {
-            return new Hint(Issue.INPUT, input);
-        }
+        int needed = Sites.inputACount(type, product) - g.sites.inA[site] - g.people.cargoForWorkshop(site, input);
+        int stored = g.store.getTotalStoredAcrossAll(input);
+        // Morya'nın ikinci sunusunda taşıyıcı ve imbik aynı mantar stokunu kullanır.
+        if (g.guideStep == FIRST_PRODUCTION && input == RESOURCE_WILD_MUSHROOM && needed > 0
+                && g.people.getJobCount(JOB_GATHER_MUSHROOM) == 1 && g.people.getJobCount(JOB_IDLE) > 0
+                && g.people.unclaimed(g.demand, input) > stored && g.store.getRemainingSpaceFor(input) > 0
+                && !gardenProduces(g, input)) return new Hint(Issue.SECOND_GATHERER, input);
+        if (stored < needed) return gatherHint(g, Issue.INPUT, input);
         int fuel = g.sites.fuelBuf[site] + g.people.cargoForWorkshop(site, RESOURCE_COAL) + g.people.cargoForWorkshop(site, ITEM_FUEL);
         if (fuel < Sites.fuelCost(type, product) && !g.store.hasAnyFuelAcrossAll()
                 && !g.people.carryingToStorage(RESOURCE_COAL) && !g.people.carryingToStorage(ITEM_FUEL)) {
@@ -243,22 +289,28 @@ public final class Guide {
     }
 
     private static Hint constructionHint(Game g, int site) {
-        if (missingConstructionMaterial(g, RESOURCE_MARBLE, g.sites.marbleNeed[site])
-                || missingConstructionMaterial(g, RESOURCE_BASALT, g.sites.basaltNeed[site])) {
-            return new Hint(Issue.BUILD_MATERIALS);
-        }
+        if (missingConstructionMaterial(g, RESOURCE_MARBLE, g.sites.marbleNeed[site]))
+            return gatherHint(g, Issue.BUILD_MATERIALS, RESOURCE_MARBLE);
+        if (missingConstructionMaterial(g, RESOURCE_BASALT, g.sites.basaltNeed[site]))
+            return gatherHint(g, Issue.BUILD_MATERIALS, RESOURCE_BASALT);
         if (g.people.getJobCount(JOB_IDLE) == 0 && g.people.getJobCount(JOB_CRAFTER) == 0
                 && g.people.getJobCount(JOB_HUNTER) == 0) return new Hint(Issue.FREE_WORKER);
         return null;
     }
 
     private static boolean missingConstructionMaterial(Game g, byte item, int need) {
-        return need > g.store.getTotalStoredAcrossAll(item) + g.people.carriedForBlueprints(item)
-                && !incomingMaterial(g, item);
+        return need > g.store.getTotalStoredAcrossAll(item) + g.people.carriedForBlueprints(item);
     }
 
-    private static boolean incomingMaterial(Game g, byte item) {
-        if (g.people.carryingToStorage(item) || g.people.gathering(item)) return true;
+    private static Hint gatherHint(Game g, Issue issue, byte item) {
+        if (g.store.getRemainingSpaceFor(item) == 0) return new Hint(Issue.STORAGE);
+        byte role = YuggColonyManager.gathererFor(item);
+        // Görev atanır atanmaz öneriyi kaldır, ilk yürüyüşü veya teslimatı bekleme.
+        if (role == JOB_IDLE || g.people.getJobCount(role) > 0 || g.people.carryingToStorage(item) || gardenProduces(g, item)) return null;
+        return g.people.getJobCount(JOB_IDLE) == 0 ? new Hint(Issue.FREE_WORKER) : new Hint(issue, item);
+    }
+
+    private static boolean gardenProduces(Game g, byte item) {
         for (int i = 0; i < g.gardens.size; i++) {
             if (g.gardens.crop[i] == item && g.people.getFarmerCount(i) > 0) return true;
         }
@@ -267,7 +319,8 @@ public final class Guide {
 
     private static Hint buildHint(Game g, int type, Issue issue) {
         int cost = g.siteBuildCost(type);
-        return g.canAffordBlueprint(cost, cost) ? new Hint(issue, type) : new Hint(Issue.BUILD_MATERIALS);
+        byte missing = g.missingBlueprintMaterial(cost, cost);
+        return missing == RESOURCE_NONE ? new Hint(issue, type) : gatherHint(g, Issue.BUILD_MATERIALS, missing);
     }
 
     private static Hint haulerHint(Game g) {

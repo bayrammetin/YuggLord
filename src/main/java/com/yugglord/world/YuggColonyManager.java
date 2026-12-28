@@ -523,14 +523,6 @@ public final class YuggColonyManager implements java.io.Serializable {
         return false;
     }
 
-    boolean gathering(byte item) {
-        for (int i = 0; i < yuggCount; i++) {
-            if (jobToResourceType(jobRoles[i]) == item
-                    && (states[i] == STATE_WALK_TO_RESOURCE || states[i] == STATE_HARVESTING)) return true;
-        }
-        return false;
-    }
-
     /**
      * Her 20 tick'te (1 oyun saniyesi) Yugg'ların biyolojik ve psikolojik göstergelerini ilerletir.
      * Artık uzaktan sihirli yemek yeme, olduğu yerde donarak uyuma veya uzaktan merhem ışınlama YOKTUR;
@@ -2176,7 +2168,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         }
     }
 
-    private int unclaimed(DivineDemand demand, byte item) {
+    int unclaimed(DivineDemand demand, byte item) {
         int left = demand.remaining(item);
         for (int j = 0; j < yuggCount && left > 0; j++)
             if (jobRoles[j] == JOB_HAUL_TO_ALTAR && carriedItemType[j] == item) left -= carriedItemAmount[j];
@@ -3041,6 +3033,13 @@ public final class YuggColonyManager implements java.io.Serializable {
             case JOB_GATHER_MUSHROOM -> RESOURCE_WILD_MUSHROOM;
             default -> RESOURCE_NONE;
         };
+    }
+
+    static byte gathererFor(byte item) {
+        for (byte role = JOB_GATHER_COPPER; role <= JOB_GATHER_MUSHROOM; role++) {
+            if (jobToResourceType(role) == item) return role;
+        }
+        return JOB_IDLE;
     }
 
     /**

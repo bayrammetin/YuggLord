@@ -163,6 +163,8 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **9.8 — Geliştirici Modu ve Deneme Sürümü:** Denemeyi hızlandıran geliştirici paneli; `v0.8-test` etiketiyle deneme sürümü.
 - [x] **9.10–9.18 — v0.8.1:** Vuruş tepkisi, yeni Dentra-mûn ve golem, kırbaç savurması, yedi farklı bölge biçimi, yedi sunuluk son.
 - [x] **9.19 — Dünya kodları.** Klasik ve rastgele harita seçimi, duraklatma menüsünden kopyalanabilen kod, aynı haritada ayrı koloni kayıtları. `2`, `-1` ve `0` kodlarıyla üç Lord da otomatik testte yedi sunuyu tamamladı.
+- [x] **9.20 — İlk oyun rehberi.** İlk sunuya uygun toplayıcı, eksik inşa malzemesi ve doğru işçi satırı gösteriliyor. Üç Lord, üç zorluk ve dört haritada yalnızca rehberi izleyen 36 otomatik deneme ilk işlenmiş ürünün teslimine ulaştı. [Deneme sonuçları](docs/oynanis-dengesi.md#ilk-işlenmiş-ürünün-teslimi)
+- [ ] **9.20a — Yeni oyuncu gözlemi.** Oyunu ilk kez açan üç kişi birer farklı Lord ile oynasın. İlk teslimata kadar geçen süreyi, nerede takıldıklarını ve ikinci sunuda sıradaki eksik koşulu yardımsız söyleyip söyleyemediklerini kaydet.
 
 ### Sonraki sürüm için düşünülenler
 - **Öteki koloniler:** Rakip kolonilerle savaş; ordu ve kuşatma kuralları bunun için temel olur.

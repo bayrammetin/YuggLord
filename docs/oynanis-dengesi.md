@@ -1,5 +1,41 @@
 # Oynanış dengesi ve sabır uyarısı
 
+## İlk işlenmiş ürünün teslimi
+
+`GuideTest` üç Lord’u Barışçıl, Normal ve Zor modlarında `421337` (Klasik), `2`, `-1` ve `0` dünya kodlarıyla denedi. **36 oyunun tamamında** ilk işlenmiş ürün sabır tükenmeden sunağa ulaştı. İlk teslime kadar koloniden ayrılan Yugg olmadı.
+
+Test yalnızca rehberin gösterdiği işçiyi atar, önerilen yapıyı ilk uygun kareye yerleştirir ve ilk lütuf kartını seçer. Süreler yeni oyunun başlangıcından itibaren 20 simülasyon adımını bir saniye sayar. Oyuncunun okuma ve karar verme süresi ölçüme girmez.
+
+| Klasik harita | İlk işlenmiş ürün | Barışçıl | Normal | Zor |
+|---|---|---:|---:|---:|
+| Korhan | Saf bakır | 31,35 sn | 31,35 sn | 34,65 sn |
+| Taşata | Bazalt blok | 27,00 sn | 27,00 sn | 36,70 sn |
+| Morya | Mantar likörü | 27,70 sn | 27,70 sn | 46,35 sn |
+
+Morya’nın Zor modunda ilk sunu 60 mantar ister. Depoda başlangıçta 50 mantar vardır. Başka bir toplayıcı seçilirse son yük teslim edildikten sonra rehber Mantar satırını gösterir. İkinci sunuda imbik ve sunak aynı stoktan mantar alır. İmbiğe yeterli malzeme ulaşmazsa ve boş işçi varsa beş oyun saniyesi sonra ikinci bir mantar toplayıcısı önerilir. Klasik haritadaki karşılaştırmada tek toplayıcıyla ilk teslim 102,05 saniye sürdü ve bir Yugg ayrıldı. Öneri izlenince ilk teslim 46,35 saniye sürdü.
+
+### Denemeyi tekrarlama
+
+macOS’ta proje kökünden aşağıdaki komutlar her denemede ilk sununun, üretim işçisi atamasının ve ilk teslimin kaçıncı adımda gerçekleştiğini yazdırır.
+
+```sh
+mkdir -p build/guide-classes
+javac -encoding UTF-8 --release 21 -d build/guide-classes \
+  src/main/java/com/yugglord/world/*.java src/main/java/com/yugglord/core/*.java \
+  src/test/java/com/yugglord/world/GuideTest.java
+java -cp build/guide-classes com.yugglord.world.GuideTest --guide-report
+```
+
+### Yeni oyuncuyla gözlem
+
+Oyunu ilk kez açan üç kişiye Klasik haritada Normal zorlukta birer farklı Lord ver. Dışarıdan yönlendirme yapmadan ilk işlenmiş ürün sunağa ulaşana kadar izle. Ardından “İkinci sunuyu tamamlamak için şimdi ne eksik?” diye sor. Yanıtı o anki oyun durumuyla karşılaştır.
+
+| Lord | İlk teslime kadar geçen gerçek süre | Takıldığı adım ve gördüğü ipucu | Sıradaki eksiği yardımsız söyledi mi? |
+|---|---|---|---|
+| Korhan | | | |
+| Taşata | | | |
+| Morya | | | |
+
 ## Yedi sunuluk ölçüm
 
 `CampaignTest` üç Lord’u Normal zorlukta, `421337` tohumuyla oynattı. Bot, kaynakları oyun içindeki işçilerle topladı ve Lord’a göre önceliklendirdiği lütuf kartlarını seçti. Süreler 1× hızda oyun zamanını gösterir. Bot ordu kurmadığı için üçüncü sunudan sonra Normal modun ordu bekleme durumu devredeydi. Bu turda insan oyuncu ve kuşatma süreleri ölçülmedi.

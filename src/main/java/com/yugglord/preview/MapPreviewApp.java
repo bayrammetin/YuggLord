@@ -681,8 +681,9 @@ public final class MapPreviewApp extends Playfield {
             cue(2);
             if(!Guide.active(g))flash(t("hud.rehberTamamlandi"));
         }
-        openingHint=Guide.openingHint(g);
-        contextualHint=guideHints.update(g);
+        Guide.Hint visibleHint=guideHints.update(g);
+        openingHint=Guide.active(g)?visibleHint:null;
+        contextualHint=Guide.active(g)?null:visibleHint;
         if(focusedHint!=null && !focusedHint.equals(openingHint) && !focusedHint.equals(contextualHint))focusedHint=null;
         layout();
         float halfW=(w*.5f)/tile, halfH=(h*.5f)/tile;
@@ -1275,7 +1276,7 @@ public final class MapPreviewApp extends Playfield {
             }
         }
         int suggestedPanel=openingHint==null?0:hintPanel(openingHint);
-        if((guideAt(Guide.ASSIGN_WORKER) || Guide.needsFirstHauler(g) || suggestedPanel==WORK) && panel!=WORK)
+        if(suggestedPanel==WORK && panel!=WORK && placing<0)
             guideGlow(dockX+14,dockY+11,dockBtnW,36);
         if(suggestedPanel==BUILD && panel!=BUILD && placing<0)
             guideGlow(dockX+14+dockBtnStep,dockY+11,dockBtnW,36);
@@ -1416,7 +1417,7 @@ public final class MapPreviewApp extends Playfield {
     private int hintPanel(Guide.Hint hint){
         return switch(hint.issue()){
             case WORKSHOP, SLAG, MONUMENT, STORAGE -> BUILD;
-            case BUILD_MATERIALS, CRAFTER, HAULER, INPUT, FREE_WORKER -> WORK;
+            case BUILD_MATERIALS, CRAFTER, HAULER, INPUT, SECOND_GATHERER, FREE_WORKER -> WORK;
             case RESUME, RECIPE, FUEL -> SITE;
             case SACRIFICE -> 0;
         };
@@ -1429,6 +1430,10 @@ public final class MapPreviewApp extends Playfield {
             case SITE -> t("guide.atolyeyiGoster");
             default -> t("guide.kurbanDugmesiniGoster");
         };
+    }
+
+    private boolean showHintButton(Guide.Hint hint){
+        return hint!=null && placing<0 && !(panel==WORK && hintPanel(hint)==WORK);
     }
 
     private void followHint(Guide.Hint hint){
@@ -1466,7 +1471,7 @@ public final class MapPreviewApp extends Playfield {
         int x=HudLayout.LOG_X,y=HudLayout.LOG_Y+HudLayout.logHeight(logExpanded)+10,cw=HudLayout.LOG_W_EXPANDED;
         Guide.Hint hint=openingHint;
         String[] lines=wrapLines(Guide.text(g,settings.keyName(Settings.WORKERS),hint),cw-28);
-        boolean action=hint!=null && placing<0;
+        boolean action=showHintButton(hint);
         int ch=70+lines.length*19+(action?36:0);
         card(x,y,cw,ch);
         label(t("hud.rehber", (g.guideStep+1), Guide.DONE),x+14,y+10,SMALL,MUTED);
@@ -1720,7 +1725,8 @@ public final class MapPreviewApp extends Playfield {
         int blessingRows=chosenCount>0?Math.min(chosenCount,6):Math.min(n,6);
         Guide.Hint hint=contextualHint;
         String[] hintLines=hint==null?null:wrapLines(hint.text(),width-44);
-        int hintHeight=hintLines==null?0:52+19*hintLines.length;
+        boolean hintAction=showHintButton(hint);
+        int hintHeight=hintLines==null?0:(hintAction?52:20)+19*hintLines.length;
         boolean compact=HudLayout.useCompactDemand(h,rows,showMiracle,d.wrath>0,showStruct,showSacBtn,blessingRows,hintHeight);
         int height=compact
                 ?HudLayout.demandCompactHeight(rows,showMiracle,d.wrath>0,showStruct,showSacBtn)
@@ -1791,7 +1797,7 @@ public final class MapPreviewApp extends Playfield {
         if(hintLines!=null){
             skin.drawInsetSlot(batch,h,x+14,a+1,width-28,hintHeight-8);
             for(int line=0;line<hintLines.length;line++)label(hintLines[line],x+22,a+6+19*line,SMALL,GOLD);
-            if(button(hintButton(hint),x+22,a+10+19*hintLines.length,width-44,28,placing<0?GOLD:MUTED))
+            if(hintAction && button(hintButton(hint),x+22,a+10+19*hintLines.length,width-44,28,GOLD))
                 followHint(hint);
             a+=hintHeight;
         }
@@ -2138,6 +2144,9 @@ public final class MapPreviewApp extends Playfield {
 
     private void workers(int x,int y){
         YuggColonyManager p=g.people;
+        Guide.Hint marked=openingHint!=null?openingHint:contextualHint;
+        byte recommended=marked==null?JOB_IDLE:marked.workerRole();
+        boolean freeWorker=marked!=null && marked.issue()==Guide.Issue.FREE_WORKER;
         label(t("hud.bostaMadende", p.getJobCount(JOB_IDLE), p.getJobCount(JOB_MINE_WORKER)),x,y,BODY,GOLD);
         if(g.fauna.mounts>0 && button(t("hud.binekler3", g.fauna.mounts),x+232,y-4,120,26,GOLD))open(MOUNTS);
         skin.drawDivider(batch,h,x,y+28,352);
@@ -2146,6 +2155,7 @@ public final class MapPreviewApp extends Playfield {
             if(role==JOB_MINE_WORKER || role==JOB_SOLDIER)continue;
             int a=y+38+37*j++;
             byte item=YuggColonyManager.jobToResourceType(role);
+            if(role==recommended)fill(x-4,a-3,360,34,GOLD,.12f);
             icon(item>0?art.goods[item]:switch(role){
                 case JOB_HAUL_TO_ALTAR -> art.altar;
                 case JOB_MINE_HAULER -> art.mines[1];
@@ -2154,22 +2164,14 @@ public final class MapPreviewApp extends Playfield {
                 case JOB_DROVER -> art.lizard[0][0];
                 default -> art.beetle[0][0];
             },x,a,28);
-            label(JOBS[role],x+38,a+4,BODY,role==JOB_HAUL_TO_ALTAR?GOLD:TEXT);
-            if(highlighting(Guide.Issue.FREE_WORKER) && p.getJobCount(role)>0)guideGlow(x+226,a,32,28);
+            boolean accent=role==recommended || (recommended==JOB_IDLE && role==JOB_HAUL_TO_ALTAR);
+            label(JOBS[role],x+38,a+4,BODY,accent?GOLD:TEXT);
+            if(freeWorker && p.getJobCount(role)>0)guideGlow(x+226,a,32,28);
             if(button("–",x+226,a,32,28,TEXT))p.unassignWorkerFromJob(role);
             skin.drawCounterWell(batch,h,x+260,a,58,28);
             center(""+p.getJobCount(role),x+289,a+4,BODY,TEXT);
             if(button("+",x+320,a,32,28,TEXT) && !p.assignIdleWorkerToJob(role))flash(t("hud.bostaYuggYok"));
-            boolean stone=item==RESOURCE_MARBLE || item==RESOURCE_BASALT;
-            Guide.Hint marked=focusedHint==null?openingHint:focusedHint;
-            boolean recommended=marked!=null && switch(marked.issue()){
-                case BUILD_MATERIALS -> stone;
-                case INPUT -> item==marked.target();
-                case CRAFTER, HAULER -> role==marked.target();
-                default -> false;
-            };
-            if(guideAt(Guide.ASSIGN_WORKER) && item>0 || Guide.needsFirstHauler(g) && role==JOB_HAUL_TO_ALTAR || recommended)
-                guideGlow(x+320,a,32,28);
+            if(role==recommended)guideGlow(x+320,a,32,28);
         }
         label(t("hud.sunakTasiyicilariKotayiOtomatik"),x,y+337+74,SMALL,MUTED);
     }
