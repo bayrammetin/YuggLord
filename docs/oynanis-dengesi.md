@@ -9,7 +9,7 @@ Test yalnızca rehberin gösterdiği işçiyi atar, önerilen yapıyı ilk uygun
 | Klasik harita | İlk işlenmiş ürün | Barışçıl | Normal | Zor |
 |---|---|---:|---:|---:|
 | Korhan | Saf bakır | 31,35 sn | 31,35 sn | 34,65 sn |
-| Taşata | Bazalt blok | 27,00 sn | 27,00 sn | 36,70 sn |
+| Taşata | Bazalt blok | 26,90 sn | 26,90 sn | 36,70 sn |
 | Morya | Mantar likörü | 27,70 sn | 27,70 sn | 46,35 sn |
 
 Morya’nın Zor modunda ilk sunu 60 mantar ister. Depoda başlangıçta 50 mantar vardır. Başka bir toplayıcı seçilirse son yük teslim edildikten sonra rehber Mantar satırını gösterir. İkinci sunuda imbik ve sunak aynı stoktan mantar alır. İmbiğe yeterli malzeme ulaşmazsa ve boş işçi varsa beş oyun saniyesi sonra ikinci bir mantar toplayıcısı önerilir. Klasik haritadaki karşılaştırmada tek toplayıcıyla ilk teslim 102,05 saniye sürdü ve bir Yugg ayrıldı. Öneri izlenince ilk teslim 46,35 saniye sürdü.

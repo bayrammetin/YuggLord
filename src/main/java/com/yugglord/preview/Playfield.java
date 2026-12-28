@@ -540,7 +540,7 @@ class Playfield extends ApplicationAdapter {
         boolean back=facing==UnitAnimator.UP;
         if(back)drawCarried(carried,x+.17f,foot-.50f-bob);
         if(soldier){
-            int rank=g.army.kindOf(i)-1,full=Army.MAX_HP[rank+1],hp=g.army.getHp(i);
+            int rank=g.army.kindOf(i)-1,full=Army.maxHp(g,rank+1),hp=g.army.getHp(i);
             if(p.getState(i)==YuggColonyManager.STATE_SOLDIER_FIGHT){
                 int foe=g.siege.nearest(x,y,12f);
                 view=3;

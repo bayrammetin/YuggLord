@@ -403,14 +403,27 @@ public final class Pathfinder {
         return top;
     }
 
+    private static final int POCKET = 40;
+    private final int[] pocketX = new int[POCKET], pocketY = new int[POCKET];
+
     /**
-     * Hedefin dört yanı da kapalı mı? Köşeden çapraz girilemediği için böyle bir kareye yol yoktur;
-     * baştan elenmezse her deneme bütün haritayı arar ve oyunu takar.
+     * Hedef dört yanı kapalı küçük bir cepte mi? Köşeden çapraz geçilemediği için hedeften dört yöne yayılmak yeter.
+     * Baştan elenmezse her deneme bütün haritayı arar ve oyunu takar.
      */
-    private static boolean enclosed(WorldGrid world, int sx, int sy, int gx, int gy) {
+    private boolean enclosed(WorldGrid world, int sx, int sy, int gx, int gy) {
+        int found = 1;
+        pocketX[0] = gx;
+        pocketY[0] = gy;
+        for (int n = 0; n < found; n++) next:
         for (int d = 0; d < 4; d++) {
-            int x = gx + DX[d], y = gy + DY[d];
-            if (x == sx && y == sy || !isHardObstacle(world, x, y)) return false;
+            int x = pocketX[n] + DX[d], y = pocketY[n] + DY[d];
+            if (x == sx && y == sy) return false;
+            byte ground = world.getTerrainAt(x, y);
+            if (ground == TERRAIN_VOID || ground == TERRAIN_WATER || isHardObstacle(world, x, y)) continue;
+            for (int k = 0; k < found; k++) if (pocketX[k] == x && pocketY[k] == y) continue next;
+            if (found == POCKET) return false;
+            pocketX[found] = x;
+            pocketY[found++] = y;
         }
         return true;
     }

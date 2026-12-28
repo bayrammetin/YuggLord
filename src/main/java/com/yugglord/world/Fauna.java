@@ -20,6 +20,7 @@ public final class Fauna implements java.io.Serializable {
     public static final int SLAUGHTER_MEAT = 10, SLAUGHTER_CHITIN = 4;
     /** Ahırın çit içindeki halkası, kapıdan başlayarak; sol üst köşeye göre. */
     private static final int[] RING_X = {1, 0, 0, 0, 0, 1, 2, 3, 3, 3, 3, 2}, RING_Y = {3, 3, 2, 1, 0, 0, 0, 0, 1, 2, 3, 3};
+    static final int BULL_MEAT = 45, BEAR_MEAT = 35, BULL_HIDE = 8, BEAR_HIDE = 6;
     public static final int LIZARD_LOAD = 25, HARNESS_LOAD = 15;
     private static final float LIZARD_SPEED = 0.24f;
 
@@ -178,10 +179,10 @@ public final class Fauna implements java.io.Serializable {
 
     public boolean isBeast(int i) { return beast[i] != 0; }
     public int beastMeat(Game g, int i) {
-        int meat = beast[i] == SPECIES_BULL ? 45 : 35;
+        int meat = beast[i] == SPECIES_BULL ? BULL_MEAT : BEAR_MEAT;
         return g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES) ? meat * 3 / 2 : meat;
     }
-    public int beastHide(int i) { return beast[i] == SPECIES_BULL ? 8 : 6; }
+    public int beastHide(int i) { return beast[i] == SPECIES_BULL ? BULL_HIDE : BEAR_HIDE; }
     public boolean hasCarcass(int i) { return carcassMeat[i] + carcassHide[i] > 0; }
     public int getCarcassMeat(int i) { return carcassMeat[i]; }
     public int getCarcassHide(int i) { return carcassHide[i]; }
@@ -428,7 +429,7 @@ public final class Fauna implements java.io.Serializable {
         if (isBeast(i)) {
             order[i] = ORDER_NONE;
             engaged[i] = false;
-            carcassMeat[i] = (short) beastMeat(g, i);
+            carcassMeat[i] = (short) g.moreFood(beastMeat(g, i));
             carcassHide[i] = (short) beastHide(i);
             respawn[i] = BEAST_RESPAWN;
             g.announce(t("fauna.iriAv", displayName(i), carcassMeat[i], carcassHide[i]));
@@ -682,7 +683,7 @@ public final class Fauna implements java.io.Serializable {
         for (int m = 0; m < mounts; m++) {
             if (barn[m] != b || !penned[m] || !isAdult(m)) continue;
             removeTamed(m);
-            g.sites.outBuf[b] += (short) (g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES) ? SLAUGHTER_MEAT * 3 / 2 : SLAUGHTER_MEAT);
+            g.sites.outBuf[b] += (short) g.moreFood(g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES) ? SLAUGHTER_MEAT * 3 / 2 : SLAUGHTER_MEAT);
             g.sites.inB[b] += SLAUGHTER_CHITIN;
             g.emit(WorldEvents.EVT_HARVEST, g.sites.x[b] + .5f, g.sites.y[b] + .5f, ITEM_MEAT, SLAUGHTER_MEAT, 1);
             return true;
@@ -821,8 +822,13 @@ public final class Fauna implements java.io.Serializable {
         int nextStepX = sx + Integer.compare(wx, sx);
         int nextStepY = sy + Integer.compare(wy, sy);
         if ((nextStepX != gx || nextStepY != gy) && Pathfinder.isHardObstacle(world, nextStepX, nextStepY)) {
-            mountWpLen[m] = 0;
-            return;
+            // Köşeye değen düz hatta adım engelli görünebilir; yeni yol da aynı hattı verirse Yugg gibi yürümeyi sürdürür, yoksa sonsuza dek takılırdı
+            int len = pf.findPath(world, sx, sy, gx, gy, mountWpX, mountWpY, base, MOUNT_PATH_STRIDE);
+            mountWpIdx[m] = 0;
+            mountWpLen[m] = (byte) Math.max(0, len);
+            if (len <= 0) return;
+            wx = mountWpX[base];
+            wy = mountWpY[base];
         }
         float destX = wx + 0.5f, destY = wy + 0.5f;
         float dx = destX - mountX[m], dy = destY - mountY[m];

@@ -416,7 +416,7 @@ public final class Game implements Serializable {
             demand.maxPatienceTicks = demand.maxPatienceTicks * 125 / 100;
             demand.patienceTicks = Math.min(demand.maxPatienceTicks, demand.patienceTicks * 125 / 100);
             demand.wrath = Math.max(0, demand.wrath - 20);
-        } else if (blessingId == Blessings.BLOOD_FRENZY && demand.lord != DivineDemand.LORD_MORYA) {
+        } else if (blessingId == Blessings.BLOOD_FRENZY) {
             miracleDurationTicks = 400;
             miracleTicks = Math.max(miracleTicks, 400);
         }
@@ -438,6 +438,16 @@ public final class Game implements Serializable {
         return mines.getEffectiveBuildCost();
     }
 
+    /** Morya'nın bonusunu ekler; artan yüzdeler sonraki hasada kalır, böylece küçük hasatlarda kaybolmaz. */
+    int moreFood(int amount) {
+        foodRest += amount * demand.foodBonus();
+        int extra = foodRest / 100;
+        foodRest %= 100;
+        return amount + extra;
+    }
+    private int foodRest;
+
+    /** Ayin Coşkusu lütfu: hız ve üretim kısa süre artar. */
     public boolean isMiracleActive() { return miracleTicks > 0; }
 
     public int miracleSecondsLeft() { return (Math.max(0, miracleTicks) + 19) / 20; }
@@ -537,7 +547,7 @@ public final class Game implements Serializable {
 
     private void updatePatienceAndWrath() {
         if (gameOver || demand.finished() || !patienceRuns()) return;
-        // Mucize sabrı yarı hıza indirir; tamamen durdurursa art arda kurbanla sunu hiç yapılmayabilir
+        // Coşku sabrı yarı hıza indirir; tamamen durdurmaz
         if (isMiracleActive() && time % 2 != 0) return;
         if (demand.patienceTicks > 0) {
             demand.patienceTicks--;
@@ -814,27 +824,12 @@ public final class Game implements Serializable {
     }
 
     public boolean sacrifice() {
-        boolean voluntaryMiracle = demand.lord == DivineDemand.LORD_MORYA;
-        if (gameOver || (demand.sacrificesLeft() == 0 && !voluntaryMiracle)
-                || people.getYuggCount() == 0 || !people.sacrifice(this)) return false;
+        if (gameOver || demand.sacrificesLeft() == 0 || people.getYuggCount() == 0 || !people.sacrifice(this)) return false;
         world.getCentralAltar().sacrificeYuggs(1);
         deaths++;
-        emit(WorldEvents.EVT_SACRIFICE, 32.5f, 31.2f, RESOURCE_NONE, 1, voluntaryMiracle ? 1 : 0);
+        emit(WorldEvents.EVT_SACRIFICE, 32.5f, 31.2f, RESOURCE_NONE, 1, 0);
         if (demand.wrath > 0) {
             demand.wrath = Math.max(0, demand.wrath - (demand.hasBlessing(Blessings.LORD_FAVOR) ? 20 : 10));
-        }
-        if (voluntaryMiracle) {
-            boolean frenzy = demand.hasBlessing(Blessings.BLOOD_FRENZY);
-            miracleDurationTicks = frenzy ? 900 : MIRACLE_DURATION_TICKS;
-            miracleTicks = miracleDurationTicks;
-            int fearDelta = frenzy ? 8 : 14;
-            people.applyWrathFearWave(fearDelta);
-            int secs = miracleDurationTicks / 20;
-            announce(t("game.kanMucizesiBasladiSn", secs, fearDelta), EVENT_TONE_RITUAL, 32, 32);
-            triggerLordEvent(t("game.kanMucizesi"),
-                    DivineDemand.miracleQuote(),
-                    t("game.sn50Hiz2", secs, fearDelta),
-                    EVENT_TONE_RITUAL, LORD_EVENT_DURATION_TICKS);
         }
         if (people.getYuggCount() == 0) triggerDefeat(DEFEAT_COLONY_EXTINCT);
         return true;
@@ -877,7 +872,7 @@ public final class Game implements Serializable {
             String gift;
             if (!demand.finished()) {
                 demand.offerBlessingChoices(rng, n);
-                if (demand.hasBlessing(Blessings.BLOOD_FRENZY) && demand.lord != DivineDemand.LORD_MORYA) {
+                if (demand.hasBlessing(Blessings.BLOOD_FRENZY)) {
                     miracleDurationTicks = 400;
                     miracleTicks = Math.max(miracleTicks, 400);
                 }
@@ -889,7 +884,7 @@ public final class Game implements Serializable {
                     EVENT_TONE_MINT, (newestX << CHUNK_SHIFT) + 32, (newestY << CHUNK_SHIFT) + 32);
             triggerLordEvent(DivineDemand.cycleTitle(demand.lord, n),
                     DivineDemand.cycleBody(demand.lord, n),
-                    t("game.bolgeAcildiYeniKesifler", newestX, newestY, gift),
+                    t("game.bolgeAcildiYeniKesifler", newestX, newestY, gift) + " • " + demand.bonusLabel(),
                     EVENT_TONE_GOLD, LORD_EVENT_DURATION_TICKS);
             emit(WorldEvents.EVT_CYCLE_COMPLETE, 32.5f, 31.05f, RESOURCE_NONE, n, 0);
         }

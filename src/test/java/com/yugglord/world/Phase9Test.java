@@ -469,8 +469,8 @@ public class Phase9Test {
             calmRun(o, 400);
             int asked = o.demand.sacrifices + o.demand.structureQuota;
             for (int q : o.demand.quota) asked += q;
-            check(o.demand.finished() && o.demand.level() == 7 && asked == 0 && o.world.getLoadedChunkCount() == chunks && !o.gameOver
-                    && !o.demand.hasPendingBlessingChoice() && o.siege.ticksToAttack(o) == 0, "Yedinci sunudan sonra Lord bir şey istemez: " + lord);
+            check(o.demand.finished() && o.demand.level() == DivineDemand.ASCENSION && asked == 0 && o.world.getLoadedChunkCount() == chunks && !o.gameOver
+                    && !o.demand.hasPendingBlessingChoice() && o.siege.ticksToAttack(o) == 0, "Dokuzuncu sunudan sonra Lord bir şey istemez: " + lord);
         }
         Cheats.finishOffering(g);
         g.tick();

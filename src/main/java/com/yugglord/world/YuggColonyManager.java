@@ -231,8 +231,8 @@ public final class YuggColonyManager implements java.io.Serializable {
             states[i] = STATE_SOLDIER_FIGHT;
             if (a.cooldown[i] > 0) return true;
             a.cooldown[i] = (byte) Army.COOLDOWN[k];
-            if (k == Army.THROWER) g.siege.shoot(Siege.SHOT_CIDA, tilePosX[i], tilePosY[i] - .4f, g.siege.x[b], g.siege.y[b] - .6f, g.siege.id[b], Army.DAMAGE[k]);
-            else g.siege.hurt(g, b, Army.DAMAGE[k]);
+            if (k == Army.THROWER) g.siege.shoot(Siege.SHOT_CIDA, tilePosX[i], tilePosY[i] - .4f, g.siege.x[b], g.siege.y[b] - .6f, g.siege.id[b], Army.damage(g, k));
+            else g.siege.hurt(g, b, Army.damage(g, k));
             return true;
         }
         int gx = (int) Math.floor(g.siege.x[b]), gy = (int) Math.floor(g.siege.y[b]);
@@ -557,6 +557,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         if (g != null && g.demand.hasBlessing(Blessings.BLAST_FURNACE)) {
             base = Math.max(12, base * 7 / 10);
         }
+        if (g != null) base = base * 100 / (100 + g.demand.craftBonus());
         return (short) base;
     }
 
@@ -933,6 +934,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 if (needFuel > 0) s.burnFuel(b, needFuel);
                 s.noFuel[b] = false;
                 int produced = Sites.outputCount(t, prod, g);
+                if (prod == ITEM_MUSHROOM_LIQUOR) produced = g.moreFood(produced);
                 s.outBuf[b] += (short) produced;
                 if (produced > 0) {
                     g.emit(WorldEvents.EVT_CRAFT_DONE, s.x[b] + 0.5f, s.y[b] + 0.5f, prod, produced, t);
@@ -1877,7 +1879,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                     }
                     targetRef[i] = -1;
                     carriedItemType[i] = ITEM_MEAT;
-                    carriedItemAmount[i] = (short) (g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES) ? 18 : 12);
+                    carriedItemAmount[i] = (short) g.moreFood(g.demand.hasBlessing(Blessings.BOUNTIFUL_SPORES) ? 18 : 12);
                     states[i] = STATE_WALK_TO_STORAGE_DROP;
                 }
             }

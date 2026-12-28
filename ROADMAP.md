@@ -13,7 +13,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 İlk sürümde oyunun teknik omurgası kuruldu ve `run_tests.bat ci` ile **289 kontrol** doğrulandı:
 - [x] **Dünya & Zaman:** `64×64` SoA `Chunk` grid yapısı, 20 TPS sabit simülasyon döngüsü (`SimulationClock` / `SimulationEngine`), 1×/2×/5× hız ve duraklatma.
 - [x] **LibGDX Masaüstü İstemcisi:** Tekil doku atlası (`Art`), 3/4 kaya-toprak geçişleri, makro katmanlar, sürüklenebilir paneller, ses altyapısı ve yerel kayıt (`GameSave`).
-- [x] **Temel Koloni & Sunu Döngüsü:** Merkezi Altın Sunak, 6 seviyeli tünelli Maden (`MineManager`), 3 Lord seçimi (Korhan, Taşata, Morya) ve 7 sunuluk temel döngü (yedinciden sonra sunu paneli kapanır).
+- [x] **Temel Koloni & Sunu Döngüsü:** Merkezi Altın Sunak, 6 seviyeli tünelli Maden (`MineManager`), 3 Lord seçimi (Korhan, Taşata, Morya) ve 7 sunuluk temel döngü (Aşama 10'da dokuza çıktı; sonuncudan sonra sunu paneli kapanır).
 
 > **Neden Yeniden Planlandı?** v0.1 sürümünde Faz 3.4–8 mekanikleri hızlıca soyutlanarak eklendiği için birçok sistem fiziksel simülasyon yerine uzaktan "sihirli sayaçlarla" çalışıyor, tek depoya kilitli kalıyor, üretim zinciri derin cevherleri işlemiyor ve oyunda kaybetme riski ile görsel/işitsel oyun hissiyatı (game feel) eksik kalıyor. Aşağıdaki aşamalar bu eksikleri kökten gidermek üzere tasarlanmıştır.
 
@@ -166,8 +166,18 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **9.20 — İlk oyun rehberi.** İlk sunuya uygun toplayıcı, eksik inşa malzemesi ve doğru işçi satırı gösteriliyor. Üç Lord, üç zorluk ve dört haritada yalnızca rehberi izleyen 36 otomatik deneme ilk işlenmiş ürünün teslimine ulaştı. [Deneme sonuçları](docs/oynanis-dengesi.md#ilk-işlenmiş-ürünün-teslimi)
 - [ ] **9.20a — Yeni oyuncu gözlemi.** Oyunu ilk kez açan üç kişi birer farklı Lord ile oynasın. İlk teslimata kadar geçen süreyi, nerede takıldıklarını ve ikinci sunuda sıradaki eksik koşulu yardımsız söyleyip söyleyemediklerini kaydet.
 
+---
+
+## Aşama 10: Lordların Kimliği (v0.9)
+*Amaç: Yeni kaynak eklemeden lordları birbirinden ayırmak ve oyunun sonunu uzatmak.*
+
+- [x] **10.1 — Dokuz Sunu:** Son dört sunu her lordda farklı; tarım, av, atölye ve ordu ürünlerini ister. Yedi sunuyu bitirmiş kayıt sekizinciden sürer.
+- [x] **10.2 — Lord Bonusları:** Her sunu Korhan'da askerleri, Taşata'da yapıları, Morya'da yiyeceği güçlendirir. Kan Mucizesi kaldırıldı.
+- [x] **10.3 — Ansiklopedi:** E tuşuyla açılır; altı bölüm, sayılar oyunun tablolarından gelir.
+- [x] **10.4 — Askeri Yapıların Ayrımı:** Zırhhane bakır kubbeli yuvarlak bir taş yapı oldu; silahhane açık ocaklı, arduvaz çatılı kaldı.
+
 ### Sonraki sürüm için düşünülenler
-- **Öteki koloniler:** Rakip kolonilerle savaş; ordu ve kuşatma kuralları bunun için temel olur.
+- **Üsse baskın yapan yeni canlılar:** Rakip koloni yerine düşünülüyor; kapsamı henüz kararlaştırılmadı.
 
 ---
 

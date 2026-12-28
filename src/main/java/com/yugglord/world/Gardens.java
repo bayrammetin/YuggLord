@@ -223,6 +223,7 @@ public final class Gardens implements java.io.Serializable {
     /** Yatağı boşaltır, çıkan miktarı döner. */
     int pick(Game g, int i, int plot) {
         state[i * PLOTS + plot] = EMPTY;
-        return yieldOf(planted[i * PLOTS + plot], g);
+        byte crop = planted[i * PLOTS + plot];
+        return crop == RESOURCE_WILD_MUSHROOM ? g.moreFood(yieldOf(crop, g)) : yieldOf(crop, g);
     }
 }

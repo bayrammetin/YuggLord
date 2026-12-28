@@ -307,11 +307,8 @@ final class VfxSystem {
                 }
                 case WorldEvents.EVT_SACRIFICE -> {
                     spawnHazardBurst(x, y, 10, false);
-                    spawnSparkBurst(x, y, 10, extra == 1 ? COLOR_RITUAL : COLOR_RED_WARN, 1.15f, false);
+                    spawnSparkBurst(x, y, 10, COLOR_RED_WARN, 1.15f, false);
                     spawnFloat(x, y - 0.7f, t("fx.1Yugg"), Playfield.RED, 1.85f);
-                    if (extra == 1) {
-                        spawnFloat(x, y - 1.15f, t("fx.kanMucizesi"), COLOR_RITUAL, 2.1f);
-                    }
                     addShake(0.50f);
                 }
                 case WorldEvents.EVT_MINE_HAZARD -> {

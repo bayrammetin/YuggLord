@@ -190,7 +190,7 @@ public final class HudLayout {
 
     public static int blessingsCardHeight(int rows, boolean compact) {
         if (rows <= 0) return 0;
-        int shown = Math.min(rows, 6);
+        int shown = Math.min(rows, 8);
         return compact ? (36 + ((shown + 1) / 2) * 20) : (46 + shown * 24);
     }
 

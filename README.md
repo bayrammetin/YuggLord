@@ -7,7 +7,8 @@
 - **Farm, ranch and hunt:** grow three kinds of mushrooms, raise stone beetles and rock lizards, and hunt the beasts that cannot be tamed.
 - **Raise an army:** forge axes and javelins, train guards and throwers, and select them with a drag box. Three beasts march on your altar: Antalagon the wingless dragon, the Basalite Golem and the two-headed Dentra-mûn.
 - **Pick a difficulty:** Peaceful has no timers and no attacks, Normal teaches combat step by step, Hard sends a beast whenever an offering is late.
-- **Earn your ascension:** each tribute opens a new region and grants a boon. Every new game has a different map.
+- **Look it up:** an in-game encyclopedia lists every recipe, tribute, building and beast.
+- **Earn your ascension:** each of the nine tributes opens a new region and grants a boon. Every new game has a different map.
 
 **Download:** [Windows (x64)](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-Windows-x64.zip) · [macOS (Apple Silicon)](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-macOS-arm64.dmg) · [macOS (Intel)](https://github.com/bayrammetin/YuggLord/releases/latest/download/YuggLord-macOS-x64.dmg)
 
@@ -19,7 +20,7 @@ The game is playable in English and Turkish, and you do not need to install Java
 
 ## Türkçe
 
-Yugg Lord, dağlık bir dünyada geçen karanlık fantezi temalı 2D izometrik/üstten piksel sanatlı bir koloni ve lojistik oyunudur. On iki Yugg ile başlarsın; yosunlu ve kuru otlu vadi topraklarından kademeli dağ kayalıklarına uzanan haritada ilk sunuyu depodaki malzemelerle tamamlayabilirsin. Altıncı ve yedinci sunu içinse 6 kademeli madeni en derin seviyeye indirip Ramtin çıkarman gerekir.
+Yugg Lord, dağlık bir dünyada geçen karanlık fantezi temalı 2D izometrik/üstten piksel sanatlı bir koloni ve lojistik oyunudur. On iki Yugg ile başlarsın; yosunlu ve kuru otlu vadi topraklarından kademeli dağ kayalıklarına uzanan haritada ilk sunuyu depodaki malzemelerle tamamlayabilirsin. Altıncı sunu içinse 6 kademeli madeni en derin seviyeye indirip Ramtin çıkarman gerekir.
 
 ![Yugg Lord ana menüsü: dağlık vadi, raylar, dökümhaneler ve altın sunak](docs/menu.png)
 
@@ -87,6 +88,16 @@ Sunuya son 30 oyun saniyesi kaldığında sayaç belirginleşir ve tek bir uyar�
 | Taşata | 40 mermer | 54 bazalt blok, 70 mermer, 3 anıt puanı | Taş atölyesi |
 | Morya | 40 mantar | 110 mantar likörü, 120 mantar, 1 kurban | İmbik |
 
+Her sunu, lordun kalıcı bonusunu büyütür. Son dört sunu her lordda farklıdır ve tarım, av, atölye ve ordu ürünlerini de ister.
+
+| Lord | Her sununun bonusu | Son sunularda istedikleri |
+|---|---|---|
+| Korhan | Askerlerin canı ve hasarı +%5 | Silah, zırh, koşum, post, alaşım |
+| Taşata | Yapılar +%10 sağlam, üretim +%3 hızlı | Anıt taşı, çelik kiriş, kumaş, kitin, 23 yapıya kadar |
+| Morya | Mantar, et ve likör +%8 | Et, likör, sakin mantar, kumaş, post, kurban |
+
+Bütün sunuları, tarifleri, yapıları, hayvanları ve canavarları oyunun içinde **Ansiklopedi**'den (**E**) okuyabilirsin.
+
 1. **Yiyecek ve yapı malzemesi topla.** Mantar, mermer, bazalt ve bakır toplayıcıları ata. Acil ihtiyaç için yüzey kaynağına tıklayarak en fazla beş birim toplayabilirsin.
 2. **İlk sunudan sonra üretime başla.** **B** ile yapıyı seçip boş bir kareye yerleştir. Üretim işçisi ata. Dökümhanede dört birim cüruf birikirse atık sahası kur. Morya’nın istediği kurban için boşta bir Yugg ayırıp sunu panelindeki düğmeyi kullan.
 3. **Madeni geliştir.** **C** ile ilk mağaraya git. 15 mermer ve 15 bazalt harcayarak maden kur. Tüneldeki cevheri seç, tünele madenci ata ve İşçiler panelinden bir maden taşıyıcısı görevlendir.
@@ -111,7 +122,7 @@ Sunuya son 30 oyun saniyesi kaldığında sayaç belirginleşir ve tek bir uyar�
    | Çelik kiriş | Madenin 5. ve 6. seviyesi ile deponun son seviyesi için gerekir; Korhan sunuda da ister |
    | Oyma anıt taşı | Tapınağı yükseltir; Taşata sunuda da ister |
    | Mantar özütü | Korkmuş Yugg'ı bir kerede sakinleştirir; Morya sunuda da ister |
-   | Rünlü çekirdek | Korhan'ın son sunusu |
+   | Rünlü çekirdek | Korhan'ın yedinci ve son sunusu |
    | Av takımı | Kaya boğası ve mağara ayısı avında harcanır |
 
    İmbiğe tıklayarak ürettiği ürünü değiştirebilirsin.
@@ -148,7 +159,7 @@ Canavar haritadayken sununun süresi, doğum ve göç durur. Onu yenince yatak v
 - **Göç:** İtaat 70 ve üstündeyken dakikada bir Yugg gelir; 80'in üstünde bu daha sık olur.
 - **Doğum:** Besin yetiyorsa dakikada her 20 Yugg için bir doğum olur ve doğumlar dakikaya yayılır. Et ve likör de varsa bu 15 Yugg'a kadar iner. Kıtlıkta doğum azalır, bollukta artar.
 
-Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır (ilk sunudan sonra işleme ve 1 lütuf kartı, sonraki sunularda 3 karttan 1 lütuf seçimi). Yedinci sunu sonuncusudur: yükselişe ulaşırsın, sunu paneli kapanır, Lord yeni bir şey istemez ve canavar göndermez. Aynı dünyada oynamayı sürdürebilirsin.
+Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır (ilk sunudan sonra işleme ve 1 lütuf kartı, sonraki sunularda 3 karttan 1 lütuf seçimi). Dokuzuncu sunu sonuncusudur: yükselişe ulaşırsın, sunu paneli kapanır, Lord yeni bir şey istemez ve canavar göndermez. Aynı dünyada oynamayı sürdürebilirsin.
 
 ## Kontroller ve kayıt
 
@@ -160,7 +171,7 @@ Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır
 | C, N, Home | İlk mağara, son açılan bölgenin ilk mağarası, sunak |
 | H, G, L | Harita katmanını değiştir, ızgarayı aç/kapat, olay günlüğünü aç/kapat |
 | Boşluk, üst çubuk | Duraklat veya sürdür, 1× / 2× / 5× hız seç |
-| F1, F11, V | Rehber, teknik bilgi, ses |
+| E, F1, F11, V | Ansiklopedi, rehber, teknik bilgi, ses |
 | Sol tuşla sürükle, R | Alandaki askerleri seç, bütün orduyu seç (Shift seçime ekler) |
 | Sağ tık (asker seçiliyken) | Askerleri yürüt; canavara tıklarsan saldırt |
 | Sağ tık, Esc | Yerleştirmeyi iptal et veya paneli kapat. Panel kapalıyken Esc menüyü açar. |
@@ -180,7 +191,7 @@ Metinler `assets/lang/tr.properties` ve `assets/lang/en.properties` dosyalarınd
 
 | Komut | Sonuç |
 |---|---|
-| `java tools/RunTests.java` | Windows ve macOS’ta Maven ile bağımlılıkları hazırlar, tüm kaynakları derler ve 18 test sınıfını grafik penceresi açmadan çalıştırır. Windows’ta `.\run_tests.bat ci` aynı komutu kullanır. |
+| `java tools/RunTests.java` | Windows ve macOS’ta Maven ile bağımlılıkları hazırlar, tüm kaynakları derler ve 19 test sınıfını grafik penceresi açmadan çalıştırır. Windows’ta `.\run_tests.bat ci` aynı komutu kullanır. |
 | `.\run_preview.bat --war-check` | Zorluk seçimi, ordu, canavar ve sur ekranlarını üretir (`build/view100.png` – `build/view109.png`). |
 | `.\run_preview.bat --check` | LibGDX ile 21 oyun içi görüntü üretir (`build/view0.png` – `build/view20.png`). |
 | `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |

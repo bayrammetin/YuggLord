@@ -495,8 +495,8 @@ public final class Siege implements java.io.Serializable {
 
     public static int buildingHp(Game g, int bx, int by) {
         int s = g.sites.at(bx, by), depot = g.store.getStorageSlotAt(bx, by);
-        if (s >= 0) return g.sites.built[s] ? siteHp(g.sites.type[s]) : 80;
-        return depot >= 0 && !g.store.isStorageBuilt(depot) ? 80 : 900;
+        if (s >= 0 ? !g.sites.built[s] : depot >= 0 && !g.store.isStorageBuilt(depot)) return 80;
+        return (s >= 0 ? siteHp(g.sites.type[s]) : 900) * (100 + g.demand.sturdyBonus()) / 100;
     }
 
     /** Karedeki yapının aldığı, henüz onarılmamış hasar. */

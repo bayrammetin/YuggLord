@@ -198,7 +198,8 @@ public final class MapPreviewApp extends Playfield {
                 return true;
             }
             @Override public boolean scrolled(float x,float y){
-                if(!introActive && !halted() && !win && !g.gameOver && !g.demand.hasPendingBlessingChoice())zoom(tile*(float)Math.pow(1.18,-y));
+                if(overlay.isOpen())overlay.scroll(y);
+                else if(!introActive && !halted() && !win && !g.gameOver && !g.demand.hasPendingBlessingChoice())zoom(tile*(float)Math.pow(1.18,-y));
                 return true;
             }
         });
@@ -453,13 +454,14 @@ public final class MapPreviewApp extends Playfield {
         introActive=true;
         intro.openAtMenu();
     }
-    private boolean act(int action){return key(settings.keys[action]);}
+    boolean act(int action){return key(settings.keys[action]);}
     boolean key(int code){return Gdx.input.isKeyJustPressed(code);}
     /** Menüyü açan Esc basışı aynı karede menüyü geri kapatmasın. */
+    boolean escUsed(){return escUsed;}
     boolean escape(){return !escUsed && key(ESCAPE);}
     private boolean held(int code){return Gdx.input.isKeyPressed(code);}
-    private boolean hover(int x,int y,int a,int b){return mx>=x && mx<x+a && my>=y && my<y+b;}
-    private boolean hit(int x,int y,int a,int b){
+    boolean hover(int x,int y,int a,int b){return mx>=x && mx<x+a && my>=y && my<y+b;}
+    boolean hit(int x,int y,int a,int b){
         if(!clicked || !hover(x,y,a,b))return false;
         clicked=false;
         cue(0);
@@ -471,7 +473,7 @@ public final class MapPreviewApp extends Playfield {
     boolean button(String text,int x,int y,int a,int b,int color){
         return button(text,x,y,a,b,color,false);
     }
-    private boolean button(String text,int x,int y,int a,int b,int color,boolean active){
+    boolean button(String text,int x,int y,int a,int b,int color,boolean active){
         boolean over=hover(x,y,a,b);
         skin.drawButton(batch,h,x,y,a,b,over,active,color);
         int textColor=(over||active)?0xfff5dc:((color==RED||color==MINT||color==MUTED||color==RITUAL)?color:TEXT);
@@ -525,6 +527,7 @@ public final class MapPreviewApp extends Playfield {
         if(act(Settings.STOCK)){if(selected<0||selected>=g.store.getStorageCount())selected=0;open(panel==STOCK?0:STOCK);}
         if(act(Settings.MOUNTS))open(panel==MOUNTS?0:MOUNTS);
         if(act(Settings.ARMY))selectArmy();
+        if(act(Settings.CODEX)){overlay.openCodex(GameMenu.CLOSED);escUsed=true;}
         if(act(Settings.HELP))open(panel==HELP?0:HELP);
         if(key(ESCAPE)){
             if(audioPopup)audioPopup=false;
@@ -836,6 +839,10 @@ public final class MapPreviewApp extends Playfield {
                 menu=false;
                 open(DEV);
             }
+            case 6,7,8,9,10,11 -> {
+                if(menuCapture==7)overlay.openCodex(GameMenu.CLOSED);
+                overlay.codexPage(menuCapture-7,new int[]{1,0,2,18,3,3}[menuCapture-7]);
+            }
             default -> Gdx.app.exit();
         }
     }
@@ -1038,7 +1045,6 @@ public final class MapPreviewApp extends Playfield {
         box(mid+138,top+115,94,1,RIM);
         drawWorldCode(mid,top+565);
         int[] color={RED,GOLD,RITUAL};
-        String[] notes={t("hud.bakirVeSavasMetalleri"),t("hud.mermerVeBazaltBloklar"),t("hud.mantarLikoruVeKurbanlar")};
         for(int i=0;i<3;i++){
             int x=mid-471+i*322,y=top+126;
             boolean hot=hover(x,y,298,366);
@@ -1047,7 +1053,7 @@ public final class MapPreviewApp extends Playfield {
             box(x+27,y+260,244,2,color[i]);
             center(DivineDemand.NAMES[i],x+149,y+267,HEADER,color[i]);
             center(DivineDemand.TITLES[i],x+149,y+297,BODY,TEXT);
-            center(notes[i],x+149,y+321,SMALL,MUTED);
+            center(DivineDemand.BONUSES[i],x+149,y+321,SMALL,MUTED);
             center(DivineDemand.SHORT_TRAITS[i],x+149,y+342,SMALL,color[i]);
             if(hot)skin.drawPanelGlowFrame(batch,h,x,y,298,366,color[i]);
             if(hit(x,y,298,366))startSelectedWorld(i);
@@ -1119,7 +1125,7 @@ public final class MapPreviewApp extends Playfield {
         skin.drawPortraitFrame(batch,h,x-86,y-174,172,art.lords[g.demand.lord]);
         skin.drawDivider(batch,h,x-210,y+14,420);
         center(t("hud.daginHakimi"),x,y+28,HEADER,GOLD);
-        center(t("hud.yediSunuTamamlandi"),x,y+72,BODY,TEXT);
+        center(t("hud.dokuzSunuTamamlandi"),x,y+72,BODY,TEXT);
         if(menuButton(t("hud.koloniyiYonetmeyeDevamEt"),x-140,y+122,280,44))win=false;
     }
 
@@ -1339,7 +1345,7 @@ public final class MapPreviewApp extends Playfield {
         };
     }
 
-    private String truncateToWidth(String s,int font,int maxW){
+    String truncateToWidth(String s,int font,int maxW){
         if(s==null || s.isEmpty() || width(s,font)<=maxW)return s==null?"":s;
         int dots=width("...",font);
         int end=s.length();
@@ -1663,7 +1669,7 @@ public final class MapPreviewApp extends Playfield {
         else if(clicked){audioPopup=false;clicked=false;}
     }
 
-    private String[] wrapLines(String s,int maxW){
+    String[] wrapLines(String s,int maxW){
         java.util.ArrayList<String> lines=new java.util.ArrayList<>();
         StringBuilder line=new StringBuilder();
         for(String word:s.split(" ")){
@@ -1718,11 +1724,11 @@ public final class MapPreviewApp extends Playfield {
         CentralAltar altar=g.world.getCentralAltar();
         int rows=0;
         for(int q:d.quota)if(q>0)rows++;
-        boolean showSacBtn=d.sacrifices>0 || d.lord==DivineDemand.LORD_MORYA;
+        boolean showSacBtn=d.sacrifices>0;
         boolean showStruct=d.structureQuota>0;
         boolean showMiracle=g.isMiracleActive();
         int chosenCount=d.getChosenBlessingCount();
-        int blessingRows=chosenCount>0?Math.min(chosenCount,6):Math.min(n,6);
+        int blessingRows=chosenCount>0?Math.min(chosenCount,8):Math.min(n,6);
         Guide.Hint hint=contextualHint;
         String[] hintLines=hint==null?null:wrapLines(hint.text(),width-44);
         boolean hintAction=showHintButton(hint);
@@ -1739,7 +1745,7 @@ public final class MapPreviewApp extends Playfield {
         label(DivineDemand.NAMES[d.lord],x+(compact?72:88),y+(compact?10:14),compact?BODY:HEADER,GOLD);
         label(t("hud.sunu2", (n+1), d.percent()),x+(compact?72:88),y+(compact?36:45),SMALL,TEXT);
         int traitCol=d.lord==DivineDemand.LORD_MORYA?RITUAL:(d.lord==DivineDemand.LORD_KORHAN?RED:GOLD);
-        label(DivineDemand.SHORT_TRAITS[d.lord],x+16,y+(compact?64:82),SMALL,traitCol);
+        label(n>0?d.bonusLabel():DivineDemand.SHORT_TRAITS[d.lord],x+16,y+(compact?64:82),SMALL,traitCol);
         String level=Game.DIFFICULTIES[g.difficulty];
         label(level,x+width-16-width(level,SMALL),y+(compact?36:45),SMALL,g.difficulty==Game.PEACEFUL?MINT:g.difficulty==Game.HARD?RED:MUTED);
         skin.drawDivider(batch,h,x+16,y+(compact?84:104),width-32);
@@ -1747,8 +1753,7 @@ public final class MapPreviewApp extends Playfield {
         drawPatience(x,a,width,compact,showMiracle);
         a+=compact?30:40;
         if(showMiracle){
-            String mLabel=d.lord==DivineDemand.LORD_MORYA?t("hud.kanMucizesi"):t("hud.ayinCoskusu");
-            label(t("hud.sn", mLabel, g.miracleSecondsLeft()),x+16,a,SMALL,RITUAL);
+            label(t("hud.sn", t("hud.ayinCoskusu"), g.miracleSecondsLeft()),x+16,a,SMALL,RITUAL);
             bar(x+16,a+(compact?16:20),width-32,g.miracleTicks,Math.max(1,g.miracleDurationTicks),RITUAL);
             a+=compact?28:36;
         }
@@ -1785,12 +1790,8 @@ public final class MapPreviewApp extends Playfield {
             a+=compact?30:42;
         }
         if(showSacBtn){
-            String sacText=d.sacrifices>0
-                    ?(t("hud.kurbanSun", altar.getCurrentCycleSacrifices(), d.sacrifices))
-                    :t("hud.kanMucizesi1Kurban");
-            int sacCol=d.sacrifices>0?RED:RITUAL;
             if(highlighting(Guide.Issue.SACRIFICE))guideGlow(x+16,a,width-32,compact?26:32);
-            if(button(sacText,x+16,a,width-32,compact?26:32,sacCol)
+            if(button(t("hud.kurbanSun", altar.getCurrentCycleSacrifices(), d.sacrifices),x+16,a,width-32,compact?26:32,RED)
                     && !g.sacrifice())flash(t("hud.kotaDoluVeyaBosta"));
             a+=compact?34:44;
         }
@@ -1820,7 +1821,7 @@ public final class MapPreviewApp extends Playfield {
             card(x,b,width,bh);
             label(t("hud.secilenLutuflar"),x+16,b+(compact?8:12),SMALL,GOLD);
             skin.drawDivider(batch,h,x+16,b+(compact?26:32),width-32);
-            for(int i=0;i<Math.min(chosenCount,6);i++){
+            for(int i=0;i<Math.min(chosenCount,8);i++){
                 byte bid=d.getChosenBlessing(i);
                 if(compact){
                     int col=i%2,row=i/2;
@@ -1979,7 +1980,7 @@ public final class MapPreviewApp extends Playfield {
             case BUILD -> 98+BUILD_STEP*(buildTab==0?BUILD_ORDER.length+2:WAR_ORDER.length);
             case WORK -> 442+74;
             case GARDEN -> 362;
-            case HELP -> 548;
+            case HELP -> 580;
             case DEV -> 440;
             case SITE -> selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.BARN?412:(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.FOUNDRY)?472
                     :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WORKSHOP?476:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WEAVER?382
@@ -2933,5 +2934,6 @@ public final class MapPreviewApp extends Playfield {
             boolean header=lines[i].startsWith("0");
             label(lines[i],x,y+40+i*24,header?BODY:SMALL,header?GOLD:TEXT);
         }
+        if(button(t("hud.ansiklopediyiAc",settings.keyName(Settings.CODEX)),x,y+44+lines.length*24,352,28,MINT))overlay.openCodex(GameMenu.CLOSED);
     }
 }
