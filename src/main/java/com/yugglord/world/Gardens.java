@@ -73,7 +73,7 @@ public final class Gardens implements java.io.Serializable {
                 && !(Math.abs(wx - 32) <= 1 && wy >= 29 && wy <= 33)
                 && !g.world.hasFlagAt(wx, wy, FLAG_HAS_BUILDING) && !g.world.hasFlagAt(wx, wy, FLAG_CAVE_ENTRANCE)
                 && !g.world.hasFlagAt(wx, wy, FLAG_ANCIENT_RUIN) && !g.world.hasFlagAt(wx, wy, FLAG_FAUNA_LAIR)
-                && !g.world.hasFlagAt(wx, wy, FLAG_RESERVED) && !g.fauna.isBuildingBlockedByLair(wx, wy);
+                && !g.world.hasFlagAt(wx, wy, FLAG_RESERVED) && g.world.getRoadAt(wx, wy) == 0 && !g.fauna.isBuildingBlockedByLair(wx, wy);
     }
 
     public boolean valid(Game g, int wx, int wy, int width, int height) {

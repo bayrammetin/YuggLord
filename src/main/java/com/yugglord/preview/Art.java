@@ -57,6 +57,8 @@ final class Art {
     final TextureRegion javelin, collar;
     final TextureRegion rubble, rock;
     /** Alçak bazalt sur; dizin komşu surların yönleridir. */
+    /** Patika ve ray; dizin komşu karelerin yönleridir (WALL_UP...). */
+    final TextureRegion[] paths = new TextureRegion[16], rails = new TextureRegion[16];
     static final int WALL_UP=1, WALL_DOWN=2, WALL_LEFT=4, WALL_RIGHT=8;
     final TextureRegion[] walls = new TextureRegion[16];
     final TextureRegion yuggIcon;
@@ -279,6 +281,10 @@ final class Art {
         rubble = add(makeRubble(),48,48);
         for(int m=0;m<16;m++)walls[m]=add(makeWall(m),32,40);
         sites[Sites.WALL]=walls[WALL_LEFT|WALL_RIGHT];
+        for(int m=0;m<16;m++){
+            paths[m]=add(makePath(m),32,32);
+            rails[m]=add(makeRail(m),32,32);
+        }
         rock = add(makeRock(),20,20);
         String[] big = {"bull","bear"};
         for(int b=0;b<2;b++){
@@ -517,6 +523,52 @@ final class Art {
             img.setRGB(x, y, 0xff000000 | (above >= 8 ? 0x14171e : joint ? 0x20242e : n < 4 ? 0x3b4250 : 0x303643));
         }
         return img;
+    }
+    /** Çiğnenmiş toprağa gömülü yassı taşlar; komşusu olmayan kenarda kıyısı düzensiz biter. */
+    private static BufferedImage makePath(int links) {
+        BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        int[][] stones = {{4,4,5,3},{14,3,4,3},{25,5,5,4},{8,12,5,4},{19,12,5,4},{30,14,4,3},{3,20,4,3},{13,21,5,4},{25,21,5,3},{7,28,4,3},{18,29,5,3},{29,28,4,3}};
+        for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) {
+            int n = (x * 73856093 ^ y * 19349663) * 1274126177 >>> 24, wave = (x * 7 + y * 5) / 9 % 3;
+            int left = (links & WALL_LEFT) != 0 ? 99 : x, right = (links & WALL_RIGHT) != 0 ? 99 : 31 - x;
+            int up = (links & WALL_UP) != 0 ? 99 : y, down = (links & WALL_DOWN) != 0 ? 99 : 31 - y;
+            int edge = Math.min(Math.min(left, right), Math.min(up, down)) - 2 - wave;
+            if (edge < 0) continue;
+            int rgb = n < 40 ? 0x6b5236 : n < 90 ? 0x5a4530 : 0x634b33;
+            if (edge < 2) rgb = 0x3d2d20;
+            else for (int k = 0; k < stones.length; k++) {
+                double dx = (x - stones[k][0]) / (stones[k][2] + .5), dy = (y - stones[k][1]) / (stones[k][3] + .5), d = dx * dx + dy * dy;
+                if (d > 1.35) continue;
+                int tone = new int[]{0x8d8778, 0x7c7769, 0x999384}[k % 3];
+                rgb = d > 1 ? 0x453522 : dy < -.45 ? tone + 0x151412 : dy > .5 ? tone - 0x1c1b18 : n < 30 ? tone - 0x0c0c0b : tone;
+                break;
+            }
+            img.setRGB(x, y, 0xff000000 | rgb);
+        }
+        return img;
+    }
+
+    /** İki demir ray ve altında ahşap traversler; iki komşu yönde dönemeç, üç ve dört yönde makas olur. */
+    private static BufferedImage makeRail(int links) {
+        BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        boolean across = (links & (WALL_LEFT | WALL_RIGHT)) != 0, along = (links & (WALL_UP | WALL_DOWN)) != 0 || !across;
+        boolean curve = Integer.bitCount(links) == 2 && across && (links & (WALL_UP | WALL_DOWN)) != 0;
+        double cx = (links & WALL_LEFT) != 0 ? -.5 : 31.5, cy = (links & WALL_UP) != 0 ? -.5 : 31.5;
+        for (int pass = 0; pass < 2; pass++) for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) {
+            if (curve) railPixel(img, pass, x, y, Math.hypot(x - cx, y - cy) - 16, Math.abs(Math.atan2(y - cy, x - cx)) % (Math.PI / 2) / (Math.PI / 2) * 24 + 4);
+            else {
+                if (along) railPixel(img, pass, x, y, x - 15.5, y);
+                if (across) railPixel(img, pass, x, y, y - 15.5, x);
+            }
+        }
+        return img;
+    }
+    /** off: hattın ortasına uzaklık, at: hat boyunca yer. */
+    private static void railPixel(BufferedImage img, int pass, int x, int y, double off, double at) {
+        double d = Math.abs(off), tie = at % 8;
+        if (pass == 0) {
+            if (d < 11.5 && tie >= 2 && tie < 6) img.setRGB(x, y, 0xff000000 | (d > 10.5 || tie >= 5 ? 0x2a1c14 : tie < 3 ? 0x7a5637 : 0x5f422b));
+        } else if (d >= 5 && d < 9) img.setRGB(x, y, 0xff000000 | (d < 6 || d >= 8 ? 0x1f232b : off < 0 == d < 7 ? 0x8b94a4 : 0xb9c2d0));
     }
     private static void fillTop(boolean[][] top, int x0, int y0, int x1, int y1) {
         for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) top[y][x] = true;

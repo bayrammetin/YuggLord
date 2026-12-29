@@ -802,7 +802,8 @@ public final class Fauna implements java.io.Serializable {
 
     private boolean packWalk(Game g, int m, int gx, int gy) {
         float speed = LIZARD_SPEED * (g.demand.hasBlessing(Blessings.SWIFT_MOUNTS) ? 1.35f : 1f);
-        moveMountAlongPath(g.world, g.people.pathfinder(), m, gx, gy, speed);
+        if (Roads.has(g.world, (int) Math.floor(mountX[m]), (int) Math.floor(mountY[m]), Roads.PATH)) speed *= Roads.PATH_SPEED;
+        moveMountAlongPath(g.world, g.roads, g.people.pathfinder(), m, gx, gy, speed);
         float dx = gx + 0.5f - mountX[m], dy = gy + 0.5f - mountY[m];
         return dx * dx + dy * dy <= 0.5f * 0.5f;
     }
@@ -826,10 +827,10 @@ public final class Fauna implements java.io.Serializable {
                 }
             }
         }
-        moveMountAlongPath(g.world, g.people.pathfinder(), m, pastureX, pastureY, 0.12f);
+        moveMountAlongPath(g.world, null, g.people.pathfinder(), m, pastureX, pastureY, 0.12f);
     }
 
-    private void moveMountAlongPath(WorldGrid world, Pathfinder pf, int m, int gx, int gy, float speed) {
+    private void moveMountAlongPath(WorldGrid world, Roads roads, Pathfinder pf, int m, int gx, int gy, float speed) {
         int sx = (int) Math.floor(mountX[m]);
         int sy = (int) Math.floor(mountY[m]);
         if (sx == gx && sy == gy) {
@@ -849,7 +850,7 @@ public final class Fauna implements java.io.Serializable {
         }
         int base = m * MOUNT_PATH_STRIDE;
         if (mountGoalX[m] != gx || mountGoalY[m] != gy || mountWpLen[m] <= 0 || mountWpIdx[m] >= mountWpLen[m]) {
-            int len = pf.findPath(world, sx, sy, gx, gy, mountWpX, mountWpY, base, MOUNT_PATH_STRIDE);
+            int len = pf.findPath(world, roads, sx, sy, gx, gy, mountWpX, mountWpY, base, MOUNT_PATH_STRIDE);
             mountGoalX[m] = gx;
             mountGoalY[m] = gy;
             mountWpIdx[m] = 0;
@@ -869,7 +870,7 @@ public final class Fauna implements java.io.Serializable {
         int nextStepY = sy + Integer.compare(wy, sy);
         if ((nextStepX != gx || nextStepY != gy) && Pathfinder.isHardObstacle(world, nextStepX, nextStepY)) {
             // Köşeye değen düz hatta adım engelli görünebilir; yeni yol da aynı hattı verirse Yugg gibi yürümeyi sürdürür, yoksa sonsuza dek takılırdı
-            int len = pf.findPath(world, sx, sy, gx, gy, mountWpX, mountWpY, base, MOUNT_PATH_STRIDE);
+            int len = pf.findPath(world, roads, sx, sy, gx, gy, mountWpX, mountWpY, base, MOUNT_PATH_STRIDE);
             mountWpIdx[m] = 0;
             mountWpLen[m] = (byte) Math.max(0, len);
             if (len <= 0) return;

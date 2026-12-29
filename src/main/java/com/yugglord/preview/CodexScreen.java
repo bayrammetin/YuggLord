@@ -162,6 +162,8 @@ final class CodexScreen {
             case SOLDIER -> app.art.soldiers[k][0][1];
             case BEAST -> app.art.monsters[k][0][0];
             case CROP -> app.art.crops[k][2];
+            case PATH -> app.art.paths[Art.WALL_LEFT|Art.WALL_RIGHT];
+            case RAIL -> app.art.rails[Art.WALL_LEFT|Art.WALL_RIGHT];
         };
     }
 }

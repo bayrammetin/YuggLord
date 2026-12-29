@@ -569,6 +569,19 @@ public final class WorldGrid implements java.io.Serializable {
         chunk.setSurfaceResource(toLocalCoord(worldX), toLocalCoord(worldY), resourceType, amount);
     }
 
+    /** Karedeki patika ve ray bitleri (Roads). */
+    public byte getRoadAt(int wx, int wy) {
+        Chunk c = getChunk(wx >> CHUNK_SHIFT, wy >> CHUNK_SHIFT);
+        return c == null || c.roads == null ? 0 : c.roads[Chunk.toIndex(wx & CHUNK_MASK, wy & CHUNK_MASK)];
+    }
+
+    void setRoadAt(int wx, int wy, byte road) {
+        Chunk c = getChunk(wx >> CHUNK_SHIFT, wy >> CHUNK_SHIFT);
+        if (c == null) return;
+        if (c.roads == null) c.roads = new byte[TILES_PER_CHUNK];
+        c.roads[Chunk.toIndex(wx & CHUNK_MASK, wy & CHUNK_MASK)] = road;
+    }
+
     public byte getSurfaceResourceTypeAt(int worldX, int worldY) {
         Chunk chunk = getChunk(toChunkCoord(worldX), toChunkCoord(worldY));
         if (chunk == null) {

@@ -48,7 +48,7 @@ public final class YuggColonyManager implements java.io.Serializable {
     public static final byte STATE_FEED_PICKUP = 23, STATE_FEED_DROP = 24, STATE_SLAUGHTER = 25, STATE_BARN_COLLECT = 26;
     public static final int SLAUGHTER_TICKS = 60;
 
-    private static final byte BUILD_NONE = 0, BUILD_SITE = 1, BUILD_STORAGE = 2, BUILD_MINE = 3;
+    private static final byte BUILD_NONE = 0, BUILD_SITE = 1, BUILD_STORAGE = 2, BUILD_MINE = 3, BUILD_ROAD = 4;
     private static final int PATH_STRIDE = 24;
 
     public static final byte CALM = 0, PANIC = 1, FIGHT = 2, MAD = 3;
@@ -989,6 +989,7 @@ public final class YuggColonyManager implements java.io.Serializable {
             case BUILD_SITE -> (slot >= 0 && slot < g.sites.size && !g.sites.built[slot]) ? g.sites.workNeed[slot] : 0;
             case BUILD_STORAGE -> (slot >= 0 && slot < g.store.getStorageCount() && !g.store.isStorageBuilt(slot)) ? g.store.workNeed[slot] : 0;
             case BUILD_MINE -> (slot >= 0 && slot < g.mines.getMineCount() && !g.mines.isMineBuilt(slot)) ? g.mines.workNeed[slot] : 0;
+            case BUILD_ROAD -> g.roads.workLeft(slot);
             default -> 0;
         };
     }
@@ -998,6 +999,7 @@ public final class YuggColonyManager implements java.io.Serializable {
             case BUILD_SITE -> g.sites.x[slot];
             case BUILD_STORAGE -> g.store.getStorageWorldX(slot);
             case BUILD_MINE -> g.mines.getMineWorldX(slot);
+            case BUILD_ROAD -> g.roads.queueX(slot);
             default -> 32;
         };
     }
@@ -1007,6 +1009,7 @@ public final class YuggColonyManager implements java.io.Serializable {
             case BUILD_SITE -> g.sites.y[slot];
             case BUILD_STORAGE -> g.store.getStorageWorldY(slot);
             case BUILD_MINE -> g.mines.getMineWorldY(slot);
+            case BUILD_ROAD -> g.roads.queueY(slot);
             default -> 32;
         };
     }
@@ -1031,6 +1034,7 @@ public final class YuggColonyManager implements java.io.Serializable {
     private void advanceBlueprintWork(Game g, byte kind, int slot) {
         int step = g.demand.hasBlessing(Blessings.PREFAB_MASONRY) ? 2 : 1;
         switch (kind) {
+            case BUILD_ROAD -> g.roads.work(g, slot, step);
             case BUILD_SITE -> {
                 if (g.sites.workNeed[slot] > 0) g.sites.workNeed[slot] = (short) Math.max(0, g.sites.workNeed[slot] - step);
                 if (g.sites.marbleNeed[slot] == 0 && g.sites.basaltNeed[slot] == 0 && g.sites.workNeed[slot] <= 0) {
@@ -1130,7 +1134,19 @@ public final class YuggColonyManager implements java.io.Serializable {
             if (d2 < bestDistSq) { bestDistSq = d2; bestKind = BUILD_MINE; bestSlot = m; }
         }
 
-        return bestKind != BUILD_NONE && tryClaimSpecificBlueprint(g, i, bestKind, bestSlot);
+        return bestKind != BUILD_NONE && tryClaimSpecificBlueprint(g, i, bestKind, bestSlot) || tryStartRoad(g, i);
+    }
+
+    private transient boolean[] roadClaimed;
+
+    /** Yapı işi yoksa çizilmiş patika ve rayları döşer; her kareye bir Yugg yeter. */
+    private boolean tryStartRoad(Game g, int i) {
+        if (g.roads.waitingCount() == 0) return false;
+        if (roadClaimed == null) roadClaimed = new boolean[Roads.QUEUE];
+        java.util.Arrays.fill(roadClaimed, false);
+        for (int j = 0; j < yuggCount; j++) if (j != i && buildKind[j] == BUILD_ROAD && buildSlot[j] >= 0 && states[j] == STATE_BUILD_WORK) roadClaimed[buildSlot[j]] = true;
+        int slot = g.roads.nearestWaiting((int) tilePosX[i], (int) tilePosY[i], roadClaimed);
+        return slot >= 0 && tryClaimSpecificBlueprint(g, i, BUILD_ROAD, slot);
     }
 
     private boolean canContributeToBlueprint(Game g, byte kind, int slot, int i) {
@@ -1250,6 +1266,8 @@ public final class YuggColonyManager implements java.io.Serializable {
                     buildKind[i] = BUILD_NONE;
                     states[i] = STATE_IDLE_WANDER;
                 }
+            } else if (kind == BUILD_ROAD && wpLen[i] < 0 && !boxedIn(g.world, (int) Math.floor(tilePosX[i]), (int) Math.floor(tilePosY[i]))) {
+                g.roads.giveUp(g, slot);
             }
         }
     }
@@ -2922,10 +2940,14 @@ public final class YuggColonyManager implements java.io.Serializable {
         return false;
     }
 
+    private static boolean boxedIn(WorldGrid world, int x, int y) {
+        return Pathfinder.isHardObstacle(world, x + 1, y) && Pathfinder.isHardObstacle(world, x - 1, y)
+                && Pathfinder.isHardObstacle(world, x, y + 1) && Pathfinder.isHardObstacle(world, x, y - 1);
+    }
+
     /** Çevresine bina kurulup kapalı kalan Yugg en yakın açık kareye doğru çıkar; yoksa sonsuza dek hapis kalır. */
     private void escapeEnclosure(int i, WorldGrid world, int sx, int sy, float speed) {
-        if (!Pathfinder.isHardObstacle(world, sx + 1, sy) || !Pathfinder.isHardObstacle(world, sx - 1, sy)
-                || !Pathfinder.isHardObstacle(world, sx, sy + 1) || !Pathfinder.isHardObstacle(world, sx, sy - 1)) return;
+        if (!boxedIn(world, sx, sy)) return;
         int bestX = 0, bestY = 0, best = Integer.MAX_VALUE;
         for (int dy = -4; dy <= 4; dy++) for (int dx = -4; dx <= 4; dx++) {
             int d = dx * dx + dy * dy;
@@ -2959,6 +2981,10 @@ public final class YuggColonyManager implements java.io.Serializable {
 
         int sx = (int) Math.floor(tilePosX[i]);
         int sy = (int) Math.floor(tilePosY[i]);
+        // Askerler patikaya bakmaz: en kısa yoldan, kendi hızlarıyla yürür
+        Roads roads = activeGame == null || jobRoles[i] == JOB_SOLDIER ? null : activeGame.roads;
+        if (roads != null && Roads.has(world, sx, sy, Roads.PATH)) speed *= Roads.PATH_SPEED;
+        if (states[i] == STATE_IDLE_WANDER) roads = null; // Gezinirken yol aranmaz
         if (sx == gx && sy == gy) {
             wpLen[i] = 0;
             return stepTowardsPoint(i, gx + 0.5f, gy + 0.5f, speed);
@@ -2971,7 +2997,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 escapeEnclosure(i, world, sx, sy, speed);
                 return false;
             }
-            int len = pathfinder().findPath(world, sx, sy, gx, gy, wpX, wpY, base, PATH_STRIDE);
+            int len = pathfinder().findPath(world, roads, sx, sy, gx, gy, wpX, wpY, base, PATH_STRIDE);
             pathGoalX[i] = gx;
             pathGoalY[i] = gy;
             wpIdx[i] = 0;
@@ -2987,7 +3013,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 escapeEnclosure(i, world, sx, sy, speed);
                 return false;
             }
-            int len = pathfinder().findPath(world, sx, sy, gx, gy, wpX, wpY, base, PATH_STRIDE);
+            int len = pathfinder().findPath(world, roads, sx, sy, gx, gy, wpX, wpY, base, PATH_STRIDE);
             wpIdx[i] = 0;
             wpLen[i] = (byte) len;
             if (len <= 0) {
@@ -3016,7 +3042,7 @@ public final class YuggColonyManager implements java.io.Serializable {
             }
         }
         if (waypointBlocked) {
-            int len = pathfinder().findPath(world, sx, sy, gx, gy, wpX, wpY, base, PATH_STRIDE);
+            int len = pathfinder().findPath(world, roads, sx, sy, gx, gy, wpX, wpY, base, PATH_STRIDE);
             pathGoalX[i] = gx;
             pathGoalY[i] = gy;
             wpIdx[i] = 0;

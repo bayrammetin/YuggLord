@@ -28,6 +28,9 @@ public final class Chunk implements java.io.Serializable {
     public final byte[] occupancyFlags;
     public final int[] buildingEntities;
 
+    /** Patika ve ray bitleri (Roads); bölgede hiç yol yoksa null. */
+    byte[] roads;
+
     // --- DOĞAL MAĞARA (CAVE) VERİ YAPISI (Chunk başına 1 ila 3 adet) ---
     private int caveCount;
     private final short[] caveLocalIndices; // Mağaraların Chunk içindeki (0..1023) kare indeksleri

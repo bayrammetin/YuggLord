@@ -137,6 +137,20 @@ public final class Pathfinder {
         return true;
     }
 
+    /** Patika karesine girmenin bedeli; açık toprakta 10'dur. Patika bir buçuk kat hızlıdır, bedeli biraz daha düşük olduğu için küçük dolanmalarda da seçilir. */
+    static final int PATH_COST = 6, PATH_COST_DIAGONAL = 9;
+
+    /** Patikaları kullanarak yol arar: üstünde ilerler, hedefe en uygun yerde çıkıp kısa yoldan varır. */
+    int findPath(WorldGrid world, Roads roads, int sx, int sy, int gx, int gy, short[] outX, short[] outY, int offset, int max) {
+        boolean paths = roads != null && roads.mayHelp(sx, sy, gx, gy);
+        int n = findPath(world, paths, sx, sy, gx, gy, outX, outY, offset, max);
+        return n < 0 && paths ? findPath(world, false, sx, sy, gx, gy, outX, outY, offset, max) : n; // Düğüm havuzu patika ararken dolmuş olabilir
+    }
+
+    public int findPath(WorldGrid world, int sx, int sy, int gx, int gy, short[] outX, short[] outY, int offset, int max) {
+        return findPath(world, false, sx, sy, gx, gy, outX, outY, offset, max);
+    }
+
     /**
      * (sx, sy) karesinden (gx, gy) karesine engellerin etrafından dolaşan en kısa yolu hesaplar.
      * Doğrusal (aynı yöndeki) adımları sıkıştırarak yalnızca dönüş noktalarını ve hedef kareyi
@@ -144,7 +158,7 @@ public final class Pathfinder {
      *
      * @return Yazılan waypoint sayısı (> 0: yol bulundu, 0: zaten hedefte, -1: hedefe ulaşılabilir yol yok).
      */
-    public int findPath(WorldGrid world, int sx, int sy, int gx, int gy,
+    private int findPath(WorldGrid world, boolean paths, int sx, int sy, int gx, int gy,
                         short[] outWaypointsX, short[] outWaypointsY, int outOffset, int maxWaypoints) {
         if (sx == gx && sy == gy) {
             outWaypointsX[outOffset] = (short) gx;
@@ -157,7 +171,7 @@ public final class Pathfinder {
         }
 
         // Hızlı doğrudan açık hat kontrolü (Arada engel yoksa her açıda A* kuyruğu açmadan anında döner)
-        if (Math.abs(gx - sx) <= 64 && Math.abs(gy - sy) <= 64 && hasClearLineOfSight(world, sx, sy, gx, gy)) {
+        if (!paths && Math.abs(gx - sx) <= 64 && Math.abs(gy - sy) <= 64 && hasClearLineOfSight(world, sx, sy, gx, gy)) {
             outWaypointsX[outOffset] = (short) gx;
             outWaypointsY[outOffset] = (short) gy;
             return 1;
@@ -177,7 +191,8 @@ public final class Pathfinder {
         nodeParent[0] = -1;
         nodeState[0] = 1;
         putTable(pack(sx, sy), 0);
-        heapPush(0, heuristic(sx, sy, gx, gy));
+        int near = paths ? PATH_COST : 10; // Kalan yolun tahmini en ucuz zemini varsaymalı
+        heapPush(0, heuristic(sx, sy, gx, gy) * near / 10);
 
         int goalNode = -1;
 
@@ -228,6 +243,9 @@ public final class Pathfinder {
                 int stepCost = (d < 4)
                         ? (terrain == TERRAIN_STONE ? 12 : 10)
                         : (terrain == TERRAIN_STONE ? 17 : 14);
+                if (paths && nChunk.roads != null && (nChunk.roads[localIdx] & Roads.PATH) != 0) {
+                    stepCost = d < 4 ? PATH_COST : PATH_COST_DIAGONAL;
+                }
                 if (!isGoal) {
                     byte res = nChunk.surfaceResourceTypes[localIdx];
                     if (res == RESOURCE_MARBLE || res == RESOURCE_COPPER || res == RESOURCE_BASALT) {
@@ -245,7 +263,7 @@ public final class Pathfinder {
                     }
                     nodeG[existing] = tentativeG;
                     nodeParent[existing] = curr;
-                    heapPush(existing, tentativeG + heuristic(nx, ny, gx, gy));
+                    heapPush(existing, tentativeG + heuristic(nx, ny, gx, gy) * near / 10);
                 } else {
                     if (nodeCount >= MAX_NODES) {
                         continue;
@@ -257,7 +275,7 @@ public final class Pathfinder {
                     nodeParent[idx] = curr;
                     nodeState[idx] = 1;
                     putTable(key, idx);
-                    heapPush(idx, tentativeG + heuristic(nx, ny, gx, gy));
+                    heapPush(idx, tentativeG + heuristic(nx, ny, gx, gy) * near / 10);
                 }
             }
         }
@@ -288,7 +306,17 @@ public final class Pathfinder {
                 break;
             }
             int chosen = cursor;
-            for (int probe = 0; probe < cursor; probe++) {
+            int farthest = 0;
+            if (paths && Roads.has(world, revX[cursor], revY[cursor], Roads.PATH)) { // Patikada yalnızca düz parça kısaltılır, köşesi kesilmez
+                int dx = revX[cursor] - anchorX, dy = revY[cursor] - anchorY;
+                while (chosen > 0 && revX[chosen - 1] - revX[chosen] == dx && revY[chosen - 1] - revY[chosen] == dy
+                        && Roads.has(world, revX[chosen - 1], revY[chosen - 1], Roads.PATH)) chosen--;
+                farthest = cursor;
+            } else if (paths) { // Patika dışında görüş hattı en çok sıradaki patikaya kadar uzar
+                farthest = cursor;
+                while (farthest > 0 && !Roads.has(world, revX[farthest], revY[farthest], Roads.PATH)) farthest--;
+            }
+            for (int probe = farthest; probe < cursor; probe++) {
                 if (hasClearLineOfSight(world, anchorX, anchorY, revX[probe], revY[probe])) {
                     chosen = probe;
                     break;
@@ -312,7 +340,7 @@ public final class Pathfinder {
                 | FLAG_ANCIENT_RUIN | FLAG_FAUNA_LAIR)) != 0;
     }
 
-    private static int heuristic(int x, int y, int gx, int gy) {
+    static int heuristic(int x, int y, int gx, int gy) {
         int dx = Math.abs(gx - x);
         int dy = Math.abs(gy - y);
         return 10 * (dx + dy) - 6 * Math.min(dx, dy);

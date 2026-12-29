@@ -18,7 +18,7 @@ public final class Codex {
     public static final String[] CATEGORIES = Lang.list("codex.temeller", "codex.lordlar", "codex.yapilar", "codex.urunler", "codex.hayvanlar", "codex.savas");
 
     /** Simgenin hangi görsel dizisinden alınacağı. */
-    public enum Art { ALTAR, YUGG, LORD, ITEM, SITE, STORE, MINE, ANIMAL, SOLDIER, BEAST, CROP }
+    public enum Art { ALTAR, YUGG, LORD, ITEM, SITE, STORE, MINE, ANIMAL, SOLDIER, BEAST, CROP, PATH, RAIL }
     public record Icon(Art art, int index) {}
     /** item RESOURCE_NONE değilse satırın başında ürünün simgesi durur. */
     public record Line(boolean header, String text, byte item) {}
@@ -60,6 +60,8 @@ public final class Codex {
                 .head(t("codex.nufus")).text(t("codex.gocMetin", Growth.MIGRATION_OBEDIENCE, Growth.EAGER_OBEDIENCE)).text(t("codex.dogumMetin", Growth.BIRTH_OBEDIENCE)));
         add(out, t("codex.uretim"), Art.SITE, Sites.FOUNDRY, new Page().text(t("codex.uretimMetin")).text(t("codex.uretimMetin2")).text(t("codex.uretimMetin3")));
         add(out, t("codex.tasima"), Art.STORE, 1, new Page().text(t("codex.tasimaMetin")).text(t("codex.tasimaMetin2")).text(t("codex.tasimaMetin3")));
+        add(out, t("map.patika"), Art.PATH, 0, new Page().text(t("codex.patikaMetin", Math.round((Roads.PATH_SPEED - 1) * 100))).text(t("codex.patikaMetin2")).text(t("codex.patikaMetin3"))
+                .head(t("codex.kurulus")).text(t("codex.bastanAcik")).item(RESOURCE_BASALT, t("codex.kareBasina", amount(RESOURCE_BASALT, Roads.cost(Roads.PATH)[1]))).text(t("codex.yolSokme")));
         Page cards = new Page().text(t("codex.lutufMetin"));
         for (byte id = 0; id < Blessings.COUNT; id++) cards.head(Blessings.NAME[id]).text(Blessings.DESC1[id]).text(Blessings.DESC2[id]);
         add(out, t("codex.lutuflar"), Art.ALTAR, 0, cards);

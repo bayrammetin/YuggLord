@@ -25,7 +25,10 @@ class Playfield extends ApplicationAdapter {
         BLUE=colorBlind?0xd6dcf2:0x92c0e6;
     }
     Settings settings;
-    static final int PLACE_STORAGE = 100, PLACE_GARDEN = 101;
+    static final int PLACE_STORAGE = 100, PLACE_GARDEN = 101, PLACE_PATH = 102, PLACE_RAIL = 103, PLACE_CLEAR = 104;
+    /** Basılı tutulup çizilen patika, ray veya sökme hattı. */
+    static boolean isRoadTool(int placing){return placing>=PLACE_PATH && placing<=PLACE_CLEAR;}
+    static byte roadKind(int placing){return placing==PLACE_RAIL?Roads.RAIL:Roads.PATH;}
     /** Bahçe çizilirken farenin bastığı kare. */
     int gardenX, gardenY;
     boolean gardenDrag;
@@ -770,7 +773,7 @@ class Playfield extends ApplicationAdapter {
     }
 
     private void drawFoliage(WorldGrid world,int x,int y,boolean rock){
-        if(world.hasFlagAt(x,y,FLAG_HAS_BUILDING) || world.hasFlagAt(x,y,FLAG_CAVE_ENTRANCE)
+        if(world.hasFlagAt(x,y,FLAG_HAS_BUILDING) || world.hasFlagAt(x,y,FLAG_CAVE_ENTRANCE) || world.getRoadAt(x,y)!=0
                 || (Math.abs(x-32)<=1 && y>=30 && y<=33))return;
         int h=terrainHash(x*3+17,y*5-11);
         int roll=h&255;
@@ -891,6 +894,59 @@ class Playfield extends ApplicationAdapter {
         }
     }
 
+    /** Kurulu ve sırada bekleyen patikalar, üstlerinde raylar. */
+    private void renderRoads(int left,int top,int endX,int endY){
+        WorldGrid world=g.world;
+        if(g.roads.pathCount()+g.roads.railCount()+g.roads.waitingCount()==0)return;
+        for(byte kind=Roads.PATH;kind<=Roads.RAIL;kind++)for(int y=top;y<=endY;y++)for(int x=left;x<=endX;x++){
+            int road=world.getRoadAt(x,y);
+            if((road&kind)!=0)drawRoad(kind,x,y,roadLinks(kind,x,y),0xffffff,1f);
+            else if((road&kind<<2)!=0)drawRoad(kind,x,y,roadLinks(kind,x,y),0x9db4ff,.45f);
+        }
+        int road=world.getRoadAt(tx,ty);
+        if(road==0)return;
+        boolean rail=(road&(Roads.RAIL|Roads.RAIL<<2))!=0;
+        inspection=t(rail?"map.ray":"map.patika");
+        details=(road&3)==0?t("map.dosenecek"):rail?"":t("map.patikaHizi",Math.round((Roads.PATH_SPEED-1f)*100f));
+    }
+    /** Aynı türden komşular; kurulmamış kareler de sayılır ki hat döşenirken biçim değiştirmesin. */
+    private int roadLinks(byte kind,int x,int y){
+        int any=kind|kind<<2;
+        WorldGrid world=g.world;
+        return ((world.getRoadAt(x,y-1)&any)!=0?Art.WALL_UP:0)|((world.getRoadAt(x,y+1)&any)!=0?Art.WALL_DOWN:0)
+                |((world.getRoadAt(x-1,y)&any)!=0?Art.WALL_LEFT:0)|((world.getRoadAt(x+1,y)&any)!=0?Art.WALL_RIGHT:0);
+    }
+    private void drawRoad(byte kind,int x,int y,int links,int color,float alpha){
+        int px=sx(x),py=sy(y),tw=sx(x+1)-px,th=sy(y+1)-py;
+        if(tile>=14)sprite((kind==Roads.RAIL?art.rails:art.paths)[links],px,py,tw,th,color,alpha);
+        else fill(px,py,tw,th,kind==Roads.RAIL?0x8b94a4:0x8a7454,alpha);
+    }
+
+    /** Çizilen hattın önizlemesi: uygun kare yeşil, engelli kare kırmızı, sökülecek kare turuncu. */
+    private void drawRoadTool(int placing){
+        int[] line=wallDrag?Roads.line(wallX,wallY,tx,ty):new int[]{tx,ty};
+        boolean clear=placing==PLACE_CLEAR;
+        byte kind=roadKind(placing);
+        byte[] plan=clear?null:g.roads.plan(g,kind,line);
+        int count=0;
+        for(int k=0;k<line.length/2;k++){
+            int x=line[2*k],y=line[2*k+1];
+            boolean ok=clear?g.world.getRoadAt(x,y)!=0:plan[k]!=Roads.BLOCKED;
+            if(clear?ok:plan[k]==Roads.FREE)count++;
+            if(!clear && plan[k]==Roads.FREE){
+                int links=0;
+                for(int j=k-1;j<=k+1;j+=2)if(j>=0 && j<line.length/2)
+                    links|=line[2*j]<x?Art.WALL_LEFT:line[2*j]>x?Art.WALL_RIGHT:line[2*j+1]<y?Art.WALL_UP:Art.WALL_DOWN;
+                drawRoad(kind,x,y,links|roadLinks(kind,x,y),0xffffff,.6f);
+            }
+            frame(sx(x),sy(y),sx(x+1)-sx(x),sy(y+1)-sy(y),clear?(ok?GOLD:MUTED):ok?MINT:RED);
+        }
+        if(!wallDrag)return;
+        String text=t("map.kareSayisi",count);
+        if(!clear)for(int k=0,cost[]=Roads.cost(kind);k<cost.length;k+=2)text+=(k==0?": ":" + ")+count*cost[k+1]+" "+getResourceDisplayName((byte)cost[k]);
+        tag(text,mx,my-34,GOLD);
+    }
+
     void renderWorld(int placing){
         WorldGrid world=g.world;
         int left=(int)Math.floor(cx-w*.5/tile)-2, top=(int)Math.floor(cy-h*.5/tile)-2;
@@ -944,6 +1000,7 @@ class Playfield extends ApplicationAdapter {
             }
         }
         renderGardens(left,top,endX,endY);
+        renderRoads(left,top,endX,endY);
         for(int y=top;y<=endY;y++)for(int x=left;x<=endX;x++){
             byte t=world.getTerrainAt(x,y);
             if(t==0)continue;
@@ -1580,6 +1637,8 @@ class Playfield extends ApplicationAdapter {
                 frame(sx(x),sy(y),sx(x+1)-sx(x),sy(y+1)-sy(y),ok?MINT:RED);
             }
             if(wallDrag)tag(t("map.surUzunlugu",line.length/2,line.length/2*g.siteBuildCost(Sites.WALL)),mx,my-34,GOLD);
+        } else if(isRoadTool(placing)) {
+            drawRoadTool(placing);
         } else if(placing>=0) {
             drawPlacement(placing);
         } else if(gardenOpen<0 && tile>18 && mx>0 && my>0 && g.mines.getMineSlotAt(tx,ty)<0)frame(fpx,fpy,ftw,fth,TEXT);

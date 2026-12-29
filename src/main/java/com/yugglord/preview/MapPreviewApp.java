@@ -133,6 +133,7 @@ public final class MapPreviewApp extends Playfield {
         if(args.length>0){
             switch(args[0]){
                 case "--check" -> {app.capture=0;cfg.setInitialVisible(false);}
+                case "--road-check" -> {app.capture=ROAD_CAPTURE;cfg.setInitialVisible(false);}
                 case "--war-check" -> {app.capture=WAR_CAPTURE;cfg.setInitialVisible(false);}
                 case "--intro-check" -> {app.checkIntro=true;cfg.setInitialVisible(false);}
                 case "--menu-check" -> {app.checkMenu=true;cfg.setInitialVisible(false);}
@@ -527,7 +528,7 @@ public final class MapPreviewApp extends Playfield {
         if(act(Settings.BUILD))open(panel==BUILD?0:BUILD);
         if(act(Settings.STOCK)){if(selected<0||selected>=g.store.getStorageCount())selected=0;open(panel==STOCK?0:STOCK);}
         if(act(Settings.MOUNTS))open(panel==MOUNTS?0:MOUNTS);
-        if(placing>=0 && placing!=PLACE_GARDEN && placing!=Sites.WALL){
+        if(placing>=0 && placing!=PLACE_GARDEN && placing!=Sites.WALL && !isRoadTool(placing)){
             if(key(R))placeDir=(byte)((placeDir+1)&3); // Yerleştirirken R yapıyı döndürür
         }else if(act(Settings.ARMY))selectArmy();
         if(act(Settings.CODEX)){overlay.openCodex(GameMenu.CLOSED);escUsed=true;}
@@ -1035,6 +1036,29 @@ public final class MapPreviewApp extends Playfield {
                 placeDir=Plot.EAST;
                 Gdx.input.setCursorPosition(880,560);
             }
+            case ROAD_CAPTURE -> { // Kapıların önünden geçen patikalar ve çizim önizlemesi
+                start(new Game(0,Game.DEFAULT_SEED,Game.PEACEFUL));
+                Guide.skip(g);
+                for(int j=0;j<3;j++)g.world.getCentralAltar().completeCurrentCycle();
+                g.demand.refresh();
+                g.store.deposit(0,RESOURCE_MARBLE,120);
+                g.store.deposit(0,RESOURCE_BASALT,250);
+                for(int yy=34;yy<62;yy++)for(int xx=4;xx<60;xx++)g.world.setSurfaceResourceAt(xx,yy,RESOURCE_NONE,(short)0);
+                g.sites.build(g,Sites.HOME,22,42);
+                g.sites.build(g,Sites.WORKSHOP,28,42);
+                g.sites.build(g,Sites.STILL,34,42);
+                g.roads.lay(g,Roads.PATH,18,43,42,43);
+                g.roads.lay(g,Roads.PATH,30,43,30,49);
+                g.roads.lay(g,Roads.PATH,31,49,37,49);
+                for(int j=0;j<2600;j++)g.tick();
+                g.roads.lay(g,Roads.PATH,38,49,41,49);
+                open(0);
+                focus(30,43);
+                placing=PLACE_PATH;
+                wallX=24;wallY=46;wallDrag=true;
+                Gdx.input.setCursorPosition(640,470);
+            }
+            case ROAD_CAPTURE+1 -> {buildTab=2;open(BUILD);}
             case WAR_CAPTURE -> {
                 start(new Game(0,Game.DEFAULT_SEED,Game.NORMAL));
                 Guide.skip(g);
@@ -1090,7 +1114,7 @@ public final class MapPreviewApp extends Playfield {
             if(Math.max(Math.abs(i),Math.abs(j))==r && g.sites.build(g,type,x+i,y+j))return g.sites.size-1;
         return 0;
     }
-    private static final int WAR_CAPTURE=100;
+    private static final int WAR_CAPTURE=100,ROAD_CAPTURE=200;
 
     private static final byte[] DIFFICULTY_ORDER={Game.PEACEFUL,Game.NORMAL,Game.HARD};
     private static final String[] DIFFICULTY_NOTES=Lang.list("hud.normalNotu","hud.bariscilNotu","hud.zorNotu");
@@ -1372,7 +1396,7 @@ public final class MapPreviewApp extends Playfield {
         if(pressing)boxSelect();
         orderPreview(Gdx.graphics.getDeltaTime());
         if(gardenDrag && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))layGarden();
-        if(wallDrag && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))layWall();
+        if(wallDrag && !Gdx.input.isButtonPressed(Input.Buttons.LEFT)){if(isRoadTool(placing))layRoad();else layWall();}
         if(gardenGrip!=0 && !Gdx.input.isButtonPressed(Input.Buttons.LEFT))resizeGarden();
         if(g.collapseTicks>0)tag(t("hud.itaatCokuyorKoloniDagilmak"),w/2,h-134,RED);
         else if(g.demand.wrath>0)tag(t("hud.lordOfkeliSunuyuAcilen", g.demand.wrath),w/2,h-134,RED);
@@ -1380,6 +1404,7 @@ public final class MapPreviewApp extends Playfield {
         else if(g.danger>0)tag(t("hud.itaatDusuyorYiyecekVe"),w/2,h-134,RED);
         if(placing==PLACE_GARDEN)tag(t("hud.bahceCiz",Gardens.MIN_SIDE,Gardens.MAX_SIDE),w/2,75,MINT);
         else if(placing==Sites.WALL)tag(t("hud.surCiz"),w/2,75,MINT);
+        else if(isRoadTool(placing))tag(t(placing==PLACE_CLEAR?"hud.yolSok":placing==PLACE_RAIL?"hud.rayCiz":"hud.patikaCiz"),w/2,75,MINT);
         else if(placing>=0)tag(t("hud.bosKareSecSag", (placing==PLACE_STORAGE?t("hud.depo"):Sites.NAMES[placing])),w/2,75,MINT);
         else if(g.time<g.newsUntil && !g.hasActiveLordEvent())tag(g.news,w/2,75,GOLD);
         layoutLordEvent();
@@ -1966,6 +1991,26 @@ public final class MapPreviewApp extends Playfield {
         }else flash(t("hud.surOlmaz"));
     }
 
+    /** Fare bırakılınca çizilen hattı döşenecekler sırasına alır veya söker. */
+    private void layRoad(){
+        wallDrag=false;
+        if(placing==PLACE_CLEAR){
+            int gone=g.roads.remove(g,wallX,wallY,tx,ty);
+            if(gone>0)audio.playUi(SoundSystem.SFX_STONE);
+            else flash(t(gone<0?"hud.depolardaYerYok":"hud.sokulecekYok"));
+            return;
+        }
+        byte kind=roadKind(placing);
+        if(g.roads.lay(g,kind,wallX,wallY,tx,ty)>0){
+            audio.playUi(SoundSystem.SFX_BUILD);
+            touched=true;
+            return;
+        }
+        boolean open=false;
+        for(byte state:g.roads.plan(g,kind,Roads.line(wallX,wallY,tx,ty)))open|=state==Roads.FREE;
+        flash(t(!open?(kind==Roads.RAIL?"hud.rayOlmaz":"hud.patikaOlmaz"):g.roads.waitingCount()>=Roads.QUEUE?"hud.yolSirasiDolu":"hud.yolMalzemesiYok"));
+    }
+
     /** Fare bırakılınca bahçeyi sürüklenen kenara kadar genişletir veya daraltır. */
     private void resizeGarden(){
         int[] a=gripArea();
@@ -1993,7 +2038,7 @@ public final class MapPreviewApp extends Playfield {
             }else flash(t("hud.bosAraziyiVeInsa"));
             return;
         }
-        if(placing==Sites.WALL){
+        if(placing==Sites.WALL || isRoadTool(placing)){
             wallDrag=true;
             wallX=tx;
             wallY=ty;
@@ -2048,7 +2093,7 @@ public final class MapPreviewApp extends Playfield {
         return switch(panel){
             case MINE -> 244+33*g.mines.getUnlockedTunnelCount(selected);
             case STOCK -> stockTab==2?580:516;
-            case BUILD -> 98+BUILD_STEP*(buildTab==0?BUILD_ORDER.length+2:WAR_ORDER.length);
+            case BUILD -> 98+BUILD_STEP*(buildTab==0?BUILD_ORDER.length+2:buildTab==1?WAR_ORDER.length:3);
             case WORK -> 442+74;
             case GARDEN -> 362;
             case HELP -> 580;
@@ -2285,11 +2330,10 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void buildings(int x,int y){
-        for(int k=0;k<2;k++)if(button(t(k==0?"hud.koloniYapilari":"hud.askeriYapilar"),x-4+k*122,y-5,118,26,buildTab==k?GOLD:TEXT,buildTab==k))buildTab=k;
-        String price=t("hud.bedelKisa");
-        label(price,x+352-width(price,SMALL),y,SMALL,GOLD);
+        for(int k=0;k<3;k++)if(button(t(k==0?"hud.koloniYapilari":k==1?"hud.askeriYapilar":"hud.ulasim"),x-4+k*98,y-5,94,26,buildTab==k?GOLD:TEXT,buildTab==k))buildTab=k;
         int depY=y+26;
         if(buildTab==1){buildRows(x,depY,WAR_ORDER);return;}
+        if(buildTab==2){transport(x,depY);return;}
         int depCost=g.storageBuildCost();
         skin.drawInsetSlot(batch,h,x-4,depY-3,360,BUILD_STEP-4);
         icon(art.stores[1],x+4,depY,36);
@@ -2310,6 +2354,25 @@ public final class MapPreviewApp extends Playfield {
         label(t("hud.bahceBilgi"),x+54,gardenY+18,SMALL,MUTED);
         if(button(t("hud.ciz"),x+252,gardenY+3,PRICE_W,30,MINT)){open(0);placing=PLACE_GARDEN;return;}
         buildRows(x,depY+2*BUILD_STEP,BUILD_ORDER);
+    }
+
+    private void transport(int x,int y){
+        for(int row=0;row<3;row++){
+            int tool=PLACE_PATH+row,a=y+BUILD_STEP*row,links=Art.WALL_LEFT|Art.WALL_RIGHT;
+            boolean clear=tool==PLACE_CLEAR,locked=tool==PLACE_RAIL && g.demand.level()<Roads.RAIL_CYCLE;
+            skin.drawInsetSlot(batch,h,x-4,a-3,360,BUILD_STEP-4);
+            icon(clear?art.rubble:(tool==PLACE_RAIL?art.rails:art.paths)[links],x+4,a,36);
+            label(t(clear?"hud.sok":tool==PLACE_RAIL?"map.ray":"map.patika"),x+54,a-2,BODY,TEXT);
+            if(!clear)for(int k=0,at=x+60+width(t(tool==PLACE_RAIL?"map.ray":"map.patika"),BODY),cost[]=Roads.cost(roadKind(tool));k<cost.length;k+=2,at+=36){
+                label(""+cost[k+1],at,a+1,SMALL,GOLD);
+                sprite(art.glow,at+5,a-6,30,30,0xa9bcd8,.45f);
+                icon(art.goods[cost[k]],at+10,a-1,20);
+            }
+            label(t(clear?"hud.sokBilgi":tool==PLACE_RAIL?"hud.rayBilgi":"hud.patikaBilgi"),x+54,a+18,SMALL,MUTED);
+            if(!button(locked?t("hud.nSunu",Roads.RAIL_CYCLE):t(clear?"hud.yolSec":"hud.ciz"),x+252,a+3,PRICE_W,30,locked?MUTED:clear?RED:MINT))continue;
+            if(locked)flash(t("hud.onceNSunu",Roads.RAIL_CYCLE));
+            else {open(0);placing=tool;return;}
+        }
     }
 
     private void buildRows(int x,int y,int[] order){

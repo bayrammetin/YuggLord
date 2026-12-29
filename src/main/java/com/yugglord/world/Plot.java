@@ -4,7 +4,7 @@ import static com.yugglord.world.TileConstants.*;
 
 /**
  * Yapının haritadaki kare tabanı. Yapının x, y konumu kapı karesidir; taban, kapının baktığı yönün tersine doğru uzanır.
- * Yugglar kapı karesine yalnızca önündeki kareden girer. İleride yol ve ray da bu ön kareye bağlanacak.
+ * Yugglar kapı karesine yalnızca önündeki kareden girer. Patika ve ray da yapıya değil bu ön kareye uğrar (Roads).
  */
 public final class Plot {
     /** Kapının baktığı yön; R tuşu bu sırayla döndürür. */
@@ -41,7 +41,7 @@ public final class Plot {
     private static boolean ground(Game g, int wx, int wy) {
         byte terrain = g.world.getTerrainAt(wx, wy);
         return !(Math.abs(wx - 32) <= 1 && wy >= 29 && wy <= 33) && terrain != TERRAIN_VOID && terrain != TERRAIN_WATER
-                && !g.world.hasFlagAt(wx, wy, TAKEN)
+                && !g.world.hasFlagAt(wx, wy, TAKEN) && g.world.getRoadAt(wx, wy) == 0
                 && !g.fauna.isBuildingBlockedByLair(wx, wy)
                 && !keptClear(g, wx, wy);
     }
@@ -53,13 +53,18 @@ public final class Plot {
         return g.sites.isFront(wx, wy) || g.store.isFront(wx, wy) || nearCave(g.world, wx, wy);
     }
 
-    private static boolean nearCave(WorldGrid w, int wx, int wy) {
+    private static boolean nearCave(WorldGrid w, int wx, int wy) { return caveAround(w, wx, wy, true); }
+
+    /** Mağaraya kurulacak madenin altında kalacak kare; önündeki kareye yol döşenebilir. */
+    static boolean underCave(WorldGrid w, int wx, int wy) { return caveAround(w, wx, wy, false); }
+
+    private static boolean caveAround(WorldGrid w, int wx, int wy, boolean front) {
         for (int cy = wy - SIDE >> CHUNK_SHIFT; cy <= wy + SIDE >> CHUNK_SHIFT; cy++) for (int cx = wx - SIDE >> CHUNK_SHIFT; cx <= wx + SIDE >> CHUNK_SHIFT; cx++) {
             Chunk c = w.getChunk(cx, cy);
             if (c == null) continue;
             for (int s = 0; s < c.getCaveCount(); s++) {
                 int cell = c.getCaveTileIndex(s), x = cx << CHUNK_SHIFT | cell & CHUNK_MASK, y = cy << CHUNK_SHIFT | cell >> CHUNK_SHIFT;
-                if (covers(x, y, SIDE, SOUTH, wx, wy) || wx == x && wy == y + 1) return true;
+                if (covers(x, y, SIDE, SOUTH, wx, wy) || front && wx == x && wy == y + 1) return true;
             }
         }
         return false;

@@ -23,6 +23,7 @@ public final class Game implements Serializable {
     public final Sites sites = new Sites();
     public final Fauna fauna = new Fauna();
     public Gardens gardens = new Gardens();
+    public Roads roads = new Roads();
     private Growth growth = new Growth();
     public Army army = new Army();
     public Siege siege = new Siege();
@@ -366,6 +367,7 @@ public final class Game implements Serializable {
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
         if (gardens == null) gardens = new Gardens(); // v0.6 kaydı
+        if (roads == null) roads = new Roads(); // v0.8 kaydı
         if (growth == null) growth = new Growth(); // v0.7 kaydı
         if (army == null) army = new Army();
         if (siege == null) siege = new Siege();
