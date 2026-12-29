@@ -4,6 +4,7 @@ import com.yugglord.world.Fauna;
 import com.yugglord.world.Game;
 import com.yugglord.world.Sites;
 import com.yugglord.world.TileConstants;
+import com.yugglord.world.Wagons;
 import com.yugglord.world.YuggColonyManager;
 
 /**
@@ -111,7 +112,7 @@ final class UnitAnimator {
 
     final Track yuggs = new Track(YuggColonyManager.MAX_YUGGS);
     final Track fauna = new Track(Fauna.LIMIT);
-    final Track mounts = new Track(Fauna.MAX_MOUNTS);
+    final Track mounts = new Track(Fauna.MAX_MOUNTS), wagons = new Track(Wagons.LIMIT);
     private final int[] mountTag = new int[Fauna.MAX_MOUNTS];
     final boolean[] working = new boolean[YuggColonyManager.MAX_YUGGS];
     final float[] workShift = new float[YuggColonyManager.MAX_YUGGS];
@@ -128,7 +129,7 @@ final class UnitAnimator {
     final byte[] impactOn = new byte[MAX_IMPACTS];
 
     void reset() {
-        yuggs.count = fauna.count = mounts.count = impactCount = 0;
+        yuggs.count = fauna.count = mounts.count = wagons.count = impactCount = 0;
     }
 
     /** @param worldSpeed oyun hızı çarpanı; duraklatıldığında 0 */
@@ -176,6 +177,9 @@ final class UnitAnimator {
             move(mounts, i, g.fauna.mountX[i], g.fauna.mountY[i], dt, Float.MAX_VALUE, follow, i % 2 == 0 ? RIGHT : LEFT);
         }
         mounts.count = n;
+
+        for (int i = 0; i < g.wagons.size; i++) move(wagons, i, g.wagons.getX(i), g.wagons.getY(i), dt, Float.MAX_VALUE, follow, RIGHT);
+        wagons.count = g.wagons.size;
     }
 
     private static void move(Track t, int i, float tx, float ty, float dt, float maxStep, float follow, byte look) {

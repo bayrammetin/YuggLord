@@ -59,6 +59,8 @@ final class Art {
     /** Alçak bazalt sur; dizin komşu surların yönleridir. */
     /** Patika ve ray; dizin komşu karelerin yönleridir (WALL_UP...). */
     final TextureRegion[] paths = new TextureRegion[16], rails = new TextureRegion[16];
+    /** Vagon [yandan, önden]. */
+    final TextureRegion[] wagon = new TextureRegion[2];
     static final int WALL_UP=1, WALL_DOWN=2, WALL_LEFT=4, WALL_RIGHT=8;
     final TextureRegion[] walls = new TextureRegion[16];
     final TextureRegion yuggIcon;
@@ -285,6 +287,8 @@ final class Art {
             paths[m]=add(makePath(m),32,32);
             rails[m]=add(makeRail(m),32,32);
         }
+        wagon[0] = add(makeWagon(40,3,8),40,30);
+        wagon[1] = add(makeWagon(28,3,6),28,30);
         rock = add(makeRock(),20,20);
         String[] big = {"bull","bear"};
         for(int b=0;b<2;b++){
@@ -569,6 +573,26 @@ final class Art {
         if (pass == 0) {
             if (d < 11.5 && tie >= 2 && tie < 6) img.setRGB(x, y, 0xff000000 | (d > 10.5 || tie >= 5 ? 0x2a1c14 : tie < 3 ? 0x7a5637 : 0x5f422b));
         } else if (d >= 5 && d < 9) img.setRGB(x, y, 0xff000000 | (d < 6 || d >= 8 ? 0x1f232b : off < 0 == d < 7 ? 0x8b94a4 : 0xb9c2d0));
+    }
+    /** Demir çemberli ahşap vagon; top üst kenarın, bottom tabanın yandan boşluğudur. */
+    private static BufferedImage makeWagon(int w, int top, int bottom) {
+        BufferedImage img = new BufferedImage(w, 30, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 3; y < 23; y++) {
+            double inset = top + (bottom - top) * (y - 3) / 19.0;
+            for (int x = (int) Math.round(inset); x < w - Math.round(inset); x++) {
+                int side = Math.min(x - (int) Math.round(inset), w - 1 - (int) Math.round(inset) - x), n = (x * 73856093 ^ y / 2 * 19349663) * 1274126177 >>> 28;
+                boolean band = side < 4 || w > 30 && Math.abs(x - w / 2) < 2, rim = y < 8;
+                int rgb = side == 0 || y == 3 || y == 22 || y == 8 ? 0x14161c : rim ? (y == 4 ? 0xaab3c2 : y < 7 ? 0x6b7484 : 0x474e5c)
+                        : band ? (side == 1 ? 0x8b94a4 : 0x596170) : (y - 8) % 5 == 4 ? 0x3a261a : n < 4 ? 0x6a472d : n > 12 ? 0x8d6440 : 0x7a5435;
+                if (rim && (x + 2) % 8 == 0 && y == 6) rgb = 0xc9d1de;
+                img.setRGB(x, y, 0xff000000 | rgb);
+            }
+        }
+        for (int cx : new int[]{w / 4 + 1, w - w / 4 - 2}) for (int y = 19; y < 30; y++) for (int x = cx - 5; x <= cx + 5; x++) {
+            double d = w > 30 ? Math.hypot(x - cx, y - 24.5) : Math.max(Math.abs(x - cx) * 2.2, Math.abs(y - 24.5));
+            if (d <= 5.2) img.setRGB(x, y, 0xff000000 | (d > 4 ? 0x14161c : d > 2.6 ? 0x808999 : d > 1.2 ? 0x3b424f : 0xaab3c2));
+        }
+        return img;
     }
     private static void fillTop(boolean[][] top, int x0, int y0, int x1, int y1) {
         for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) top[y][x] = true;

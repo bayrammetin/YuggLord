@@ -62,6 +62,17 @@ public final class Codex {
         add(out, t("codex.tasima"), Art.STORE, 1, new Page().text(t("codex.tasimaMetin")).text(t("codex.tasimaMetin2")).text(t("codex.tasimaMetin3")));
         add(out, t("map.patika"), Art.PATH, 0, new Page().text(t("codex.patikaMetin", Math.round((Roads.PATH_SPEED - 1) * 100))).text(t("codex.patikaMetin2")).text(t("codex.patikaMetin3"))
                 .head(t("codex.kurulus")).text(t("codex.bastanAcik")).item(RESOURCE_BASALT, t("codex.kareBasina", amount(RESOURCE_BASALT, Roads.cost(Roads.PATH)[1]))).text(t("codex.yolSokme")));
+        Page rail = new Page().text(t("codex.rayMetin")).text(t("codex.rayMetin2")).text(t("codex.rayMetin3", Wagons.LOAD)).text(t("codex.rayMetin4"))
+                .head(t("codex.kurulus")).text(t("codex.sunudanSonra", Roads.RAIL_CYCLE));
+        int[] tile = Roads.cost(Roads.RAIL);
+        for (int k = 0; k < tile.length; k += 2) rail.item((byte) tile[k], t("codex.kareBasina", amount((byte) tile[k], tile[k + 1])));
+        rail.text(t("codex.yolSokme"));
+        for (int n = 0; n < Wagons.PER_MINE; n++) {
+            rail.head(t("codex.vagon", n + 1));
+            int[] price = Wagons.costOf(n);
+            for (int k = 0; k < price.length; k += 2) rail.item((byte) price[k], amount((byte) price[k], price[k + 1]));
+        }
+        add(out, t("codex.rayVagon"), Art.RAIL, 0, rail.head(t("codex.patikaMiRayMi")).text(t("codex.patikaMiMetin")).text(t("codex.rayMiMetin")));
         Page cards = new Page().text(t("codex.lutufMetin"));
         for (byte id = 0; id < Blessings.COUNT; id++) cards.head(Blessings.NAME[id]).text(Blessings.DESC1[id]).text(Blessings.DESC2[id]);
         add(out, t("codex.lutuflar"), Art.ALTAR, 0, cards);

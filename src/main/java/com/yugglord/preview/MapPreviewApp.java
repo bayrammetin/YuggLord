@@ -52,7 +52,7 @@ public final class MapPreviewApp extends Playfield {
     private static final int WORK=1, BUILD=2, STOCK=3, HELP=4, MINE=5, SITE=6, ANIMAL=7, CAVE=8, MOUNTS=9,
             RUIN=10, VEIN=11, LAIR=12, GARDEN=13, DEV=14;
     private static final String[] JOBS = Lang.list("hud.bosta","hud.bakir","hud.mermer","hud.bazalt","hud.mantar","hud.sunakTasiyicisi",
-            "hud.madenci","hud.madenTasiyicisi","hud.uretimIscisi","hud.avciBakici","hud.bahcivan","hud.kervanci","hud.asker");
+            "hud.madenci","hud.madenTasiyicisi","hud.uretimIscisi","hud.avciBakici","hud.bahcivan","hud.kervanci","hud.asker","hud.vagoncu");
     private final SimulationEngine engine=new SimulationEngine();
     private final Guide.Hints guideHints=new Guide.Hints();
     private Guide.Hint openingHint, contextualHint, focusedHint;
@@ -1059,6 +1059,30 @@ public final class MapPreviewApp extends Playfield {
                 Gdx.input.setCursorPosition(640,470);
             }
             case ROAD_CAPTURE+1 -> {buildTab=2;open(BUILD);}
+            case ROAD_CAPTURE+2 -> { // Madenden dökümhaneye ve depoya giden ray
+                cave(0,0);
+                g.store.deposit(0,ITEM_BASALT_BLOCK,70);
+                g.store.deposit(0,ITEM_REFINED_COPPER,90);
+                g.store.deposit(0,ITEM_BRONZE,20);
+                int m=g.mines.constructMineOnCave(g.world,caveX,caveY,g.store);
+                int fx=g.mines.getMineWorldX(m),fy=g.mines.getMineWorldY(m)+1;
+                for(int yy=fy-1;yy<fy+12;yy++)for(int xx=fx-10;xx<fx+20;xx++)if(!g.world.hasFlagAt(xx,yy,FLAG_CAVE_ENTRANCE))g.world.setSurfaceResourceAt(xx,yy,RESOURCE_NONE,(short)0);
+                for(int j=0;j<1500 && !g.mines.isMineBuilt(m);j++)calmTick();
+                g.sites.build(g,Sites.FOUNDRY,fx+6,fy-1);
+                g.store.buildStorage(g,fx-6,fy-1,Plot.SOUTH);
+                g.roads.lay(g,Roads.RAIL,fx-8,fy,fx+8,fy);
+                g.roads.lay(g,Roads.RAIL,fx+8,fy,fx+8,fy+4);
+                for(int j=0;j<2600;j++)calmTick();
+                for(int j=0;j<2;j++){g.wagons.buy(g,m);g.people.assignIdleWorkerToJob(JOB_WAGONEER);}
+                for(int j=0;j<4;j++)g.people.assignIdleWorkerToMineTunnel(g.mines,m,0);
+                g.mines.setTunnelResource(m,0,RESOURCE_COPPER);
+                for(int j=0;j<4000 && (j<900 || g.wagons.getCargo(0)==0);j++)calmTick();
+                for(int j=0;j<70;j++)calmTick();
+                open(0);
+                focus(fx,fy);
+            }
+            case ROAD_CAPTURE+3 -> inspectCave();
+            case ROAD_CAPTURE+4 -> open(WORK);
             case WAR_CAPTURE -> {
                 start(new Game(0,Game.DEFAULT_SEED,Game.NORMAL));
                 Guide.skip(g);
@@ -1108,6 +1132,8 @@ public final class MapPreviewApp extends Playfield {
             default -> Gdx.app.exit();
         }
     }
+    /** Uzun sahnelerde koloni acıkıp dağılmasın. */
+    private void calmTick(){if(g.time%100==0)Cheats.heal(g);g.tick();}
     /** Kontrol sahneleri için: verilen kareye en yakın uygun yere kurar, yapının sırasını döner. */
     private int buildNear(int type,int x,int y){
         for(int r=0;r<20;r++)for(int j=-r;j<=r;j++)for(int i=-r;i<=r;i++)
@@ -2091,10 +2117,10 @@ public final class MapPreviewApp extends Playfield {
     private int panelWidth(){return panel==STOCK?416:392;}
     private int panelHeight(){
         return switch(panel){
-            case MINE -> 244+33*g.mines.getUnlockedTunnelCount(selected);
+            case MINE -> 244+33*g.mines.getUnlockedTunnelCount(selected)+(g.demand.level()<Roads.RAIL_CYCLE?0:74);
             case STOCK -> stockTab==2?580:516;
             case BUILD -> 98+BUILD_STEP*(buildTab==0?BUILD_ORDER.length+2:buildTab==1?WAR_ORDER.length:3);
-            case WORK -> 442+74;
+            case WORK -> 442+111;
             case GARDEN -> 362;
             case HELP -> 580;
             case DEV -> 440;
@@ -2279,6 +2305,7 @@ public final class MapPreviewApp extends Playfield {
                 case JOB_CRAFTER -> art.sites[2];
                 case JOB_FARMER -> art.crops[0][2];
                 case JOB_DROVER -> art.lizard[0][0];
+                case JOB_WAGONEER -> art.wagon[0];
                 default -> art.beetle[0][0];
             },x,a,28);
             boolean accent=role==recommended || (recommended==JOB_IDLE && role==JOB_HAUL_TO_ALTAR);
@@ -2290,7 +2317,7 @@ public final class MapPreviewApp extends Playfield {
             if(button("+",x+320,a,32,28,TEXT) && !p.assignIdleWorkerToJob(role))flash(t("hud.bostaYuggYok"));
             if(role==recommended)guideGlow(x+320,a,32,28);
         }
-        label(t("hud.sunakTasiyicilariKotayiOtomatik"),x,y+337+74,SMALL,MUTED);
+        label(t("hud.sunakTasiyicilariKotayiOtomatik"),x,y+337+111,SMALL,MUTED);
     }
 
     private void mountsPanel(int x,int y){
@@ -2978,7 +3005,7 @@ public final class MapPreviewApp extends Playfield {
         boolean mineBuilt=m.isMineBuilt(i);
         label(mineBuilt?(t("hud.seviyeIceride", level, m.getTotalInsideWorkersInMine(i))):(t("hud.santiye2", m.buildProgressPercent(i))),x,y+2,SMALL,mineBuilt?GOLD:MINT);
         if(button(mineBuilt?t("hud.yik"):t("hud.iptalEt"),x+266,y-2,86,26,RED)){
-            if(!noRoom(m.demolishSpaceNeeded(i)) && m.demolishMine(g,i)){
+            if(!noRoom(m.demolishSpaceNeeded(i)+g.wagons.refundSpace(i)) && m.demolishMine(g,i)){
                 audio.playUi(SoundSystem.SFX_STONE);
                 flash(mineBuilt?t("hud.madenYikildi50Malzeme"):t("hud.madenSantiyesiIptalEdildi"));
                 inspectCave();
@@ -3037,6 +3064,7 @@ public final class MapPreviewApp extends Playfield {
         if(g.hazard[i]!=0) label(t("hud.sn2", Game.HAZARDS[g.hazard[i]], (g.downtime[i]+19)/20),x,infoY,SMALL,RED);
         else label(t("hud.depoyaTasimakIcinMaden"),x,infoY,SMALL,BLUE);
         if(button(t(m.allowsCaravan(i)?"hud.kervanAcik":"hud.kervanKapali"),x+232,infoY-5,120,26,m.allowsCaravan(i)?MINT:MUTED))m.toggleCaravan(i);
+        if(g.demand.level()>=Roads.RAIL_CYCLE)wagons(x,infoY+34,i);
         if(dropdown>=0){
             int a=dropdownTop(y,level);
             int cnt=getAvailableResourceCountForLevel(level);
@@ -3044,6 +3072,32 @@ public final class MapPreviewApp extends Playfield {
             for(int k=0;k<cnt;k++)
                 button(getResourceDisplayName(getAvailableResourceAt(level,k)),x+32,a+k*25,136,25,GOLD);
         }
+    }
+
+    /** Madenin vagonları: bedel karşılığı yenisi, altında vagoncu sayısı. */
+    private void wagons(int x,int y,int m){
+        Wagons w=g.wagons;
+        int n=w.count(m),cost[]=w.cost(m);
+        boolean rail=Wagons.railAt(g,m);
+        label(t("hud.vagonSayisi",n,Wagons.PER_MINE),x,y+5,SMALL,TEXT);
+        if(cost.length>0){
+            boolean enough=w.canAfford(g,m);
+            for(int k=0,at=x+92;k<cost.length;k+=2,at+=62){
+                label(""+cost[k+1],at,y+5,SMALL,g.store.hasEnoughAcrossAll((byte)cost[k],cost[k+1])?GOLD:RED);
+                icon(art.goods[cost[k]],at+20,y+2,22);
+                if(hover(at,y,48,28))label(getResourceDisplayName((byte)cost[k]),at,y-13,SMALL,GOLD);
+            }
+            if(button(t("hud.vagonAl"),x+232,y,120,28,rail && enough?MINT:MUTED)){
+                if(!rail)flash(t("hud.madenOnuneRay"));
+                else if(!w.buy(g,m))flash(t("hud.yolMalzemesiYok"));
+                else audio.playUi(SoundSystem.SFX_BUILD);
+            }
+        }
+        int drivers=g.people.getJobCount(JOB_WAGONEER);
+        label(t("hud.vagoncu"),x,y+41,SMALL,n>0 && drivers==0?RED:BLUE);
+        if(button("–",x+232,y+36,28,28,TEXT))g.people.unassignWorkerFromJob(JOB_WAGONEER);
+        center(""+drivers,x+292,y+41,SMALL,TEXT);
+        if(button("+",x+324,y+36,28,28,TEXT) && !g.people.assignIdleWorkerToJob(JOB_WAGONEER))flash(t("hud.bostaYuggYok"));
     }
 
     /** Tek harfli yön tuşları bitişik (WASD), uzun adlar boşlukla yazılır. */

@@ -24,6 +24,7 @@ public final class Game implements Serializable {
     public final Fauna fauna = new Fauna();
     public Gardens gardens = new Gardens();
     public Roads roads = new Roads();
+    public Wagons wagons = new Wagons();
     private Growth growth = new Growth();
     public Army army = new Army();
     public Siege siege = new Siege();
@@ -368,6 +369,7 @@ public final class Game implements Serializable {
         in.defaultReadObject();
         if (gardens == null) gardens = new Gardens(); // v0.6 kaydı
         if (roads == null) roads = new Roads(); // v0.8 kaydı
+        if (wagons == null) wagons = new Wagons();
         if (growth == null) growth = new Growth(); // v0.7 kaydı
         if (army == null) army = new Army();
         if (siege == null) siege = new Siege();
@@ -718,7 +720,7 @@ public final class Game implements Serializable {
             outMessages[n] = t("game.yiyecekEksiliyorDk", foodNet);
             outTones[n++] = EVENT_TONE_GOLD;
         }
-        if (n < max && mineReserve >= 20 && people.getJobCount(JOB_MINE_HAULER) + people.getJobCount(JOB_DROVER) == 0) {
+        if (n < max && mineReserve >= 20 && people.getJobCount(JOB_MINE_HAULER) + people.getJobCount(JOB_DROVER) + people.getJobCount(JOB_WAGONEER) == 0) {
             outMessages[n] = t("game.madenRezerviBekliyorMaden", mineReserve);
             outTones[n++] = EVENT_TONE_GOLD;
         }

@@ -73,7 +73,7 @@ class Playfield extends ApplicationAdapter {
     static int placeSide(int placing){return placing==PLACE_STORAGE?Plot.SIDE:Sites.sideOf(placing);}
 
     private static final byte RK_CAVE_MINE=0, RK_SITE=1, RK_STORAGE=2, RK_ALTAR=3,
-            RK_FAUNA=4, RK_MOUNT=5, RK_YUGG=6, RK_RUIN=7, RK_LAIR=8, RK_FENCE=9, RK_MONSTER=10, RK_RUBBLE=11;
+            RK_FAUNA=4, RK_MOUNT=5, RK_YUGG=6, RK_RUIN=7, RK_LAIR=8, RK_FENCE=9, RK_MONSTER=10, RK_RUBBLE=11, RK_WAGON=12;
     private float[] rSortY=new float[512], rSortX=new float[512];
     private byte[] rKind=new byte[512];
     private int[] rA=new int[512], rB=new int[512], rOrder=new int[512], rTmp=new int[512];
@@ -562,11 +562,25 @@ class Playfield extends ApplicationAdapter {
         box(bx,by,Math.max(1,bw*Math.max(0,value)/max),3,value*3<max?RED:value*3<max*2?GOLD:MINT);
     }
 
+    private void drawWagon(int k){
+        float x=units.wagons.x[k],y=units.wagons.y[k];
+        if(tile<16){box(sx(x)-2,sy(y)-2,5,4,0x8b94a4);return;}
+        byte item=g.wagons.getItem(k),dir=g.wagons.getDir(k);
+        boolean side=dir==Plot.EAST || dir==Plot.WEST;
+        if(item!=0){ // Cevher yığını üst kenarın arkasından taşar
+            float full=g.wagons.getCargo(k)/(float)Wagons.capacity(g),lift=.10f+.12f*Math.min(1f,full);
+            for(int n=-1;n<=1;n++)unit(art.goods[item],x+n*(side?.24f:.14f),y-lift-(n==0?.06f:0f),.42f);
+        }
+        float wide=side?1.16f:.81f,high=.87f;
+        sprite(art.wagon[side?0:1],sx(x-wide*.5f),sy(y+.36f-high),wide*tile,high*tile,0xffffff,1f);
+    }
+
     private void drawYugg(YuggColonyManager p,int i){
         UnitAnimator.Track t=units.yuggs;
-        float x=t.x[i],y=t.y[i],foot=y+.30f;
+        boolean riding=p.getState(i)==YuggColonyManager.STATE_WAGON_DRIVE;
+        float x=t.x[i],y=t.y[i],foot=y+(riding?-.02f:.30f); // Vagoncu vagonun içinde durur
         byte facing=t.facing[i],carried=p.getCarriedItemType(i);
-        boolean left=facing==UnitAnimator.LEFT,walking=t.walking(i);
+        boolean left=facing==UnitAnimator.LEFT,walking=t.walking(i) && !riding;
         int frame=t.frame(i),view=view(facing);
 
         boolean soldier=p.getJobRole(i)==JOB_SOLDIER && !g.army.isTraining(i);
@@ -1142,6 +1156,14 @@ class Playfield extends ApplicationAdapter {
                 details=t("map.yonetmekIcinTiklaVeya", Fauna.speciesTrait(g.fauna.mountSpecies[m]), settings.keyName(Settings.MOUNTS));
             }
         }
+        for(int k=0;k<g.wagons.size;k++){
+            float x=units.wagons.x[k],y=units.wagons.y[k];
+            if(x>=left-1 && x<=endX+1 && y>=top-1 && y<=endY+1)pushRender(RK_WAGON,y+.06f,x,k,0);
+            if((int)Math.floor(x)!=tx || (int)Math.floor(y)!=ty)continue;
+            byte load=g.wagons.getItem(k);
+            inspection=load==0?t("map.bosVagon"):t("map.doluVagon",g.wagons.getCargo(k),getResourceDisplayName(load));
+            details=g.wagons.isDriven(g,k)?"":t("map.vagoncuBekliyor");
+        }
         followMonsters();
         for(int i=0;i<g.siege.size;i++)pushRender(RK_MONSTER,monsterY[i]+.3f,monsterX[i],i,0);
         for(int r=0;r<g.siege.rubble;r++){
@@ -1199,6 +1221,7 @@ class Playfield extends ApplicationAdapter {
                     case YuggColonyManager.STATE_SLAUGHTER -> t("map.kesimYapiyor");
                     case YuggColonyManager.STATE_HUNT_GEAR -> t("map.avTakimiAliyor");
                     case YuggColonyManager.STATE_CARCASS -> t("map.lesTasiyor");
+                    case YuggColonyManager.STATE_WAGON_WALK, YuggColonyManager.STATE_WAGON_DRIVE -> t("map.vagonSuruyor");
                     case YuggColonyManager.STATE_DROVE_FETCH, YuggColonyManager.STATE_DROVE_RETURN -> t("map.hayvanGoturuyor");
                     case YuggColonyManager.STATE_DROVE_MINE, YuggColonyManager.STATE_DROVE_DEPOT, YuggColonyManager.STATE_DROVE_UNLOAD -> t("map.kervanCekiyor");
                     default -> "";
@@ -1260,6 +1283,7 @@ class Playfield extends ApplicationAdapter {
                     float s=.5f+.5f*g.fauna.grown(rA[idx]);
                     drawShadow(units.mounts.x[rA[idx]],units.mounts.y[rA[idx]]+.27f,.86f*s,.34f*s,.80f);
                 }
+                case RK_WAGON -> drawShadow(units.wagons.x[rA[idx]],units.wagons.y[rA[idx]]+.30f,1.05f,.36f,.85f);
                 case RK_YUGG -> {
                     int i=rA[idx];
                     float x=units.yuggs.x[i]+units.workShift[i],y=units.yuggs.y[i];
@@ -1502,6 +1526,7 @@ class Playfield extends ApplicationAdapter {
                     if(pack)drawCarried(g.fauna.getCargoType(m),t.x[m],t.y[m]-.12f);
                     if(g.fauna.isRoped(m) && tile>=16)drawRope(m);
                 }
+                case RK_WAGON -> drawWagon(rA[idx]);
                 case RK_YUGG -> {
                     int i=rA[idx];
                     if(tile<16)box(sx(units.yuggs.x[i]),sy(units.yuggs.y[i]),3,3,TEXT);

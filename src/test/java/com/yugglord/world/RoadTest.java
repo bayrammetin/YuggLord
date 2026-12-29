@@ -160,10 +160,129 @@ public class RoadTest {
         check(Math.abs(trip(false, true) - trip(true, true)) <= 1, "Patika askeri hızlandırmaz");
     }
 
+    /** Önü açık, kurulu bir maden ve doğusunda depoya uzanan boş arazi; dönen değer madenin sırasıdır. */
+    private static int mine(Game g) {
+        for (int y = 8; y < 60; y++) for (int x = 4; x < 60; x++) if (g.world.hasFlagAt(x, y, FLAG_CAVE_ENTRANCE)) {
+            for (int j = -6; j < 8; j++) for (int i = -30; i < 30; i++) {
+                if (g.world.hasFlagAt(x + i, y + j, FLAG_CAVE_ENTRANCE) || g.world.getTerrainAt(x + i, y + j) == TERRAIN_VOID) continue;
+                g.world.setSurfaceResourceAt(x + i, y + j, RESOURCE_NONE, (short) 0);
+                g.world.getChunk(0, 0).setTerrain(x + i, y + j, TERRAIN_DIRT);
+            }
+            int m = g.mines.constructMineOnCave(g.world, x, y, g.store);
+            g.mines.completeBuild(m);
+            return m;
+        }
+        throw new AssertionError("Mağara yok");
+    }
+
+    private static void rich(Game g) {
+        int n = 0;
+        for (byte k : new byte[]{ITEM_BASALT_BLOCK, ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_STEEL_BEAM}) {
+            int s = g.store.addStorageBuilding(g.world, 6 + 5 * n++, 62);
+            g.store.deposit(s, k, 60);
+        }
+    }
+
+    private static void needless(Game g) {
+        for (int i = 0; i < g.people.getYuggCount(); i++) {
+            g.people.hunger[i] = 0;
+            g.people.energy[i] = 100;
+            g.people.fear[i] = 0;
+        }
+    }
+
+    private static void wagons() throws Exception {
+        Game g = open(2);
+        int m = mine(g), fx = g.mines.getMineWorldX(m), fy = g.mines.getMineWorldY(m) + 1, d = fx < 32 ? 1 : -1;
+        rich(g);
+        check(g.roads.lay(g, Roads.RAIL, fx + 3 * d, fy + 3, fx + 6 * d, fy + 3) == 0, "Madenden gelmeyen ray döşenmez");
+        check(!g.wagons.buy(g, m), "Raysız madene vagon yapılmaz");
+        check(g.roads.lay(g, Roads.RAIL, fx + 14 * d, fy, fx, fy) == 15, "Ray iki uçtan da çizilebilir");
+        check(!g.wagons.buy(g, m), "Döşenmemiş rayda vagon olmaz");
+        finish(g);
+        check(g.roads.railCount() == 15, "Ray döşendi");
+        int copper = g.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER), block = g.store.getTotalStoredAcrossAll(ITEM_BASALT_BLOCK);
+        check(g.wagons.buy(g, m) && g.store.getTotalStoredAcrossAll(ITEM_REFINED_COPPER) == copper - 8 && g.store.getTotalStoredAcrossAll(ITEM_BASALT_BLOCK) == block - 4, "Vagon ürün karşılığında yapılır");
+        for (int k = 1; k < Wagons.PER_MINE; k++) check(g.wagons.buy(g, m), "Vagon " + (k + 1));
+        check(!g.wagons.buy(g, m) && g.wagons.count(m) == Wagons.PER_MINE, "Madenin vagon sınırı var");
+
+        // Sürücüsüz vagon durur; vagoncu cevheri önce atölyeye, sonra depoya götürür
+        check(g.sites.build(g, Sites.FOUNDRY, fx + 6 * d, fy - 1), "Dökümhane");
+        g.sites.completeBuild(0);
+        g.sites.product[0] = ITEM_REFINED_COPPER;
+        int depot = g.store.addStorageBuilding(g.world, fx + 12 * d, fy - 1);
+        g.mines.addReserve(m, RESOURCE_COPPER, 200);
+        for (int k = 0; k < 200; k++) g.tick();
+        check(g.wagons.getCargo(0) == 0, "Vagoncu yokken vagon durur");
+        g.people.assignIdleWorkerToJob(JOB_WAGONEER);
+        int fullest = 0;
+        for (int k = 0; k < 3000; k++) {
+            needless(g);
+            g.tick();
+            for (int w = 0; w < g.wagons.size; w++) fullest = Math.max(fullest, g.wagons.getCargo(w));
+        }
+        check(fullest == Wagons.LOAD, "Vagon dolu yük alır: " + fullest);
+        check(g.sites.inA[0] == Sites.INPUT_BUFFER_CAP, "Vagon önünden geçtiği dökümhaneyi besler");
+        check(g.store.getStoredAmount(depot, RESOURCE_COPPER) >= 60, "Kalanı depoya bırakır");
+        int busy = 0;
+        for (int w = 0; w < g.wagons.size; w++) if (g.wagons.isDriven(g, w)) busy++;
+        check(busy <= 1, "Her vagonu bir Yugg sürer");
+
+        // Kayıt, sökülen ray ve yıkılan maden
+        g.mines.addReserve(m, RESOURCE_COPPER, 200);
+        for (int k = 0; k < 2000 && g.wagons.getCargo(0) + g.wagons.getCargo(1) + g.wagons.getCargo(2) + g.wagons.getCargo(3) == 0; k++) { needless(g); g.tick(); }
+        for (int k = 0; k < 60; k++) g.tick();
+        Game back = reload(g);
+        for (int k = 0; k < 300; k++) { needless(g); needless(back); g.tick(); back.tick(); }
+        for (int w = 0; w < 4; w++) check(back.wagons.getX(w) == g.wagons.getX(w) && back.wagons.getCargo(w) == g.wagons.getCargo(w), "Kayıttan aynı yerden sürer");
+        g.roads.remove(g, fx + 3 * d, fy, fx + 14 * d, fy);
+        for (int k = 0; k < 400; k++) g.tick();
+        for (int w = 0; w < 4; w++) check(Math.abs(g.wagons.getX(w) - fx) < 4, "Rayı sökülen vagon madene döner");
+        int need = g.mines.demolishSpaceNeeded(m) + g.wagons.refundSpace(m), all = g.store.getTotalStoredAcrossAll();
+        check(g.wagons.refundSpace(m) > 0 && g.mines.demolishMine(g, m) && g.wagons.size == 0, "Maden yıkılınca vagonlar kalkar");
+        check(g.store.getTotalStoredAcrossAll() == all + need, "Yük ve bedelin yarısı geri gelir");
+        for (int k = 0; k < 100; k++) g.tick();
+    }
+
+    /** Bir işçinin 24 karelik yolda taşıdığı cevher: 0 taşıyıcı, 1 patikada taşıyıcı, 2 vagoncu, 3 patikada kervancı. */
+    private static int hauled(int way) {
+        Game g = open(2);
+        int m = mine(g), fx = g.mines.getMineWorldX(m), fy = g.mines.getMineWorldY(m) + 1, dir = fx < 32 ? 1 : -1;
+        while (g.store.getStorageCount() > 0 && g.store.demolishStorage(g, 0)) { }
+        int depot = g.store.getStorageCount();
+        depot = g.store.addStorageBuilding(g.world, fx + 24 * dir, fy - 1);
+        rich(g);
+        g.store.deposit(depot, RESOURCE_BASALT, 80);
+        if (way > 0) g.roads.lay(g, way == 2 ? Roads.RAIL : Roads.PATH, fx, fy, fx + 24 * dir, fy);
+        finish(g);
+        if (way == 2) g.wagons.buy(g, m);
+        g.people.assignIdleWorkerToJob(way == 2 ? JOB_WAGONEER : way == 3 ? JOB_DROVER : JOB_MINE_HAULER);
+        if (way == 3) g.fauna.spawnTamedMount(Fauna.SPECIES_LIZARD, fx + .5f, fy + 1.5f);
+        int moved = 0;
+        for (int k = 0; k < 6000; k++) {
+            needless(g);
+            int left = g.mines.getReserveAmount(m, RESOURCE_COPPER);
+            if (left < 200) g.mines.addReserve(m, RESOURCE_COPPER, 200 - left);
+            for (int s = 0; s < g.store.getStorageCount(); s++) moved += g.store.withdraw(s, RESOURCE_COPPER, 500);
+            g.tick();
+        }
+        return moved;
+    }
+
+    /** Ray işçi başına çok daha verimli ama kurulumu pahalı; patika ucuz ve herkese yarar. */
+    private static void balance() {
+        int bare = hauled(0), path = hauled(1), rail = hauled(2), caravan = hauled(3);
+        System.out.println("5 dakikada 24 kare: yaya " + bare + ", patika " + path + ", vagon " + rail + ", kervan " + caravan);
+        check(path > bare * 5 / 4, "Patika taşımayı hızlandırır");
+        check(rail > caravan && rail > path * 2 && rail < path * 5, "Vagon işçi başına daha çok taşır ama patikayı gereksiz kılmaz");
+    }
+
     public static void main(String[] args) throws Exception {
         laying();
         preferring();
         speed();
+        wagons();
+        balance();
         System.out.println("RoadTest: " + tests + " checks passed");
     }
 }

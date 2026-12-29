@@ -136,6 +136,44 @@ public final class YuggColonyManager implements java.io.Serializable {
         timerTicks[i] = 0;
     }
 
+    // --- VAGONCULAR (Aşama 11) ---
+    public static final byte STATE_WAGON_WALK = 38, STATE_WAGON_DRIVE = 39;
+
+    /** Vagonuna yürüyor veya onu sürüyor. */
+    boolean isWagoning(int i) { return i < yuggCount && jobRoles[i] == JOB_WAGONEER && (states[i] == STATE_WAGON_WALK || states[i] == STATE_WAGON_DRIVE); }
+
+    /** Boş vagon varsa yanına gider ve sürer; yoksa false. İhtiyacı çıkınca vagonu olduğu yerde bırakır. */
+    private boolean haulByWagon(Game g, int i) {
+        Wagons w = g.wagons;
+        int k = isWagoning(i) ? w.wagonOf(i) : -1;
+        if (k < 0) {
+            if (w.size == 0 || (g.time + i) % 10 != 0) return false;
+            k = w.claim(g, i, tilePosX[i], tilePosY[i]);
+            if (k < 0) return false;
+            abandonTask(i);
+            states[i] = STATE_WAGON_WALK;
+        }
+        if (states[i] == STATE_WAGON_WALK) {
+            targetTileX[i] = (int) Math.floor(w.getX(k));
+            targetTileY[i] = (int) Math.floor(w.getY(k));
+            if (!moveTowardsTarget(i)) {
+                if (wpLen[i] >= 0) return true;
+                w.release(k);
+                states[i] = STATE_IDLE_WANDER;
+                return false;
+            }
+            states[i] = STATE_WAGON_DRIVE;
+        }
+        boolean busy = w.drive(g, k);
+        tilePosX[i] = w.getX(k);
+        tilePosY[i] = w.getY(k);
+        wpLen[i] = 0;
+        if (busy) return true;
+        w.release(k);
+        states[i] = STATE_IDLE_WANDER;
+        return false;
+    }
+
     // --- ASKERLER (Aşama 9) ---
     /** Eğitim: önce depodan donanımını alır, sonra kışlada çalışır. Hazır asker görev yerinde durur veya emirle yürür. */
     public static final byte STATE_RECRUIT_FETCH = 34, STATE_RECRUIT_TRAIN = 35, STATE_SOLDIER = 36;
@@ -492,6 +530,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         garden[i] = garden[last];
         g.fauna.onYuggRemoved(i, last);
         g.army.onRemoved(i, last);
+        g.wagons.onYuggRemoved(i, last);
         wpLen[i] = wpLen[last];
         wpIdx[i] = wpIdx[last];
         pathGoalX[i] = pathGoalX[last];
@@ -2543,6 +2582,12 @@ public final class YuggColonyManager implements java.io.Serializable {
 
                 if (role == JOB_DROVER && (carriedItemAmount[i] == 0 || states[i] == STATE_DROVE_UNLOAD)) {
                     if (drive(game, i) || tryStartConstructionTask(game, i) || tryStartSlagPickup(game, i, false)) continue;
+                    updateIdleWander(i, altar.worldX, altar.worldY, currentTick);
+                    continue;
+                }
+
+                if (role == JOB_WAGONEER && carriedItemAmount[i] == 0) {
+                    if (haulByWagon(game, i) || tryStartConstructionTask(game, i) || tryStartSlagPickup(game, i, false)) continue;
                     updateIdleWander(i, altar.worldX, altar.worldY, currentTick);
                     continue;
                 }

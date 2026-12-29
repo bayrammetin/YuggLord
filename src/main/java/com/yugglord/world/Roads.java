@@ -25,16 +25,20 @@ public final class Roads implements java.io.Serializable {
     /** plan sonucundaki kareler: kurulamaz, kurulacak, zaten var. */
     public static final byte BLOCKED = 0, FREE = 1, LAID = 2;
 
-    private int paths, rails, waiting;
-    private int[] pathX = new int[64], pathY = new int[64];
+    /** Kurulu kareler: [patika, ray][sıra]. */
+    private final int[] count = new int[2];
+    private final int[][] tileX = {new int[64], new int[64]}, tileY = {new int[64], new int[64]};
+    private int waiting;
     private final int[] queueX = new int[QUEUE], queueY = new int[QUEUE];
     private final byte[] queueKind = new byte[QUEUE];
     private final short[] queueWork = new short[QUEUE];
     /** Ray değiştikçe artar; Wagons hat haritasını buna göre yeniler. */
     int railVersion;
 
-    public int pathCount() { return paths; }
-    public int railCount() { return rails; }
+    public int pathCount() { return count[0]; }
+    public int railCount() { return count[1]; }
+    int tileX(byte kind, int k) { return tileX[kind - 1][k]; }
+    int tileY(byte kind, int k) { return tileY[kind - 1][k]; }
     public int waitingCount() { return waiting; }
 
     /** Bir karenin bedeli: ürün, adet, ürün, adet... */
@@ -155,14 +159,11 @@ public final class Roads implements java.io.Serializable {
         int road = g.world.getRoadAt(x, y);
         if (road == 0) return;
         for (int s = 0; s < QUEUE; s++) if (queueKind[s] != 0 && queueX[s] == x && queueY[s] == y) drop(s);
-        if ((road & PATH) != 0) for (int p = 0; p < paths; p++) if (pathX[p] == x && pathY[p] == y) {
-            pathX[p] = pathX[--paths];
-            pathY[p] = pathY[paths];
+        for (int t = 0; t < 2; t++) for (int k = 0; k < count[t]; k++) if (tileX[t][k] == x && tileY[t][k] == y) {
+            tileX[t][k] = tileX[t][--count[t]];
+            tileY[t][k] = tileY[t][count[t]];
+            if (t == RAIL - 1) railVersion++;
             break;
-        }
-        if ((road & RAIL) != 0) {
-            rails--;
-            railVersion++;
         }
         g.world.setRoadAt(x, y, (byte) 0);
     }
@@ -199,17 +200,14 @@ public final class Roads implements java.io.Serializable {
         byte kind = queueKind[s];
         drop(s);
         g.world.setRoadAt(x, y, (byte) (g.world.getRoadAt(x, y) & ~(kind << PENDING_SHIFT) | kind));
-        if (kind == RAIL) {
-            rails++;
-            railVersion++;
-            return;
+        int t = kind - 1;
+        if (count[t] == tileX[t].length) {
+            tileX[t] = Arrays.copyOf(tileX[t], 2 * count[t]);
+            tileY[t] = Arrays.copyOf(tileY[t], 2 * count[t]);
         }
-        if (paths == pathX.length) {
-            pathX = Arrays.copyOf(pathX, 2 * paths);
-            pathY = Arrays.copyOf(pathY, 2 * paths);
-        }
-        pathX[paths] = x;
-        pathY[paths++] = y;
+        tileX[t][count[t]] = x;
+        tileY[t][count[t]++] = y;
+        if (kind == RAIL) railVersion++;
     }
 
     /** Ulaşılamayan kare sıradan çıkar, bedeli geri gelir. */
@@ -227,8 +225,9 @@ public final class Roads implements java.io.Serializable {
     /** İki nokta arasındaki yürüyüşü kısaltabilecek bir patika var mı? Yoksa yol, patikalar hiç yokmuş gibi aranır. */
     boolean mayHelp(int sx, int sy, int gx, int gy) {
         int direct = 10 * Pathfinder.heuristic(sx, sy, gx, gy);
-        for (int p = 0; p < paths; p++)
-            if (Pathfinder.PATH_COST * (Pathfinder.heuristic(sx, sy, pathX[p], pathY[p]) + Pathfinder.heuristic(pathX[p], pathY[p], gx, gy)) < direct) return true;
+        int[] xs = tileX[0], ys = tileY[0];
+        for (int p = 0; p < count[0]; p++)
+            if (Pathfinder.PATH_COST * (Pathfinder.heuristic(sx, sy, xs[p], ys[p]) + Pathfinder.heuristic(xs[p], ys[p], gx, gy)) < direct) return true;
         return false;
     }
 }

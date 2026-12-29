@@ -468,6 +468,13 @@ final class SoundSystem {
             }
         }
 
+        for (int k = 0; k < g.wagons.size && !triggeredCart; k++) {
+            float wx = g.wagons.getX(k), wy = g.wagons.getY(k);
+            if (!g.wagons.isMoving(g, k) || wx < left || wx > endX || wy < top || wy > endY) continue;
+            triggeredCart = true;
+            if (rand01() < 0.32f) playWorld(SFX_MINECART, wx, wy, cx, cy, halfW, halfH, 0.50f, 2.5f, 0f, 1.0f);
+        }
+
         // 3. Görünür şantiyede inşa çalışanı
         for (int i = 0; i < yc; i++) {
             if (p.getState(i) != YuggColonyManager.STATE_BUILD_WORK) continue;

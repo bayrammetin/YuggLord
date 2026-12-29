@@ -336,7 +336,7 @@ public final class MineManager implements java.io.Serializable {
         if (mineSlot < 0 || mineSlot >= mineCount) {
             return false;
         }
-        if (g.store.getTotalRemainingSpaceAcrossAll() < demolishSpaceNeeded(mineSlot)) {
+        if (g.store.getTotalRemainingSpaceAcrossAll() < demolishSpaceNeeded(mineSlot) + g.wagons.refundSpace(mineSlot)) {
             return false;
         }
         int wx = worldX[mineSlot];
@@ -347,6 +347,7 @@ public final class MineManager implements java.io.Serializable {
         // İçerideki veya yoldaki madencileri boşta durumuna çıkar ve diğer maden indekslerini kaydır
         int last = mineCount - 1;
         g.people.onMineDemolished(this, mineSlot, last);
+        g.wagons.onMineRemoved(g, mineSlot, last);
 
         // Maden iç rezervindeki cevherleri en yakın depolara aktar
         int resBase = mineSlot * MAX_ITEM_TYPES;
