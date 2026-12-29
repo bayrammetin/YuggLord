@@ -38,6 +38,7 @@ public final class Cheats {
         for (int i = 0; i < g.sites.size; i++) g.sites.completeBuild(i);
         for (int i = 0; i < g.store.getStorageCount(); i++) if (!g.store.isStorageBuilt(i)) g.store.completeBuild(i);
         for (int i = 0; i < g.mines.getMineCount(); i++) if (!g.mines.isMineBuilt(i)) g.mines.completeBuild(i);
+        g.roads.finishAll(g);
     }
 
     public static void addYuggs(Game g, int n) {

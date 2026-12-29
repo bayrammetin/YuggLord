@@ -83,11 +83,27 @@ public final class YuggColonyManager implements java.io.Serializable {
     private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
         in.defaultReadObject();
         if (toolLife == null || toolLife.length != MAX_YUGGS) toolLife = new short[MAX_YUGGS];
+        if (joy == null || joy.length != MAX_YUGGS) joy = new short[MAX_YUGGS];
         if (garden == null || garden.length != MAX_YUGGS) {
             garden = new int[MAX_YUGGS];
             java.util.Arrays.fill(garden, -1);
         }
         if (jobCounts.length != TOTAL_JOB_TYPES) jobCounts = java.util.Arrays.copyOf(jobCounts, TOTAL_JOB_TYPES); // Eski kayıtta yeni meslekler yok
+    }
+
+    /** Neşenin kalan saniyesi (Tavern). */
+    private short[] joy = new short[MAX_YUGGS];
+    public boolean isJoyful(int i) { return joy[i] > 0; }
+    public int joyfulCount() {
+        int n = 0;
+        for (int i = 0; i < yuggCount; i++) if (joy[i] > 0) n++;
+        return n;
+    }
+    void cheerAll() {
+        for (int i = 0; i < yuggCount; i++) {
+            joy[i] = Tavern.JOY_SECONDS;
+            fear[i] = clamp(fear[i] - Tavern.FESTIVAL_CALM);
+        }
     }
 
     /** Bahçıvanın bahçesi; -1 ise işçisi en az olan bahçeyi kendisi seçer. */
@@ -528,6 +544,8 @@ public final class YuggColonyManager implements java.io.Serializable {
         toolLife[i] = toolLife[last];
         toolLife[last] = 0;
         garden[i] = garden[last];
+        joy[i] = joy[last];
+        joy[last] = 0;
         g.fauna.onYuggRemoved(i, last);
         g.army.onRemoved(i, last);
         g.wagons.onYuggRemoved(i, last);
@@ -672,9 +690,10 @@ public final class YuggColonyManager implements java.io.Serializable {
                     }
                 }
             }
+            if (joy[i] > 0) joy[i]--;
             satisfaction[i] = clamp(100 - hunger[i]/2 - (100-energy[i])/4 - (housed ? 0 : 30));
             int fearPenalty = isMorya ? (fear[i] * 4 / 5) : (fear[i] * 2 / 3);
-            obedience[i] = clamp(30 + satisfaction[i]*7/10 - fearPenalty + faith*3 + monumentObedience);
+            obedience[i] = clamp(30 + satisfaction[i]*7/10 - fearPenalty + faith*3 + monumentObedience + (joy[i] > 0 ? Tavern.OBEDIENCE : 0));
             mood[i] = obedience[i] >= 40 ? CALM : obedience[i] >= 25 ? PANIC : obedience[i] >= 10 ? FIGHT : MAD;
             if (jobRoles[i] == JOB_SOLDIER) { // Asker korkmaz, sıradan ayrılmaz
                 fear[i] = 0;
@@ -2045,6 +2064,8 @@ public final class YuggColonyManager implements java.io.Serializable {
         StorageManager store = g.store;
         int wx = (int) tilePosX[i], wy = (int) tilePosY[i];
 
+        if (states[i] == STATE_FEAST_WALK || states[i] == STATE_FEAST) return feast(g, i);
+
         // Zaten bir ihtiyaç yolculuğunda / dinlenmede ise sürdür
         if (states[i] == STATE_NEED_SLEEP) {
             if (sleeping[i]) {
@@ -2149,7 +2170,59 @@ public final class YuggColonyManager implements java.io.Serializable {
                 interruptForPhysicalNeed(g, i, STATE_NEED_CALM);
                 return true;
             }
+            if (joy[i] == 0 && g.sites.count[Sites.TAVERN] > 0 && (g.time + 7L * i) % 40 == 0 && visitTavern(g, i)) return true;
         }
+        return false;
+    }
+
+    // --- ŞENLİK EVİ (Aşama 11) ---
+    public static final byte STATE_FEAST_WALK = 40, STATE_FEAST = 41;
+
+    /** Karnı tok, uykusunu almış Yugg boş yeri olan en yakın şenlik evine gider; likör konuk sayısına yetmeli. */
+    private boolean visitTavern(Game g, int i) {
+        if (hunger[i] >= 50 || energy[i] < 25 || g.underAttack()) return false;
+        int best = -1, bestDist = Integer.MAX_VALUE, coming = 0;
+        for (int j = 0; j < yuggCount; j++) if (states[j] == STATE_FEAST_WALK) coming++;
+        if (Tavern.liquor(g) <= coming) return false;
+        for (int s = 0; s < g.sites.size; s++) {
+            if (!g.sites.built[s] || g.sites.type[s] != Sites.TAVERN || guests(s) >= Tavern.GUESTS) continue;
+            int dx = g.sites.x[s] - (int) tilePosX[i], dy = g.sites.y[s] - (int) tilePosY[i], d = dx * dx + dy * dy;
+            if (d >= bestDist) continue;
+            bestDist = d;
+            best = s;
+        }
+        if (best < 0) return false;
+        interruptForPhysicalNeed(g, i, STATE_FEAST_WALK);
+        targetRef[i] = best;
+        return true;
+    }
+
+    public int guests(int tavern) {
+        int n = 0;
+        for (int j = 0; j < yuggCount; j++) if ((states[j] == STATE_FEAST_WALK || states[j] == STATE_FEAST) && targetRef[j] == tavern) n++;
+        return n;
+    }
+
+    private boolean feast(Game g, int i) {
+        int s = targetRef[i];
+        boolean open = s >= 0 && s < g.sites.size && g.sites.built[s] && g.sites.type[s] == Sites.TAVERN && !g.underAttack();
+        if (open && states[i] == STATE_FEAST_WALK) {
+            targetTileX[i] = g.sites.x[s];
+            targetTileY[i] = g.sites.y[s];
+            if (!moveTowardsTarget(i)) {
+                if (wpLen[i] >= 0) return true;
+                open = false;
+            } else if (Tavern.liquor(g) > 0) {
+                g.store.withdrawAcrossAll(ITEM_MUSHROOM_LIQUOR, 1);
+                states[i] = STATE_FEAST;
+                timerTicks[i] = Tavern.STAY_TICKS;
+                return true;
+            } else open = false;
+        }
+        if (open && --timerTicks[i] > 0) return true;
+        if (open) joy[i] = Tavern.JOY_SECONDS;
+        targetRef[i] = -1;
+        states[i] = STATE_IDLE_WANDER;
         return false;
     }
 
@@ -2170,7 +2243,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                     buildSlot[i] = removedIdx;
                 }
             }
-            if ((states[i] == STATE_SLAG_PICKUP || states[i] == STATE_NEED_SLEEP || states[i] == STATE_NEED_CALM || isBarnWork(states[i]))
+            if ((states[i] == STATE_FEAST_WALK || states[i] == STATE_FEAST || states[i] == STATE_SLAG_PICKUP || states[i] == STATE_NEED_SLEEP || states[i] == STATE_NEED_CALM || isBarnWork(states[i]))
                     && targetRef[i] >= 0) {
                 if (targetRef[i] == removedIdx) {
                     targetRef[i] = -1;
@@ -3016,6 +3089,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 && activeGame.fauna.isInActiveLairTerritory(tilePosX[i], tilePosY[i])) {
             speed *= 0.75f;
         }
+        if (joy[i] > 0 && jobRoles[i] != JOB_SOLDIER) speed *= 1f + Tavern.SPEED_PERCENT / 100f;
         if (jobRoles[i] == JOB_SOLDIER && activeGame != null && activeGame.army.stagger[i] > 0) speed *= Army.STAGGER_SPEED;
         int gx = targetTileX[i];
         int gy = targetTileY[i];

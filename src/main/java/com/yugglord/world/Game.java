@@ -25,6 +25,9 @@ public final class Game implements Serializable {
     public Gardens gardens = new Gardens();
     public Roads roads = new Roads();
     public Wagons wagons = new Wagons();
+    public Trade trade = new Trade();
+    /** Yeni şölenin verilebileceği an. */
+    long festivalReady;
     private Growth growth = new Growth();
     public Army army = new Army();
     public Siege siege = new Siege();
@@ -370,6 +373,7 @@ public final class Game implements Serializable {
         if (gardens == null) gardens = new Gardens(); // v0.6 kaydı
         if (roads == null) roads = new Roads(); // v0.8 kaydı
         if (wagons == null) wagons = new Wagons();
+        if (trade == null) trade = new Trade();
         if (growth == null) growth = new Growth(); // v0.7 kaydı
         if (army == null) army = new Army();
         if (siege == null) siege = new Siege();
@@ -863,6 +867,7 @@ public final class Game implements Serializable {
         army.tick(this);
         people.updateGame(this);
         siege.tick(this);
+        trade.tick(this);
         updatePatienceAndWrath();
         checkFailStates();
         if (!gameOver && !demand.finished() && demand.percent() == 100) {

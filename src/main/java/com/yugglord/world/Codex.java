@@ -62,6 +62,9 @@ public final class Codex {
         add(out, t("codex.tasima"), Art.STORE, 1, new Page().text(t("codex.tasimaMetin")).text(t("codex.tasimaMetin2")).text(t("codex.tasimaMetin3")));
         add(out, t("map.patika"), Art.PATH, 0, new Page().text(t("codex.patikaMetin", Math.round((Roads.PATH_SPEED - 1) * 100))).text(t("codex.patikaMetin2")).text(t("codex.patikaMetin3"))
                 .head(t("codex.kurulus")).text(t("codex.bastanAcik")).item(RESOURCE_BASALT, t("codex.kareBasina", amount(RESOURCE_BASALT, Roads.cost(Roads.PATH)[1]))).text(t("codex.yolSokme")));
+        add(out, t("codex.eglence"), Art.SITE, Sites.TAVERN, new Page().text(t("codex.eglenceMetin", Tavern.JOY_SECONDS / 60)).text(t("codex.eglenceMetin2", Tavern.OBEDIENCE, Tavern.SPEED_PERCENT)).text(t("codex.eglenceMetin3"))
+                .head(t("codex.solen")).item(RESOURCE_WILD_MUSHROOM, amount(RESOURCE_WILD_MUSHROOM, Tavern.FESTIVAL_FOOD)).item(ITEM_MUSHROOM_LIQUOR, amount(ITEM_MUSHROOM_LIQUOR, Tavern.FESTIVAL_LIQUOR)).text(t("codex.solenMetin", Tavern.FESTIVAL_REST_TICKS / 1200)));
+        add(out, t("codex.ticaret"), Art.SITE, Sites.MARKET, new Page().text(t("codex.ticaretMetin", Trade.AWAY_TICKS / 20, Trade.STAY_TICKS / 20)).text(t("codex.ticaretMetin2", Trade.OFFERS)).text(t("codex.ticaretMetin3")));
         Page rail = new Page().text(t("codex.rayMetin")).text(t("codex.rayMetin2")).text(t("codex.rayMetin3", Wagons.LOAD)).text(t("codex.rayMetin4"))
                 .head(t("codex.kurulus")).text(t("codex.sunudanSonra", Roads.RAIL_CYCLE));
         int[] tile = Roads.cost(Roads.RAIL);
@@ -118,7 +121,7 @@ public final class Codex {
     /** Sites türleriyle aynı sırada; mantar bağı artık kurulmaz. */
     private static final String[] SITE_TEXT = Lang.list("codex.konutMetin", "codex.tapinakMetin", "codex.dokumhaneMetin", "codex.tasAtolyesiMetin",
             "codex.atikMetin", "", "codex.imbikMetin", "codex.atolyeMetin", "codex.dokumaMetin", "codex.ahirMetin",
-            "codex.silahhaneMetin", "codex.zirhhaneMetin", "codex.kislaMetin", "codex.surMetin", "codex.kuleMetin");
+            "codex.silahhaneMetin", "codex.zirhhaneMetin", "codex.kislaMetin", "codex.surMetin", "codex.kuleMetin", "codex.senlikEviMetin", "codex.pazarMetin");
 
     private static String amount(byte item, int n) { return n + " " + getResourceDisplayName(item); }
 
@@ -216,6 +219,7 @@ public final class Codex {
             case ITEM_HIDE -> p.text(t("codex.postKaynak"));
             default -> { }
         }
+        if (Trade.isTraded(item)) p.text(t("codex.pazardan"));
     }
 
     private static void uses(Page p, byte item) {

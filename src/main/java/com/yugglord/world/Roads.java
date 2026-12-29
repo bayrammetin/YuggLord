@@ -210,6 +210,10 @@ public final class Roads implements java.io.Serializable {
         if (kind == RAIL) railVersion++;
     }
 
+    void finishAll(Game g) {
+        for (int s = 0; s < QUEUE; s++) work(g, s, workLeft(s));
+    }
+
     /** Ulaşılamayan kare sıradan çıkar, bedeli geri gelir. */
     void giveUp(Game g, int s) {
         if (workLeft(s) == 0) return;

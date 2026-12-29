@@ -26,6 +26,7 @@ class KeyedSprites {
         buildings("buildings_4_raw", 3, "armory", "barracks", "tower");
         buildings("buildings_5_raw", 3, "storage_lvl1", "storage_lvl2", "storage_lvl3");
         buildings("buildings_6_raw", 3, "barn_lvl1", "barn_lvl2", "barn_lvl3");
+        buildings("buildings_8_raw", 3, "tavern", "market");
         buildings("buildings_7_raw", 1, "mine_lvl1", "mine_lvl2", "mine_lvl3", "mine_lvl4", "mine_lvl5", "mine_lvl6");
     }
 

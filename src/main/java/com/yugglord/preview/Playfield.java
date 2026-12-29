@@ -73,7 +73,7 @@ class Playfield extends ApplicationAdapter {
     static int placeSide(int placing){return placing==PLACE_STORAGE?Plot.SIDE:Sites.sideOf(placing);}
 
     private static final byte RK_CAVE_MINE=0, RK_SITE=1, RK_STORAGE=2, RK_ALTAR=3,
-            RK_FAUNA=4, RK_MOUNT=5, RK_YUGG=6, RK_RUIN=7, RK_LAIR=8, RK_FENCE=9, RK_MONSTER=10, RK_RUBBLE=11, RK_WAGON=12;
+            RK_FAUNA=4, RK_MOUNT=5, RK_YUGG=6, RK_RUIN=7, RK_LAIR=8, RK_FENCE=9, RK_MONSTER=10, RK_RUBBLE=11, RK_WAGON=12, RK_TRADER=13;
     private float[] rSortY=new float[512], rSortX=new float[512];
     private byte[] rKind=new byte[512];
     private int[] rA=new int[512], rB=new int[512], rOrder=new int[512], rTmp=new int[512];
@@ -560,6 +560,20 @@ class Playfield extends ApplicationAdapter {
         int bw=Math.max(8,Math.round(wide*tile)),bx=sx(x)-bw/2,by=sy(y);
         box(bx-1,by-1,bw+2,5,0x0b0e14);
         box(bx,by,Math.max(1,bw*Math.max(0,value)/max),3,value*3<max?RED:value*3<max*2?GOLD:MINT);
+    }
+
+    /** Tüccar kapının önündeki karenin yanında bekler ki yol kapanmasın. */
+    private float traderX(int market){byte d=g.sites.dir[market];return g.sites.frontX(market)+.5f+(d==Plot.SOUTH || d==Plot.NORTH?-1.6f:.6f*Plot.dx(d));}
+    private float traderY(int market){byte d=g.sites.dir[market];return g.sites.frontY(market)+.5f+(d==Plot.SOUTH || d==Plot.NORTH?.1f:1.4f);}
+    /** Altın pelerinli tüccar ve yük taşıyan kertenkelesi. */
+    private void drawTrader(int market){
+        float x=traderX(market),y=traderY(market);
+        if(tile<16){box(sx(x)-2,sy(y)-2,5,5,GOLD);return;}
+        float seen=Math.min(1f,Math.min(g.trade.ticksHere(),g.trade.ticksLeft())/20f);
+        stand(art.lizard[0][0],x+.45f,y+.28f,1.05f,false,1f+.012f*(float)Math.sin(animTime*1.9f),0f,seen);
+        for(int k=0;k<2;k++)if(g.trade.isOpen(k))unit(art.goods[g.trade.getItem(k)],x+.33f+k*.24f,y-.13f,.36f);
+        stand(art.yugg[1][0],x-.45f,y+.30f,YUGG_SCALE,false,1f+.014f*(float)Math.sin(animTime*2.4f),0f,seen,0xffc45a);
+        if(tile>=22)tag(t("map.tuccar"),sx(x),sy(y-.75f)-16,GOLD);
     }
 
     private void drawWagon(int k){
@@ -1164,6 +1178,12 @@ class Playfield extends ApplicationAdapter {
             inspection=load==0?t("map.bosVagon"):t("map.doluVagon",g.wagons.getCargo(k),getResourceDisplayName(load));
             details=g.wagons.isDriven(g,k)?"":t("map.vagoncuBekliyor");
         }
+        int market=g.trade.isHere()?Trade.market(g):-1;
+        if(market>=0){
+            float x=traderX(market),y=traderY(market);
+            pushRender(RK_TRADER,y+.28f,x,market,0);
+            if(Math.abs(sx(x)-mx)<tile*.8f && Math.abs(sy(y)-my)<tile*.6f){inspection=t("map.tuccar");details=t("map.tuccarNotu");}
+        }
         followMonsters();
         for(int i=0;i<g.siege.size;i++)pushRender(RK_MONSTER,monsterY[i]+.3f,monsterX[i],i,0);
         for(int r=0;r<g.siege.rubble;r++){
@@ -1202,6 +1222,11 @@ class Playfield extends ApplicationAdapter {
                     }
                 }
             }
+            if(yState==YuggColonyManager.STATE_FEAST){ // Konuk içeridedir, evin ışıkları canlanır
+                int s=sites.at((int)Math.floor(x),(int)Math.floor(y));
+                if(s>=0)siteActivity[s]=2;
+                continue;
+            }
             if(ySleep && indoors(sites,x,y))continue;
             if(sx(x)<-80 || sx(x)>w+80 || sy(y)<-80 || sy(y)>h+80)continue;
             byte carried=p.getCarriedItemType(i);
@@ -1221,6 +1246,7 @@ class Playfield extends ApplicationAdapter {
                     case YuggColonyManager.STATE_SLAUGHTER -> t("map.kesimYapiyor");
                     case YuggColonyManager.STATE_HUNT_GEAR -> t("map.avTakimiAliyor");
                     case YuggColonyManager.STATE_CARCASS -> t("map.lesTasiyor");
+                    case YuggColonyManager.STATE_FEAST_WALK -> t("map.senligeGidiyor");
                     case YuggColonyManager.STATE_WAGON_WALK, YuggColonyManager.STATE_WAGON_DRIVE -> t("map.vagonSuruyor");
                     case YuggColonyManager.STATE_DROVE_FETCH, YuggColonyManager.STATE_DROVE_RETURN -> t("map.hayvanGoturuyor");
                     case YuggColonyManager.STATE_DROVE_MINE, YuggColonyManager.STATE_DROVE_DEPOT, YuggColonyManager.STATE_DROVE_UNLOAD -> t("map.kervanCekiyor");
@@ -1282,6 +1308,10 @@ class Playfield extends ApplicationAdapter {
                 case RK_MOUNT -> {
                     float s=.5f+.5f*g.fauna.grown(rA[idx]);
                     drawShadow(units.mounts.x[rA[idx]],units.mounts.y[rA[idx]]+.27f,.86f*s,.34f*s,.80f);
+                }
+                case RK_TRADER -> {
+                    drawShadow(traderX(rA[idx])-.45f,traderY(rA[idx])+.29f,.58f,.27f,.85f);
+                    drawShadow(traderX(rA[idx])+.45f,traderY(rA[idx])+.27f,.86f,.34f,.80f);
                 }
                 case RK_WAGON -> drawShadow(units.wagons.x[rA[idx]],units.wagons.y[rA[idx]]+.30f,1.05f,.36f,.85f);
                 case RK_YUGG -> {
@@ -1527,6 +1557,7 @@ class Playfield extends ApplicationAdapter {
                     if(g.fauna.isRoped(m) && tile>=16)drawRope(m);
                 }
                 case RK_WAGON -> drawWagon(rA[idx]);
+                case RK_TRADER -> drawTrader(rA[idx]);
                 case RK_YUGG -> {
                     int i=rA[idx];
                     if(tile<16)box(sx(units.yuggs.x[i]),sy(units.yuggs.y[i]),3,3,TEXT);

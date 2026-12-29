@@ -435,7 +435,7 @@ final class Art {
     }
 
     /** Yapıların görsel adları; ahır, sur ve eski mantar bağı burada yoktur. */
-    static final String[] BUILDINGS = {"house","temple","smelter","mason","dump",null,"still","workshop","weaver",null,"smithy","armory","barracks",null,"tower"};
+    static final String[] BUILDINGS = {"house","temple","smelter","mason","dump",null,"still","workshop","weaver",null,"smithy","armory","barracks",null,"tower","tavern","market"};
 
     /** Sürülmüş toprak: üç karık; bereketli toprak daha koyu ve yosunludur. */
     private static BufferedImage makeSoil(boolean rich) {

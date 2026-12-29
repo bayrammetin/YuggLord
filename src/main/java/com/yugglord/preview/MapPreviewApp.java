@@ -1083,6 +1083,31 @@ public final class MapPreviewApp extends Playfield {
             }
             case ROAD_CAPTURE+3 -> inspectCave();
             case ROAD_CAPTURE+4 -> open(WORK);
+            case ROAD_CAPTURE+5 -> { // Dört yöne bakan şenlik evi ve pazarlar, gelen tüccar
+                start(new Game(0,Game.DEFAULT_SEED,Game.PEACEFUL));
+                Guide.skip(g);
+                for(int j=0;j<4;j++)g.world.getCentralAltar().completeCurrentCycle();
+                g.demand.refresh();
+                Cheats.stock(g,60);
+                for(int yy=34;yy<62;yy++)for(int xx=4;xx<60;xx++)g.world.setSurfaceResourceAt(xx,yy,RESOURCE_NONE,(short)0);
+                for(byte d=0;d<4;d++){
+                    g.sites.build(g,Sites.MARKET,Plot.doorX(18+d*7,4,d),Plot.doorY(39,4,d),d);
+                    g.sites.build(g,Sites.TAVERN,Plot.doorX(18+d*7,4,d),Plot.doorY(47,4,d),d);
+                }
+                Cheats.finishBuildings(g);
+                Cheats.stock(g,150);
+                for(int j=0;j<460;j++)calmTick();
+                open(0);
+                focus(30,46);
+                tile=30;
+            }
+            case ROAD_CAPTURE+6 -> {tile=43;focus(22,43);selected=Trade.market(g);open(SITE);px=560;}
+            case ROAD_CAPTURE+7 -> {
+                selected++;
+                open(SITE);
+                px=560;
+            }
+            case ROAD_CAPTURE+8 -> {buildTab=2;open(BUILD);}
             case WAR_CAPTURE -> {
                 start(new Game(0,Game.DEFAULT_SEED,Game.NORMAL));
                 Guide.skip(g);
@@ -2119,14 +2144,14 @@ public final class MapPreviewApp extends Playfield {
         return switch(panel){
             case MINE -> 244+33*g.mines.getUnlockedTunnelCount(selected)+(g.demand.level()<Roads.RAIL_CYCLE?0:74);
             case STOCK -> stockTab==2?580:516;
-            case BUILD -> 98+BUILD_STEP*(buildTab==0?BUILD_ORDER.length+2:buildTab==1?WAR_ORDER.length:3);
+            case BUILD -> 98+BUILD_STEP*(buildTab==0?BUILD_ORDER.length+2:buildTab==1?WAR_ORDER.length:3+LIFE_ORDER.length);
             case WORK -> 442+111;
             case GARDEN -> 362;
             case HELP -> 580;
             case DEV -> 440;
             case SITE -> selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.BARN?412:(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.FOUNDRY)?472
                     :(selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WORKSHOP?476:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.WEAVER?382
-                    :selected>=0 && selected<g.sites.size && g.sites.built[selected] && Sites.works(g.sites.type[selected])?358:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.BARRACKS?376:322);
+                    :selected>=0 && selected<g.sites.size && g.sites.built[selected] && Sites.works(g.sites.type[selected])?358:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.BARRACKS?376:selected>=0 && selected<g.sites.size && g.sites.built[selected] && g.sites.type[selected]==Sites.MARKET?348:322);
             case ANIMAL -> 228;
             case MOUNTS -> 492;
             case RUIN -> 266;
@@ -2357,7 +2382,7 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void buildings(int x,int y){
-        for(int k=0;k<3;k++)if(button(t(k==0?"hud.koloniYapilari":k==1?"hud.askeriYapilar":"hud.ulasim"),x-4+k*98,y-5,94,26,buildTab==k?GOLD:TEXT,buildTab==k))buildTab=k;
+        for(int k=0;k<3;k++)if(button(t(k==0?"hud.koloniYapilari":k==1?"hud.askeriYapilar":"hud.ulasim"),x-4+k*88,y-5,k==2?184:84,26,buildTab==k?GOLD:TEXT,buildTab==k))buildTab=k;
         int depY=y+26;
         if(buildTab==1){buildRows(x,depY,WAR_ORDER);return;}
         if(buildTab==2){transport(x,depY);return;}
@@ -2384,6 +2409,8 @@ public final class MapPreviewApp extends Playfield {
     }
 
     private void transport(int x,int y){
+        buildRows(x,y+3*BUILD_STEP,LIFE_ORDER);
+        if(placing>=0)return;
         for(int row=0;row<3;row++){
             int tool=PLACE_PATH+row,a=y+BUILD_STEP*row,links=Art.WALL_LEFT|Art.WALL_RIGHT;
             boolean clear=tool==PLACE_CLEAR,locked=tool==PLACE_RAIL && g.demand.level()<Roads.RAIL_CYCLE;
@@ -2447,7 +2474,7 @@ public final class MapPreviewApp extends Playfield {
     private int buildTab;
     private static final int BUILD_STEP=45;
     private static final int[] BUILD_ORDER={Sites.HOME,Sites.SHRINE,Sites.FOUNDRY,Sites.CUTTER,Sites.DUMP,Sites.STILL,Sites.WORKSHOP,Sites.WEAVER,Sites.BARN},
-            WAR_ORDER={Sites.SMITHY,Sites.ARMORY,Sites.BARRACKS,Sites.WALL,Sites.TOWER};
+            LIFE_ORDER={Sites.TAVERN,Sites.MARKET},WAR_ORDER={Sites.SMITHY,Sites.ARMORY,Sites.BARRACKS,Sites.WALL,Sites.TOWER};
 
     private void garden(int x,int y){
         Gardens f=g.gardens;
@@ -2875,6 +2902,10 @@ public final class MapPreviewApp extends Playfield {
                 int left=s.inA[selected],stock=g.store.getTotalStoredAcrossAll(ITEM_CIDA);
                 label(t("hud.kuleCida",left,stock),x,y+112,SMALL,left+stock==0?RED:TEXT);
             }
+        }else if(t==Sites.TAVERN)tavern(x,y);
+        else if(t==Sites.MARKET){
+            market(x,y);
+            demolishY=y+234;
         }else if(t==Sites.DUMP)label(t("hud.toplamCuruf", s.waste),x,y+85,BODY,GOLD);
         else label(t==Sites.HOME?t("hud.yatak", g.beds()):t("hud.itaat2", g.obedience),x,y+85,BODY,MINT);
         if(t==Sites.SHRINE){
@@ -2913,6 +2944,46 @@ public final class MapPreviewApp extends Playfield {
         if(button(t("hud.yukseltBedel",s.level[selected]+1,need),x,y,352,32,enough?GOLD:MUTED)){
             if(s.upgrade(g,selected))audio.playUi(SoundSystem.SFX_BUILD);
             else flash(t("hud.gerekli",need));
+        }
+    }
+
+    /** Neşeli Yugglar ve bütün koloniye birden verilen şölen. */
+    private void tavern(int x,int y){
+        label(t("hud.neseli",g.people.joyfulCount(),g.people.getYuggCount()),x,y+78,BODY,MINT);
+        int liquor=Tavern.liquor(g),rest=Tavern.restTicks(g);
+        label(t("hud.senlikLikor",liquor),x,y+104,SMALL,liquor>0?TEXT:RED);
+        boolean ready=rest==0 && Tavern.canAfford(g);
+        if(button(rest>0?t("hud.solenBekle",formatTime(rest/20)):t("hud.solenVer",Tavern.FESTIVAL_FOOD,Tavern.FESTIVAL_LIQUOR),x,y+130,352,34,ready?GOLD:MUTED)){
+            if(Tavern.festival(g)){
+                audio.playUi(SoundSystem.SFX_OFFERING);
+                flash(t("hud.solenVerildi"));
+            }else flash(t(rest>0?"hud.solenBeklemeli":g.underAttack()?"hud.solenSaldiri":"hud.solenMalzeme"));
+        }
+        label(t("hud.solenBilgi"),x,y+174,SMALL,MUTED);
+    }
+
+    private void market(int x,int y){
+        Trade d=g.trade;
+        String time=formatTime(d.ticksLeft()/20);
+        label(t(d.isHere()?"hud.tuccarGider":"hud.tuccarGelir",time),x,y+76,SMALL,d.isHere()?MINT:MUTED);
+        for(int k=0;k<Trade.OFFERS;k++){
+            int a=y+100+k*42;
+            skin.drawInsetSlot(batch,h,x-4,a-2,360,39);
+            if(!d.isOpen(k)){label(t(d.isHere()?"hud.takasYapildi":"hud.takasYok"),x+8,a+9,SMALL,MUTED);continue;}
+            byte give=d.giveItem(k),get=d.getItem(k);
+            boolean enough=d.canAfford(g,k);
+            icon(art.goods[give],x+2,a+6,24);
+            label(d.giveAmount(k)+" "+truncateToWidth(getResourceDisplayName(give),SMALL,82),x+30,a+1,SMALL,enough?TEXT:RED);
+            label(t("hud.takasElde",g.store.getTotalStoredAcrossAll(give)),x+30,a+17,SMALL,MUTED);
+            label("→",x+141,a+8,BODY,GOLD);
+            icon(art.goods[get],x+160,a+6,24);
+            label(d.getAmount(k)+" "+truncateToWidth(getResourceDisplayName(get),SMALL,70),x+188,a+1,SMALL,MINT);
+            label(t("hud.takasElde",g.store.getTotalStoredAcrossAll(get)),x+188,a+17,SMALL,MUTED);
+            if(button(t("hud.takasEt"),x+286,a+4,64,28,enough?GOLD:MUTED)){
+                if(!enough)flash(t("hud.yolMalzemesiYok"));
+                else if(!d.accept(g,k))flash(t("hud.depolardaYerYok"));
+                else audio.playUi(SoundSystem.SFX_BUILD);
+            }
         }
     }
 

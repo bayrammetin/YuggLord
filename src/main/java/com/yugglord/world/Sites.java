@@ -8,14 +8,14 @@ public final class Sites implements java.io.Serializable {
     private static final long serialVersionUID = 1L;
     /** FARM v0.6'nın mantar bağıdır; artık kurulamaz, yerini Gardens aldı. Numarası eski kayıtlar için durur. */
     public static final int HOME = 0, SHRINE = 1, FOUNDRY = 2, CUTTER = 3, DUMP = 4, FARM = 5, STILL = 6, WORKSHOP = 7, WEAVER = 8, BARN = 9,
-            SMITHY = 10, ARMORY = 11, BARRACKS = 12, WALL = 13, TOWER = 14;
+            SMITHY = 10, ARMORY = 11, BARRACKS = 12, WALL = 13, TOWER = 14, TAVERN = 15, MARKET = 16;
     public static final int BARN_HERD = 6;
     public static final String[] NAMES = Lang.list("site.konut", "site.tapinak", "site.dokumhane", "site.tasAtolyesi", "site.atikSahasi", "site.mantarBagi", "site.imbik", "site.atolye", "site.dokumaTezgahi", "site.ahir",
-            "site.silahhane", "site.zirhhane", "site.kisla", "site.sur", "site.kule");
-    public static final int[] COST = {8, 12, 15, 12, 6, 10, 12, 16, 12, 20, 16, 16, 20, 3, 18};
+            "site.silahhane", "site.zirhhane", "site.kisla", "site.sur", "site.kule", "site.senlikEvi", "site.pazar");
+    public static final int[] COST = {8, 12, 15, 12, 6, 10, 12, 16, 12, 20, 16, 16, 20, 3, 18, 16, 18};
     public static final String[] INFO = Lang.list("site.12Yatak", "site.itaatiArtirir", "site.cevherYakitKulceAlasim",
             "site.bazaltiIsler", "site.curufuBosaltir", "", "site.mantariIsler", "site.alasimdanGelismisUrun", "site.liftenKumas", "site.ahirBilgi",
-            "site.silahhaneBilgi", "site.zirhhaneBilgi", "site.kislaBilgi", "site.surBilgi", "site.kuleBilgi");
+            "site.silahhaneBilgi", "site.zirhhaneBilgi", "site.kislaBilgi", "site.surBilgi", "site.kuleBilgi", "site.senlikBilgi", "site.pazarBilgi");
     public static final byte[] POTIONS = {ITEM_MUSHROOM_LIQUOR, ITEM_SALVE, ITEM_FUEL};
     public static final byte[] FOUNDRY_RECIPES = {ITEM_REFINED_COPPER, ITEM_BRONZE, ITEM_STEEL, ITEM_ANCIENT_ALLOY};
     public static final byte[] WORKSHOP_RECIPES = {ITEM_TOOLS, ITEM_HARNESS, ITEM_STEEL_BEAM, ITEM_MONUMENT_STONE,
@@ -537,7 +537,7 @@ public final class Sites implements java.io.Serializable {
     }
 
     /** Yapının açıldığı sunu sayısı. */
-    public static int requiredCycle(int t) { return t < FOUNDRY ? 0 : t == TOWER ? 2 : 1; }
+    public static int requiredCycle(int t) { return t < FOUNDRY ? 0 : t >= TOWER ? 2 : 1; }
 
     /** Surla kapatılacak kareler: iki uç arasında köşeleri de kapalı bir çizgi, x ve y sırayla. */
     public static int[] wallLine(int x0, int y0, int x1, int y1) {
