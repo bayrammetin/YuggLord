@@ -28,16 +28,21 @@ final class Art {
     /** İri hayvanlar: [boğa, ayı][yan, ön, arka][kare]. */
     static final int BEAST_CELL = 96, BEAST_BASELINE = 92;
     final TextureRegion[][][] beasts = new TextureRegion[2][3][4];
-    /** İnşaat aşamaları [yapı][aşama]; BuildingArt üretir. */
-    final TextureRegion[][] siteStages = new TextureRegion[Sites.NAMES.length][BuildingArt.STAGES];
+    /**
+     * Haritadaki yapılar [yapı veya seviye][görünüm]; görünüm: 0 ön, 1 kapısı sağa bakan yan, 2 arka. Batıya bakan yapı yanın aynasıdır.
+     * sites, stores, mines ve barn aynı yapıların kare panel simgeleridir.
+     */
+    final TextureRegion[][] buildings = new TextureRegion[Sites.NAMES.length][], depots = new TextureRegion[4][], barns = new TextureRegion[4][], pits = new TextureRegion[7][];
+    /** İnşaat aşamaları [yapı][aşama][görünüm]; BuildingArt üretir. */
+    final TextureRegion[][][] siteStages = new TextureRegion[Sites.NAMES.length][][];
+    final TextureRegion[][] depotStages, barnStages, pitStages;
     /** Bahçe ekinleri [Gardens.CROPS sırası][filiz, yarım, olgun] ve toprak: sıradan, bereketli. */
     final TextureRegion[][] crops = new TextureRegion[3][3];
     final TextureRegion[] soil = new TextureRegion[2];
-    /** Ahır [seviye], inşaat aşamaları, ağıl zemini ve çit parçaları. */
-    final TextureRegion[] barn = new TextureRegion[4], barnStages = new TextureRegion[BuildingArt.STAGES];
+    /** Ahır simgesi [seviye], ağıl zemini ve çit parçaları. */
+    final TextureRegion[] barn = new TextureRegion[4];
     final TextureRegion penFloor, fence, fenceSide, gate;
-    final TextureRegion[] storeStages = new TextureRegion[BuildingArt.STAGES], mineStages = new TextureRegion[BuildingArt.STAGES],
-            flames = new TextureRegion[BuildingArt.FLAMES], saws = new TextureRegion[BuildingArt.SAWS];
+    final TextureRegion[] flames = new TextureRegion[BuildingArt.FLAMES], saws = new TextureRegion[BuildingArt.SAWS];
     static final int UNIT_CELL = 64, UNIT_BASELINE = 61;
     /** Askerler [muhafız, cidacı][yan, ön, arka yürüyüş, saldırı][kare]. */
     static final int SOLDIER_CELL = 96;
@@ -61,11 +66,13 @@ final class Art {
             ancientRuin, ancientRuinSpent, faunaLair, faunaLairPacified, richVeinOverlay;
     final TextureRegion[][] glyphs = new TextureRegion[4][9000];
     final int[][] advances = new int[4][9000];
-    final Texture texture;
+    /** Büyük yapı kareleri ayrı atlastadır; sprite hangi atlastan gelirse gelsin aynı biçimde çizilir. */
+    final Texture texture, buildingTexture;
+    private Texture page;
     private static final int ATLAS_HEIGHT = 4096;
-    private BufferedImage sheet = new BufferedImage(2048,ATLAS_HEIGHT,BufferedImage.TYPE_INT_ARGB);
-    private Graphics2D pen = sheet.createGraphics();
-    private int x=1, y=1, row;
+    private BufferedImage sheet;
+    private Graphics2D pen;
+    private int x, y, row;
 
     private BufferedImage load(String name) throws IOException {
         try (var stream = Gdx.files.internal("assets/textures/" + name + ".png").read()) {
@@ -81,7 +88,7 @@ final class Art {
     private TextureRegion region(int w, int h) {
         if (x+w >= sheet.getWidth()) { x=1; y+=row+2; row=0; }
         if (y+h >= sheet.getHeight()) throw new IllegalStateException("Atlas doldu");
-        TextureRegion r = new TextureRegion(texture,x,y,w,h);
+        TextureRegion r = new TextureRegion(page,x,y,w,h);
         row = Math.max(h,row);
         x += w+2;
         return r;
@@ -119,13 +126,78 @@ final class Art {
         return add(img,img.getWidth(),img.getHeight());
     }
 
-    private void stages(TextureRegion[] into, String name, int[][] embers) throws IOException {
-        BufferedImage full = load(name);
-        for (int s = 0; s < into.length; s++) into[s] = add(BuildingArt.construction(full, s, embers), full.getWidth(), full.getHeight());
+    private void open(Texture target, int size) {
+        page = target;
+        sheet = new BufferedImage(size,4096,BufferedImage.TYPE_INT_ARGB);
+        pen = sheet.createGraphics();
+        x = y = 1;
+        row = 0;
+    }
+
+    private void close() {
+        pen.dispose();
+        int width = sheet.getWidth(), height = Math.min(sheet.getHeight(),y+row+1);
+        int[] line = new int[width];
+        Pixmap pix = new Pixmap(width,sheet.getHeight(),Pixmap.Format.RGBA8888);
+        pix.setBlending(Pixmap.Blending.None);
+        for(int j=0;j<height;j++){
+            sheet.getRGB(0,j,width,1,line,0,width);
+            for(int i=0;i<width;i++) if(line[i]!=0) pix.drawPixel(i,j,Integer.rotateLeft(line[i],8));
+        }
+        page.draw(pix,0,0);
+        pix.dispose();
+        sheet=null;
+        pen=null;
+    }
+
+    private static BufferedImage view(BufferedImage strip, int v) {
+        return strip.getSubimage(v*BuildingArt.CELL_W,0,BuildingArt.CELL_W,BuildingArt.CELL_H);
+    }
+
+    private TextureRegion[] views(String name) throws IOException {
+        BufferedImage strip = load(name);
+        TextureRegion[] out = new TextureRegion[strip.getWidth()/BuildingArt.CELL_W];
+        for(int v=0;v<out.length;v++) out[v]=add(view(strip,v),BuildingArt.CELL_W,BuildingArt.CELL_H);
+        return out;
+    }
+
+    private TextureRegion[][] stages(String name, int[][][] embers) throws IOException {
+        BufferedImage strip = load(name);
+        TextureRegion[][] out = new TextureRegion[BuildingArt.STAGES][strip.getWidth()/BuildingArt.CELL_W];
+        for(int s=0;s<out.length;s++) for(int v=0;v<out[s].length;v++)
+            out[s][v]=add(BuildingArt.construction(view(strip,v),s,embers==null?new int[0][]:embers[v]),BuildingArt.CELL_W,BuildingArt.CELL_H);
+        return out;
+    }
+
+    /** Yapının önden görünüşünden 80 piksellik panel simgesi. */
+    private TextureRegion portrait(String name) throws IOException {
+        BufferedImage icon = new BufferedImage(80,80,BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = icon.createGraphics();
+        double k = 78.0/BuildingArt.CELL_H;
+        int wide = (int)Math.round(BuildingArt.CELL_W*k), high = (int)Math.round(BuildingArt.CELL_H*k);
+        g.drawImage(view(load(name),0).getScaledInstance(wide,high,Image.SCALE_AREA_AVERAGING),(80-wide)/2,1,null);
+        g.dispose();
+        return add(icon,80,80);
     }
 
     Art() throws IOException {
+        buildingTexture = new Texture(4096,4096,Pixmap.Format.RGBA8888);
+        open(buildingTexture,4096);
+        for(int i=0;i<sites.length;i++) if(BUILDINGS[i]!=null){
+            buildings[i]=views(BUILDINGS[i]);
+            siteStages[i]=stages(BUILDINGS[i],BuildingArt.EMBERS[i]);
+        }
+        for(int i=1;i<=3;i++){
+            depots[i]=views("storage_lvl"+i);
+            barns[i]=views("barn_lvl"+i);
+        }
+        for(int i=1;i<=6;i++) pits[i]=views("mine_lvl"+i);
+        depotStages=stages("storage_lvl1",null);
+        barnStages=stages("barn_lvl1",null);
+        pitStages=stages("mine_lvl1",null);
+        close();
         texture = new Texture(2048,ATLAS_HEIGHT,Pixmap.Format.RGBA8888);
+        open(texture,2048);
         white = region(2,2);
         pen.setColor(Color.WHITE);
         pen.fillRect(1,1,2,2);
@@ -158,21 +230,15 @@ final class Art {
         BufferedImage cropSheet = load("crops");
         for(int c=0;c<3;c++) for(int s=0;s<3;s++) crops[c][s]=add(cropSheet.getSubimage(s*48,c*48,48,48),48,48);
         for(int i=0;i<2;i++) soil[i]=add(makeSoil(i==1),32,32);
-        String[] buildings = {"house","temple","smelter","mason","dump",null,"still","workshop","weaver",null,"smithy","armory","barracks",null,"tower"}; // null: eski mantar bağı
-        for(int i=0;i<sites.length;i++) if(buildings[i]!=null) sites[i] = add(buildings[i]);
-        BufferedImage barnSheet = load("barn");
-        for(int i=1;i<=3;i++) barn[i]=add(barnSheet.getSubimage((i-1)*144,0,144,144),144,144);
-        for(int s=0;s<BuildingArt.STAGES;s++) barnStages[s]=add(BuildingArt.construction(barnSheet.getSubimage(0,0,144,144),s,new int[0][]),144,144);
-        sites[Sites.BARN] = new TextureRegion(texture,barn[1].getRegionX()+28,barn[1].getRegionY()+56,88,88);
+        for(int i=0;i<sites.length;i++) if(BUILDINGS[i]!=null) sites[i] = portrait(BUILDINGS[i]);
+        for(int i=1;i<=3;i++) barn[i]=portrait("barn_lvl"+i);
+        sites[Sites.BARN] = barn[1];
         penFloor = add(makePen(),64,64);
         fence = add(makeFence(false),48,22);
         gate = add(makeFence(true),48,22);
         fenceSide = add(makeFenceSide(),8,48);
-        for(int i=1;i<=6;i++) mines[i]=add("mine_lvl"+i);
-        for(int i=1;i<=3;i++) stores[i]=add("storage_lvl"+i);
-        for(int i=0;i<sites.length;i++) if(buildings[i]!=null) stages(siteStages[i],buildings[i],BuildingArt.EMBERS[i]);
-        stages(storeStages,"storage_lvl1",new int[0][]);
-        stages(mineStages,"mine_lvl1",new int[0][]);
+        for(int i=1;i<=6;i++) mines[i]=portrait("mine_lvl"+i);
+        for(int i=1;i<=3;i++) stores[i]=portrait("storage_lvl"+i);
         for(int i=0;i<flames.length;i++) flames[i]=add(BuildingArt.flame(i),BuildingArt.FLAME_W,BuildingArt.FLAME_H);
         for(int i=0;i<saws.length;i++) saws[i]=add(BuildingArt.saw(i),BuildingArt.SAW_W,BuildingArt.SAW_H);
         BufferedImage people = load("yugg_sheet"), jobs = load("yugg_jobs"), fauna = load("fauna_sheet");
@@ -355,18 +421,11 @@ final class Art {
         makeFont(BODY, text.deriveFont(16f), text);
         makeFont(HEADER, heading.deriveFont(23f), text);
         makeFont(TITLE, heading.deriveFont(56f), text);
-        pen.dispose();
-        Pixmap pix = new Pixmap(2048,ATLAS_HEIGHT,Pixmap.Format.RGBA8888);
-        pix.setBlending(Pixmap.Blending.None);
-        for(int j=0;j<=y+row;j++) for(int i=0;i<2048;i++){
-            int argb=sheet.getRGB(i,j);
-            pix.drawPixel(i,j,Integer.rotateLeft(argb,8));
-        }
-        texture.draw(pix,0,0);
-        pix.dispose();
-        sheet=null;
-        pen=null;
+        close();
     }
+
+    /** Yapıların görsel adları; ahır, sur ve eski mantar bağı burada yoktur. */
+    static final String[] BUILDINGS = {"house","temple","smelter","mason","dump",null,"still","workshop","weaver",null,"smithy","armory","barracks",null,"tower"};
 
     /** Sürülmüş toprak: üç karık; bereketli toprak daha koyu ve yosunludur. */
     private static BufferedImage makeSoil(boolean rich) {

@@ -10,21 +10,65 @@ import javax.imageio.ImageIO;
  */
 class KeyedSprites {
     public static void main(String[] args) throws Exception {
-        convert("workshop_raw", 1, 1, 80, 78, 78, "workshop");
         convert("workshop_goods_raw", 3, 2, 40, 38, 20, "tools_24", "harness_24", "beam_24", "monument_24", "runecore_24", "extract_24");
         convert("goods_farm_raw", 4, 2, 40, 38, 20, "fibershroom_24", "calmshroom_24", "fiber_24", "pulp_24", "cloth_24", "chitin_24", "hide_24", "huntgear_24");
-        convert("weaver_raw", 1, 1, 80, 78, 78, "weaver");
         sheet("crops_raw", 3, 3, 48, 46, 46, "crops");
-        sheet("barn_raw", 3, 1, 144, 136, 140, "barn");
         sheet("bull_raw", 4, 2, 96, 86, 92, "bull");
         sheet("bear_raw", 4, 2, 96, 84, 92, "bear");
         for (String monster : new String[]{"antalagon", "golem"}) figures(monster + "_raw", 160, 150, monster, 24);
         for (String monster : new String[]{"dentra", "sapling"}) figures(monster + "_raw", 160, 150, monster, 0); // Çizimde mor yok; ince sarmaşıkların kenarı tam temizlenir
         for (String soldier : new String[]{"soldier_guard", "soldier_cida"}) soldier(soldier);
-        convert("war_buildings_raw", 2, 2, 80, 78, 78, "smithy", "armory", "barracks", "tower");
-        convert("armory_raw", 1, 1, 80, 78, 78, "armory"); // Sayfadaki ilk zırhhane silahhaneye çok benziyordu; bu çizim onun yerine geçer
         ropes();
         convert("war_goods_raw", 2, 2, 40, 38, 20, "waraxe_24", "cida_24", "wovenarmor_24", "platearmor_24");
+        buildings("buildings_1_raw", 3, "house", "temple", "smelter");
+        buildings("buildings_2_raw", 3, "mason", "dump", "still");
+        buildings("buildings_3_raw", 3, "workshop", "weaver", "smithy");
+        buildings("buildings_4_raw", 3, "armory", "barracks", "tower");
+        buildings("buildings_5_raw", 3, "storage_lvl1", "storage_lvl2", "storage_lvl3");
+        buildings("buildings_6_raw", 3, "barn_lvl1", "barn_lvl2", "barn_lvl3");
+        buildings("buildings_7_raw", 1, "mine_lvl1", "mine_lvl2", "mine_lvl3", "mine_lvl4", "mine_lvl5", "mine_lvl6");
+    }
+
+    /** Yapı karesi: 4 karelik taban 192 pikseldir; tabanın sol alt köşesi PLOT_X, PLOT_Y noktasına oturur (Art.java ile aynı). */
+    static final int PLOT_W = 232, PLOT_H = 304, PLOT = 192, PLOT_X = 14, PLOT_Y = 298;
+
+    /**
+     * 3 sütunlu yapı sayfası. views 3 ise her satır bir yapının önü, kapısı sağa bakan yanı ve arkasıdır; 1 ise her hücre ayrı yapıdır.
+     * Ölçek önden görünen tabanın genişliğinden hesaplanır.
+     */
+    static void buildings(String raw, int views, String... names) throws Exception {
+        File file = new File("assets/textures/" + raw + ".jpg");
+        if (!file.exists()) return;
+        BufferedImage src = ImageIO.read(file);
+        int rows = names.length * views / 3, cw = src.getWidth() / 3;
+        for (int n = 0; n < names.length; n++) {
+            BufferedImage out = new BufferedImage(PLOT_W * views, PLOT_H, BufferedImage.TYPE_INT_ARGB);
+            double front = 0;
+            for (int v = 0; v < views; v++) {
+                int cell = n * views + v, ox = cell % 3 * cw, oy = gap(src, ox, cw, cell / 3, rows), ch = gap(src, ox, cw, cell / 3 + 1, rows) - oy, x0 = cw, x1 = 0, y0 = ch, y1 = 0;
+                for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) if (solid(src.getRGB(ox + x, oy + y)) > .8f) {
+                    x0 = Math.min(x0, x);
+                    x1 = Math.max(x1, x);
+                    y0 = Math.min(y0, y);
+                    y1 = Math.max(y1, y);
+                }
+                int b0 = cw, b1 = 0; // Tabanın kenarları: çatı saçağı sayılmaz
+                for (int y = y1 - (y1 - y0) / 10; y <= y1; y++) for (int x = x0; x <= x1; x++) if (solid(src.getRGB(ox + x, oy + y)) > .8f) {
+                    b0 = Math.min(b0, x);
+                    b1 = Math.max(b1, x);
+                }
+                if (v == 0) front = (b1 - b0 + 1) / (double) PLOT;
+                double step = Math.max(front, (y1 - y0 + 1) / (PLOT_Y - 2.0));
+                if (v == 1) step = Math.max(step, (x1 + 1 - b0) / (PLOT * 1.09)); // Basamak kapının önündeki kareye az taşar
+                double left = v == 1 ? b0 - PLOT_X * step : (b0 + b1 + 1) / 2.0 - (PLOT_X + PLOT / 2.0) * step, top = y1 + 1 - PLOT_Y * step;
+                for (int py = 0; py < PLOT_H; py++) for (int px = 0; px < PLOT_W; px++) {
+                    int c = average(src, ox, oy, cw, ch, left + px * step, top + py * step, left + (px + 1) * step, top + (py + 1) * step);
+                    if (c != 0) out.setRGB(v * PLOT_W + px, py, despill(c, 24));
+                }
+            }
+            dropSpecks(out);
+            ImageIO.write(out, "png", new File("assets/textures/" + names[n] + ".png"));
+        }
     }
 
     /** @param fit çizimin en uzun kenarı; bottom çizimin alt kenarı (fit/2 + orta ise ortalanır) */
@@ -71,6 +115,25 @@ class KeyedSprites {
             double gray = r * .35 + g * .5 + b * .15, dim = 1 - mute * .2;
             out.setRGB(dx + px, dy + py, 255 << 24 | (int) ((r + (gray - r) * mute) * dim) << 16 | (int) ((g + (gray - g) * mute) * dim) << 8 | (int) ((b + (gray - b) * mute) * dim));
         }
+    }
+
+    /** Satırın üst sınırı: sütunda eşit bölünmüş çizgiye en yakın boş şeridin ortası; uzun bacalar komşu satıra taşabiliyor. */
+    private static int gap(BufferedImage src, int ox, int cw, int row, int rows) {
+        int h = src.getHeight(), at = h * row / rows;
+        if (row == 0 || row == rows) return at;
+        for (int d = 0; d < h / rows / 3; d++) for (int y : new int[]{at - d, at + d}) {
+            if (!empty(src, ox, cw, y)) continue;
+            int a = y, b = y;
+            while (a > 0 && empty(src, ox, cw, a - 1)) a--;
+            while (b < h - 1 && empty(src, ox, cw, b + 1)) b++;
+            return (a + b) / 2;
+        }
+        return at;
+    }
+
+    private static boolean empty(BufferedImage src, int ox, int cw, int y) {
+        for (int x = ox; x < ox + cw; x++) if (solid(src.getRGB(x, y)) > .6f) return false;
+        return true;
     }
 
     /** Izgarayı tek dosyada tutar. Bütün kareler aynı ölçekle küçülür; çizimler yatayda ortalanır, alt kenarları base satırına oturur. */

@@ -291,7 +291,7 @@ public final class Siege implements java.io.Serializable {
         }
         int tower = towerNear(g, x[i], y[i], REACH[type[i]]);
         if (tower >= 0) {
-            swing(i, g.sites.x[tower] + .5f, g.sites.y[tower] + .5f);
+            swing(i, nearX(g, tower, x[i]), nearY(g, tower, y[i]));
             return;
         }
         float dx = 32.5f - x[i], dy = 31.5f - y[i], dist = (float) Math.hypot(dx, dy);
@@ -383,12 +383,11 @@ public final class Siege implements java.io.Serializable {
         g.army.hurtArea(g, px, py, QUAKE_RADIUS, QUAKE_DAMAGE);
         g.people.applyLocalFearWave(px, py, QUAKE_RADIUS, 30);
         int r = (int) QUAKE_RADIUS;
-        java.util.Set<Long> hit = new java.util.HashSet<>(); // Çok kareli ahır tek kez sarsılsın
+        java.util.Set<Long> hit = new java.util.HashSet<>(); // Çok kareli yapı tek kez sarsılsın
         for (int dy = -r; dy <= r; dy++) for (int dx = -r; dx <= r; dx++) {
-            int bx = (int) Math.floor(px) + dx, by = (int) Math.floor(py) + dy, s = g.sites.at(bx, by);
+            int bx = (int) Math.floor(px) + dx, by = (int) Math.floor(py) + dy;
             if (dx * dx + dy * dy > QUAKE_RADIUS * QUAKE_RADIUS || !blocks(g, bx, by)) continue;
-            int ax = s >= 0 ? g.sites.x[s] : bx, ay = s >= 0 ? g.sites.y[s] : by;
-            if (hit.add((long) ax << 32 | ay & 0xffffffffL)) hurtBuilding(g, bx, by, 3 * QUAKE_DAMAGE);
+            if (hit.add(door(g, bx, by))) hurtBuilding(g, bx, by, 3 * QUAKE_DAMAGE);
         }
         if (size == 0) win(g, px, py);
     }
@@ -404,29 +403,34 @@ public final class Siege implements java.io.Serializable {
 
     // --- Cidacı kulesi ---
 
-    public static final float TOWER_RANGE = 7.5f;
+    public static final float TOWER_RANGE = 9f;
     static final int TOWER_DAMAGE = 13, TOWER_PERIOD = 36;
 
     private static int towerNear(Game g, float px, float py, float range) {
         if (g.sites.count[Sites.TOWER] > 0) for (int s = 0; s < g.sites.size; s++) {
-            float dx = g.sites.x[s] + .5f - px, dy = g.sites.y[s] + .5f - py;
-            if (g.sites.type[s] == Sites.TOWER && g.sites.built[s] && dx * dx + dy * dy <= range * range) return s;
+            if (g.sites.type[s] != Sites.TOWER || !g.sites.built[s]) continue;
+            float dx = nearX(g, s, px) - px, dy = nearY(g, s, py) - py;
+            if (dx * dx + dy * dy <= range * range) return s;
         }
         return -1;
     }
+
+    /** Yapı tabanının bu noktaya en yakın yeri. */
+    private static float nearX(Game g, int s, float px) { return Math.clamp(px, g.sites.left(s) + .5f, g.sites.left(s) + g.sites.side[s] - .5f); }
+    private static float nearY(Game g, int s, float py) { return Math.clamp(py, g.sites.top(s) + .5f, g.sites.top(s) + g.sites.side[s] - .5f); }
 
     /** Kule menzilindeki canavara cida atar; elindeki cida bitince depodan bir tane alır. */
     private void fireTowers(Game g) {
         if (size == 0 || g.sites.count[Sites.TOWER] == 0) return;
         for (int s = 0; s < g.sites.size; s++) {
             if (g.sites.type[s] != Sites.TOWER || !g.sites.built[s] || g.sites.paused[s] || (g.time + 7L * s) % TOWER_PERIOD != 0) continue;
-            float tx = g.sites.x[s] + .5f, ty = g.sites.y[s] + .5f;
+            float tx = g.sites.centerX(s), ty = g.sites.centerY(s);
             int foe = nearest(tx, ty, TOWER_RANGE);
             if (foe < 0) continue;
             if (g.sites.inA[s] == 0) g.sites.inA[s] = (short) (Sites.SHOTS_PER_CIDA * g.store.withdrawNearest(g.sites.x[s], g.sites.y[s], ITEM_CIDA, 1));
             if (g.sites.inA[s] == 0) continue;
             g.sites.inA[s]--;
-            shoot(SHOT_CIDA, tx, ty - 1.1f, x[foe], y[foe] - .6f, id[foe], TOWER_DAMAGE);
+            shoot(SHOT_CIDA, tx, ty - (g.sites.side[s] > 1 ? 2.4f : 1.1f), x[foe], y[foe] - .6f, id[foe], TOWER_DAMAGE);
         }
     }
 
@@ -478,8 +482,17 @@ public final class Siege implements java.io.Serializable {
 
     // --- Yapılar ---
 
+    /** Karedeki yapının kapı karesi (üst 32 bit x, alt 32 bit y); hasar ve yağma bütün yapı için burada tutulur. */
+    private static long door(Game g, int bx, int by) {
+        int s = g.sites.at(bx, by), depot = s >= 0 ? -1 : g.store.getStorageSlotAt(bx, by), mine = s >= 0 || depot >= 0 ? -1 : g.mines.getMineSlotAt(bx, by);
+        int x = s >= 0 ? g.sites.x[s] : depot >= 0 ? g.store.getStorageWorldX(depot) : mine >= 0 ? g.mines.getMineWorldX(mine) : bx;
+        int y = s >= 0 ? g.sites.y[s] : depot >= 0 ? g.store.getStorageWorldY(depot) : mine >= 0 ? g.mines.getMineWorldY(mine) : by;
+        return (long) x << 32 | y & 0xffffffffL;
+    }
+
     private boolean blocks(Game g, int bx, int by) {
-        for (int p = 0; p < passed; p++) if (passedX[p] == bx && passedY[p] == by) return false;
+        long door = door(g, bx, by);
+        for (int p = 0; p < passed; p++) if (passedX[p] == (int) (door >> 32) && passedY[p] == (int) door) return false;
         return g.sites.at(bx, by) >= 0 || g.store.getStorageSlotAt(bx, by) >= 0 || g.mines.getMineSlotAt(bx, by) >= 0;
     }
 
@@ -501,8 +514,8 @@ public final class Siege implements java.io.Serializable {
 
     /** Karedeki yapının aldığı, henüz onarılmamış hasar. */
     public int damageAt(Game g, int bx, int by) {
-        int s = g.sites.at(bx, by);
-        int k = scarOf(s >= 0 ? g.sites.x[s] : bx, s >= 0 ? g.sites.y[s] : by);
+        long door = door(g, bx, by);
+        int k = scarOf((int) (door >> 32), (int) door);
         return k < 0 ? 0 : scarDamage[k];
     }
 
@@ -519,7 +532,8 @@ public final class Siege implements java.io.Serializable {
     }
 
     private void hurtBuilding(Game g, int bx, int by, int damage) {
-        int s = g.sites.at(bx, by), ax = s >= 0 ? g.sites.x[s] : bx, ay = s >= 0 ? g.sites.y[s] : by, k = scarOf(ax, ay);
+        long door = door(g, bx, by);
+        int ax = (int) (door >> 32), ay = (int) door, k = scarOf(ax, ay);
         if (k < 0) {
             if (scars == SCARS) heal(0);
             k = scars++;
@@ -539,19 +553,19 @@ public final class Siege implements java.io.Serializable {
         String name;
         if (s >= 0) {
             name = Sites.NAMES[g.sites.type[s]];
-            boolean barn = g.sites.type[s] == Sites.BARN;
-            int gx = g.sites.x[s], gy = g.sites.y[s];
-            for (int yy = barn ? gy - 3 : gy; yy <= gy; yy++) for (int xx = barn ? gx - 1 : gx; xx <= (barn ? gx + 2 : gx); xx++) addRubble(xx, yy);
+            addRubble(g.sites.left(s), g.sites.top(s), g.sites.side[s]);
             g.sites.collapse(g, s);
         } else if (depot >= 0) {
             name = t("hud.depo");
-            if (g.store.collapse(g, depot)) addRubble(bx, by);
-            else pass(bx, by);
+            int left = g.store.getLeft(depot), top = g.store.getTop(depot), side = g.store.getSide(depot);
+            long door = door(g, bx, by);
+            if (g.store.collapse(g, depot)) addRubble(left, top, side);
+            else pass((int) (door >> 32), (int) door);
         } else {
             name = t("hud.maden");
             g.hazard[mine] = 3;
             g.downtime[mine] = Math.max(g.downtime[mine], 1200);
-            pass(bx, by);
+            pass(g.mines.getMineWorldX(mine), g.mines.getMineWorldY(mine));
         }
         g.people.applyLocalFearWave(bx + .5f, by + .5f, 8f, 12);
         g.emit(WorldEvents.EVT_COLLAPSE, bx + .5f, by + .5f, RESOURCE_NONE, 0, 0);
@@ -562,6 +576,11 @@ public final class Siege implements java.io.Serializable {
         if (passed == SCARS) return;
         passedX[passed] = bx;
         passedY[passed++] = by;
+    }
+
+    /** Büyük yapının harabesi seyrek yığınlardır; tek karelik surda tek yığın kalır. */
+    private void addRubble(int left, int top, int side) {
+        for (int y = 0; y < side; y++) for (int x = y & 1; x < side; x += 2) addRubble(left + x, top + y);
     }
 
     private void addRubble(int bx, int by) {

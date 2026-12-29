@@ -212,10 +212,10 @@ public class Phase8Test {
         g.store.withdrawAcrossAll(RESOURCE_COPPER, stock(g, RESOURCE_COPPER));
         int home = finishedSite(g, Sites.HOME);
         int b = finishedSite(g, Sites.BARN), x = g.sites.x[b], y = g.sites.y[b];
-        for (int j = -3; j <= 0; j++) for (int i = -1; i <= 2; i++) {
-            check(g.sites.at(x + i, y + j) == b && g.world.hasFlagAt(x + i, y + j, FLAG_HAS_BUILDING), "Ahır 4 × 4 kare kaplar");
+        for (int j = -7; j <= 0; j++) for (int i = -3; i <= 4; i++) {
+            check(g.sites.at(x + i, y + j) == b && g.world.hasFlagAt(x + i, y + j, FLAG_HAS_BUILDING), "Ahır 8 × 8 kare kaplar");
         }
-        check(g.sites.at(x + 3, y) != b && g.sites.at(x, y + 1) != b, "Ahır dört kareden taşmaz");
+        check(g.sites.at(x + 5, y) != b && g.sites.at(x - 4, y) != b && g.sites.at(x, y + 1) != b && g.sites.at(x, y - 8) != b, "Ahır sekiz kareden taşmaz");
         check(!g.sites.valid(g, Sites.HOME, x, y + 1) && !g.store.canBuildStorage(g, x, y + 1), "Kapının önü açık kalır");
         check(!g.sites.valid(g, Sites.BARN, x + 2, y + 2), "Ahırlar üst üste binmez");
         check(g.sites.demolish(g, home) && g.sites.at(x + 2, y - 3) == 0 && g.world.getChunk(x >> 6, y >> 6).getBuildingEntity(x & 63, y & 63) == 3000, "Taşınan ahırın bütün kareleri yeni numarasını alır");
@@ -239,8 +239,8 @@ public class Phase8Test {
         for (int t = 0; t < 1500; t++) {
             g.tick();
             for (int m = 0; m < g.fauna.mounts; m++) if (g.fauna.isPenned(m)) {
-                int dx = (int) Math.floor(g.fauna.mountX[m]) - g.sites.x[b] + 1, dy = (int) Math.floor(g.fauna.mountY[m]) - g.sites.y[b] + 3;
-                check(dx >= 0 && dx <= 3 && dy >= 0 && dy <= 3 && !(dx > 0 && dx < 3 && dy > 0 && dy < 3), "Hayvan çit ile ahır arasında gezer: " + dx + "," + dy);
+                int dx = (int) Math.floor(g.fauna.mountX[m]) - g.sites.left(b), dy = (int) Math.floor(g.fauna.mountY[m]) - g.sites.top(b);
+                check(dx >= 0 && dx <= 7 && dy >= 0 && dy <= 7 && !(dx > 0 && dx < 7 && dy > 0 && dy < 7), "Hayvan çit ile ahır arasında gezer: " + dx + "," + dy);
             }
         }
         int kept = 0;

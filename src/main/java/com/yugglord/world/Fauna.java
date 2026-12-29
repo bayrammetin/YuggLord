@@ -19,7 +19,6 @@ public final class Fauna implements java.io.Serializable {
     public static final int GROWN = 2400, MEAL_TICKS = 600, BREED_TICKS = 3600, KEEP = 2;
     public static final int SLAUGHTER_MEAT = 10, SLAUGHTER_CHITIN = 4;
     /** Ahırın çit içindeki halkası, kapıdan başlayarak; sol üst köşeye göre. */
-    private static final int[] RING_X = {1, 0, 0, 0, 0, 1, 2, 3, 3, 3, 3, 2}, RING_Y = {3, 3, 2, 1, 0, 0, 0, 0, 1, 2, 3, 3};
     static final int BULL_MEAT = 45, BEAR_MEAT = 35, BULL_HIDE = 8, BEAR_HIDE = 6;
     public static final int LIZARD_LOAD = 25, HARNESS_LOAD = 15;
     private static final float LIZARD_SPEED = 0.24f;
@@ -503,6 +502,12 @@ public final class Fauna implements java.io.Serializable {
                 engaged[i] = false; // Avcı görevden alındı; hayvan yerinde donup kalmasın
             }
             if ((g.time + i * 11) % 65 != 0) continue;
+            if (g.world.hasFlagAt(x[i], y[i], FLAG_HAS_BUILDING)) { // Üstüne maden kurulan hayvan dışarı çıkar
+                long open = nearestOpen(g.world, x[i], y[i]);
+                x[i] = (int) (open >> 32);
+                y[i] = (int) open;
+                continue;
+            }
             int range = isBeast(i) ? BEAST_RANGE : animalLair[i] >= 0 ? 4 : 3;
             int a, b;
             if (isBeast(i)) {
@@ -665,7 +670,7 @@ public final class Fauna implements java.io.Serializable {
             s.breed[b] += (short) Math.min(3, pairs);
             if (s.breed[b] >= BREED_TICKS) {
                 s.breed[b] = 0;
-                int m = spawnTamedMount(s.barnSpecies(b), s.x[b] + .5f, s.y[b] - 2.5f);
+                int m = spawnTamedMount(s.barnSpecies(b), s.centerX(b), s.centerY(b));
                 barn[m] = b;
                 penned[m] = true;
                 growth[m] = 0;
@@ -724,15 +729,15 @@ public final class Fauna implements java.io.Serializable {
         }
     }
 
-    /** Yeni ahırın yerinde duran hayvanları kapının önüne çıkarır. */
+    /** Yeni yapının yerinde duran hayvanları kapının önüne çıkarır. */
     void clearFootprint(Sites s, int b) {
         for (int i = 0; i < size; i++) if (s.covers(b, x[i], y[i])) {
-            x[i] = s.x[b];
-            y[i] = s.y[b] + 1;
+            x[i] = s.frontX(b);
+            y[i] = s.frontY(b);
         }
         for (int m = 0; m < mounts; m++) if (!penned[m] && s.covers(b, (int) Math.floor(mountX[m]), (int) Math.floor(mountY[m]))) {
-            mountX[m] = s.x[b] + .5f;
-            mountY[m] = s.y[b] + 1.5f;
+            mountX[m] = s.frontX(b) + .5f;
+            mountY[m] = s.frontY(b) + .5f;
             mountWpLen[m] = 0;
         }
     }
@@ -740,17 +745,38 @@ public final class Fauna implements java.io.Serializable {
     /** Çitin içinde aheste dolaşır; hedef halkadaki sıra numarasıdır. */
     private void roam(Game g, int m) {
         long beat = g.time + tag[m] * 53L;
-        if (beat % 170 == 0) mountGoalX[m] = (int) ((beat / 170 * 7 + tag[m] * 5L) % RING_X.length);
-        ringWalk(g, m, mountGoalX[m] % RING_X.length, .035f);
+        int n = 4 * (g.sites.side[barn[m]] - 1);
+        if (beat % 170 == 0) mountGoalX[m] = (int) ((beat / 170 * 7 + tag[m] * 5L) % n);
+        ringWalk(g, m, mountGoalX[m] % n, .035f);
+    }
+
+    /** Çitin iç halkasındaki k. karenin sıra ve sütunu: x + side * y. Kapı karesi 0'dır, saat yönünde ilerler. */
+    private static int ringCell(Sites s, int b, int k) {
+        int last = s.side[b] - 1, dx = s.x[b] - s.left(b), dy = s.y[b] - s.top(b);
+        int door = switch (s.dir[b]) {
+            case Plot.NORTH -> dx;
+            case Plot.EAST -> last + dy;
+            case Plot.SOUTH -> 3 * last - dx;
+            default -> 4 * last - dy;
+        };
+        int p = (door + k) % (4 * last), along = p % last;
+        return switch (p / last) {
+            case 0 -> along;
+            case 1 -> last + (last + 1) * along;
+            case 2 -> last - along + (last + 1) * last;
+            default -> (last + 1) * (last - along);
+        };
     }
 
     /** Ortadaki ahırın çevresindeki halkada kısa yönden yürür; hedef karenin ortasına varınca true. */
     private boolean ringWalk(Game g, int m, int goal, float speed) {
-        int left = g.sites.x[barn[m]] - 1, top = g.sites.y[barn[m]] - 3, at = -1, n = RING_X.length;
+        Sites s = g.sites;
+        int b = barn[m], side = s.side[b], left = s.left(b), top = s.top(b), at = -1, n = 4 * (side - 1);
         int tx = (int) Math.floor(mountX[m]) - left, ty = (int) Math.floor(mountY[m]) - top;
-        for (int k = 0; k < n; k++) if (RING_X[k] == tx && RING_Y[k] == ty) at = k;
+        for (int k = 0; k < n; k++) if (ringCell(s, b, k) == tx + side * ty && tx >= 0 && tx < side) at = k;
         int next = at < 0 ? goal : at == goal ? goal : (goal - at + n) % n <= n / 2 ? (at + 1) % n : (at + n - 1) % n;
-        float dx = left + RING_X[next] + .5f - mountX[m], dy = top + RING_Y[next] + .5f - mountY[m], d = (float) Math.hypot(dx, dy);
+        int cell = ringCell(s, b, next);
+        float dx = left + cell % side + .5f - mountX[m], dy = top + cell / side + .5f - mountY[m], d = (float) Math.hypot(dx, dy);
         if (d <= speed) {
             mountX[m] += dx;
             mountY[m] += dy;
@@ -759,6 +785,19 @@ public final class Fauna implements java.io.Serializable {
         mountX[m] += dx / d * speed;
         mountY[m] += dy / d * speed;
         return false;
+    }
+
+    /** Çevredeki en yakın yürünebilir kare (üst 32 bit x, alt 32 bit y); yoksa kendisi. */
+    private static long nearestOpen(WorldGrid world, int wx, int wy) {
+        int best = Integer.MAX_VALUE, bx = wx, by = wy;
+        for (int dy = -Plot.SIDE; dy <= Plot.SIDE; dy++) for (int dx = -Plot.SIDE; dx <= Plot.SIDE; dx++) {
+            int d = dx * dx + dy * dy;
+            if (d >= best || Pathfinder.isHardObstacle(world, wx + dx, wy + dy)) continue;
+            best = d;
+            bx = wx + dx;
+            by = wy + dy;
+        }
+        return (long) bx << 32 | by & 0xffffffffL;
     }
 
     private boolean packWalk(Game g, int m, int gx, int gy) {
@@ -775,11 +814,11 @@ public final class Fauna implements java.io.Serializable {
         if (g.store.getBuiltStorageCount() > 0) {
             int sSlot = g.store.findNearestStorageWithSpace((int) mountX[m], (int) mountY[m]);
             if (sSlot < 0) sSlot = 0;
-            int bx = g.store.getStorageWorldX(sSlot);
-            int by = g.store.getStorageWorldY(sSlot);
-            for (int dy = 1; dy <= 3; dy++) {
-                int candX = bx + ((m % 3) - 1);
-                int candY = by + dy;
+            int bx = g.store.getStorageWorldX(sSlot), ox = Plot.dx(g.store.getDir(sSlot));
+            int by = g.store.getStorageWorldY(sSlot), oy = Plot.dy(g.store.getDir(sSlot));
+            for (int step = 1; step <= 3; step++) { // Kapının önünde yan yana
+                int candX = bx + ox * step + oy * (m % 3 - 1);
+                int candY = by + oy * step + ox * (m % 3 - 1);
                 if (!Pathfinder.isHardObstacle(g.world, candX, candY)) {
                     pastureX = candX;
                     pastureY = candY;
@@ -815,7 +854,14 @@ public final class Fauna implements java.io.Serializable {
             mountGoalY[m] = gy;
             mountWpIdx[m] = 0;
             mountWpLen[m] = (byte) Math.max(0, len);
-            if (len <= 0) return;
+            if (len <= 0) {
+                if (world.hasFlagAt(sx, sy, FLAG_HAS_BUILDING)) { // Yapının içinde kalmış
+                    long open = nearestOpen(world, sx, sy);
+                    mountX[m] = (int) (open >> 32) + .5f;
+                    mountY[m] = (int) open + .5f;
+                }
+                return;
+            }
         }
         int wx = mountWpX[base + mountWpIdx[m]];
         int wy = mountWpY[base + mountWpIdx[m]];

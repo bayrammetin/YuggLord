@@ -309,7 +309,7 @@ public class Phase9Test {
         calmRun(g, 100);
         check(g.siege.damageAt(g, x, y) > 0 && g.sites.at(x, y) >= 0, "Yapı önce hasar alır");
         calmRun(g, 500);
-        check(g.sites.at(x, y) < 0 && g.sites.count[Sites.HOME] == homes - 1 && g.siege.rubble == 1 && g.siege.rubbleX[0] == x, "Yıkılan yapının yerinde harabe kalır");
+        check(g.sites.at(x, y) < 0 && g.sites.count[Sites.HOME] == homes - 1 && g.siege.rubble == 8 && g.siege.rubbleX[0] >= x - 1 && g.siege.rubbleX[0] <= x + 2, "Yıkılan yapının yerinde harabe kalır");
         while (g.siege.size > 0) {
             g.siege.hurt(g, 0, 99999);
         }
@@ -400,7 +400,7 @@ public class Phase9Test {
         check(!Pathfinder.isHardObstacle(g.world, x, y) && !g.sites.valid(g, Sites.HOME, x, y) && g.sites.isWall(x, y), "Yugg geçer, yapı kurulmaz");
         g = reload(g);
         check(g.sites.isWall(x + 4, y) && g.sites.count[Sites.WALL] == 5, "Sur kayıtta kalır");
-        check(g.sites.demolish(g, g.sites.at(x, y)) && g.sites.valid(g, Sites.HOME, x, y), "Yıkılan surun yeri açılır");
+        check(g.sites.demolish(g, g.sites.at(x, y)) && !g.world.hasFlagAt(x, y, FLAG_RESERVED) && g.sites.at(x, y) < 0, "Yıkılan surun yeri açılır");
 
         // Canavar suru yıkmadan geçemez
         int b = g.siege.spawn(g, Siege.ANTALAGON), wx = x + 2;

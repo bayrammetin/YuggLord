@@ -83,7 +83,7 @@ public class Phase7Test {
         int before = stock(g, RESOURCE_COPPER);
         check(g.store.misplacedItem(0) == RESOURCE_COPPER, "Eski bakır yanlış yerde");
         g.people.assignIdleWorkerToJob(JOB_MINE_HAULER);
-        run(g, 1200);
+        run(g, 2400);
         check(g.store.getStoredAmount(0, RESOURCE_COPPER) == 0 && stock(g, RESOURCE_COPPER) == before, "Taşıyıcı eski stoku kayıpsız taşır");
     }
 
@@ -180,7 +180,7 @@ public class Phase7Test {
             g.store.deposit(0, b, nb);
             check(g.sites.chainState(g, item) == Sites.RUNNING, "Zincir akar");
             int before = stock(g, item);
-            run(g, 500);
+            run(g, 700);
             check(stock(g, item) == before + Sites.outputCount(Sites.WORKSHOP, item, g), getResourceDisplayName(item) + " üretilir");
         }
         Game g = advanced();
@@ -247,6 +247,7 @@ public class Phase7Test {
         check(owner >= 0, "Toplayıcı aleti depodan alır");
         while (g.people.hasTool(owner) && worn++ < 30000) {
             g.tick();
+            g.demand.patienceTicks = 3600; // Koloni sunusuz da dağılmasın
             g.people.hunger[owner] = 0;
             g.people.energy[owner] = 100;
             if (stock(g, RESOURCE_MARBLE) > 60) g.store.withdraw(0, RESOURCE_MARBLE, 40);
@@ -321,27 +322,14 @@ public class Phase7Test {
         check(g.nextOre(m) == RESOURCE_BASALT, "Kıtlık yoksa çok biriken taşınır");
     }
 
-    /** Dört yanına bina kurulan Yugg çıkış bulur. */
+    /** Üstüne bina kurulan Yugg duvarların içinden çıkış bulur. */
     private static void enclosedYuggEscapes() {
-        Game g = new Game(0);
-        int x = 0, y = 0;
-        search:
-        for (y = 36; y < 56; y++) for (x = 24; x < 44; x++) {
-            boolean free = true;
-            for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) free &= g.sites.valid(g, Sites.HOME, x + i, y + j);
-            if (free) break search;
-        }
-        int[][] around = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-        g.store.deposit(0, RESOURCE_MARBLE, 100);
-        g.store.deposit(0, RESOURCE_BASALT, 100);
-        for (int[] d : around) {
-            check(g.sites.build(g, Sites.HOME, x + d[0], y + d[1]), "Bina kurulur");
-            g.sites.completeBuild(g.sites.size - 1);
-        }
+        Game g = advanced();
+        int home = site(g, Sites.HOME), x = g.sites.left(home) + 1, y = g.sites.top(home) + 1;
         g.people.assignIdleWorkerToJob(JOB_GATHER_MARBLE);
         g.people.placeForTest(0, x + 0.5f, y + 0.5f);
         run(g, 200);
-        check(Math.hypot(g.people.getTilePosX(0) - x, g.people.getTilePosY(0) - y) > 2, "Kapalı kalan Yugg çıkar");
+        check(g.sites.at((int) g.people.getTilePosX(0), (int) g.people.getTilePosY(0)) < 0, "Kapalı kalan Yugg çıkar");
     }
 
     /** Aşama 7'den önceki kaydı taklit eder: yeni alanlar yok, yapı sayacı yedi elemanlı. */

@@ -56,7 +56,7 @@ public final class Phase3StorageAndWorkerTest {
         assertEquals(1, storageMgr.getStorageLevel(slot), "Kaynak yetersizken depo Seviye 1 kalmali");
 
         // Ikinci bir depo insa edip icine yukseltme malzemelerini (20+40=60 Mermer ve 60 Bazalt) koy
-        int secondSlot = storageMgr.addStorageBuilding(world, 30, 32);
+        int secondSlot = storageMgr.addStorageBuilding(world, 22, 32);
         assertEquals(1, secondSlot, "Ikinci depo slotu 1 olmali");
         storageMgr.deposit(secondSlot, RESOURCE_MARBLE, 60);
         storageMgr.deposit(secondSlot, RESOURCE_BASALT, 60);

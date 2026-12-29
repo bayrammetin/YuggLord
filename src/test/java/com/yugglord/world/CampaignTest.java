@@ -12,25 +12,28 @@ public class CampaignTest {
     private static void run(Game g, int ticks) {
         for (int i=0;i<ticks;i++) g.tick();
     }
+    /** İyi bir oyuncu gibi kapısı sunağa en yakın düşen yeri ve yönü seçer. */
     private static int build(Game g,int t) {
-        for(int r=2;r<28;r++) for(int y=32-r;y<=32+r;y++) for(int x=35-r;x<=35+r;x++) {
-            if (y==32 || x==35 || boxesIn(g,x,y)) continue;
-            if(g.sites.build(g,t,x,y)) return g.sites.size-1;
-        }
+        int[] p=spot(g,t==Sites.BARN?Plot.BARN_SIDE:Plot.SIDE);
+        if(p!=null && g.sites.build(g,t,p[0],p[1],(byte)p[2]))return g.sites.size-1;
         throw new AssertionError("Build failed "+Sites.NAMES[t]);
     }
-    /** Buraya kurulan yapı kendisini veya bir komşusunu dört yandan kapatır mı? Kapanan yapıya kimse giremez. */
-    private static boolean boxesIn(Game g,int x,int y) {
-        for(int k=0;k<5;k++){
-            int bx=x+(k==1?1:k==2?-1:0),by=y+(k==3?1:k==4?-1:0),open=0;
-            if(k>0 && !Pathfinder.isHardObstacle(g.world,bx,by))continue;
-            for(int d=0;d<4;d++){
-                int nx=bx+(d==0?1:d==1?-1:0),ny=by+(d==2?1:d==3?-1:0);
-                if((nx!=x || ny!=y) && !Pathfinder.isHardObstacle(g.world,nx,ny))open++;
-            }
-            if(open==0)return true;
+    private static int[] spot(Game g,int side) {
+        int[] best=null;
+        int near=Integer.MAX_VALUE;
+        for(byte dir=0;dir<4;dir++)for(int y=4;y<60;y++)for(int x=4;x<60;x++){
+            int fx=x+Plot.dx(dir)-32,fy=y+Plot.dy(dir)-32,d=fx*fx+fy*fy;
+            if(d>=near || Math.max(Math.abs(fx),Math.abs(fy))<3 || !roomy(g,x,y,side,dir) || !Plot.fits(g,x,y,side,dir))continue;
+            near=d;
+            best=new int[]{x,y,dir};
         }
-        return false;
+        return best;
+    }
+    /** Çevresinde bir karelik yol kalan yer; böylece ne bu yapının ne de komşularının kapısı kapanır. */
+    private static boolean roomy(Game g,int x,int y,int side,int dir) {
+        int left=Plot.left(x,side,dir),top=Plot.top(y,side,dir);
+        for(int j=-1;j<=side;j++)for(int i=-1;i<=side;i++)if(Pathfinder.isHardObstacle(g.world,left+i,top+j))return false;
+        return true;
     }
     private static int mine(Game g) {
         int a=g.world.getChunk(0,0).getCaveTileIndex(0);
@@ -133,11 +136,6 @@ public class CampaignTest {
         return g.store.getTotalStoredAcrossAll(RESOURCE_COAL) + g.store.getTotalStoredAcrossAll(ITEM_FUEL) >= minFuel;
     }
 
-    private static boolean roomy(Game g, int x, int y) {
-        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) if (Pathfinder.isHardObstacle(g.world, x + i, y + j)) return false;
-        return true;
-    }
-
     private static int need(Game g, byte item) {
         return Math.max(0, g.demand.remaining(item) - g.store.getTotalStoredAcrossAll(item));
     }
@@ -153,7 +151,12 @@ public class CampaignTest {
     private static int extractFor(Game g, int shop) {
         int n = g.store.getTotalStoredAcrossAll(ITEM_GLOWING_MUSHROOM_EXTRACT);
         if (g.sites.product[shop] == ITEM_RUNE_CORE) n += g.sites.inB[shop];
-        for (int i = 0; i < g.people.getYuggCount(); i++) if (g.people.getCarriedItemType(i) == ITEM_GLOWING_MUSHROOM_EXTRACT) n += g.people.getCarriedItemAmount(i);
+        return n + carried(g, ITEM_GLOWING_MUSHROOM_EXTRACT);
+    }
+
+    private static int carried(Game g, byte item) {
+        int n = 0;
+        for (int i = 0; i < g.people.getYuggCount(); i++) if (g.people.getCarriedItemType(i) == item) n += g.people.getCarriedItemAmount(i);
         return n;
     }
 
@@ -215,13 +218,8 @@ public class CampaignTest {
     /** Çevresi boş bir ahır; hayvanlar kapısına ulaşabilmelidir. */
     private static int openBarn(Game g) {
         int cost = g.siteBuildCost(Sites.BARN);
-        if (!g.canAffordBlueprint(cost, cost)) return -1;
-        for (int r = 6; r < 30; r++) for (int y = 32 - r; y <= 32 + r; y++) next: for (int x = 32 - r; x <= 32 + r; x++) {
-            if (Math.max(Math.abs(x - 32), Math.abs(y - 32)) != r) continue;
-            for (int j = -5; j <= 2; j++) for (int i = -3; i <= 4; i++) if (Pathfinder.isHardObstacle(g.world, x + i, y + j)) continue next;
-            if (g.sites.build(g, Sites.BARN, x, y)) return g.sites.size - 1;
-        }
-        return -1;
+        int[] p = g.canAffordBlueprint(cost, cost) ? spot(g, Plot.BARN_SIDE) : null;
+        return p != null && g.sites.build(g, Sites.BARN, p[0], p[1], (byte) p[2]) ? g.sites.size - 1 : -1;
     }
 
     private static void produce(Game g, int site, byte item, int target) {
@@ -241,6 +239,8 @@ public class CampaignTest {
         if (late[FIBER_GARDEN] < 0 && late[WEAVER] >= 0 && idle) g.gardens.crop[late[FIBER_GARDEN] = garden(g, 4, 4, 2)] = ITEM_FIBER_MUSHROOM;
         if (late[CALM_GARDEN] < 0 && need(g, ITEM_CALM_MUSHROOM) > 0 && idle) g.gardens.crop[late[CALM_GARDEN] = garden(g, 4, 4, 2)] = ITEM_CALM_MUSHROOM;
         int fiber = g.store.getTotalStoredAcrossAll(ITEM_FIBER);
+        // Yoldaki ve tezgâhtaki lif de sayılır; yoksa dokumacı lifi alınca tarif geri döner ve kumaş hiç çıkmaz
+        if (late[WEAVER] >= 0 && g.sites.product[late[WEAVER]] == ITEM_CLOTH) fiber += g.sites.inA[late[WEAVER]] + carried(g, ITEM_FIBER);
         boolean weaveCloth = need(g, ITEM_CLOTH) > 0 && late[WEAVER] >= 0 && fiber >= (g.sites.product[late[WEAVER]] == ITEM_CLOTH ? 4 : 24);
         produce(g, late[WEAVER], weaveCloth ? ITEM_CLOTH : ITEM_FIBER, 200);
         produce(g, late[SMITHY], need(g, ITEM_WAR_AXE) > 0 ? ITEM_WAR_AXE : ITEM_CIDA, 40);
@@ -452,9 +452,8 @@ public class CampaignTest {
                 }
                 if(g.store.getTotalRemainingSpaceAcrossAll()<350 && g.store.getStorageCount()<(level>=5?9:4)
                         && g.canAffordBlueprint(g.storageBuildCost(),g.storageBuildCost())){
-                    depot:
-                    for(int r=2;r<12;r++)for(int y=32-r;y<=32+r;y++)for(int x=36-r;x<=36+r;x++)
-                        if(roomy(g,x,y) && g.store.canBuildStorage(g,x,y) && g.store.buildStorage(g,x,y)>=0)break depot;
+                    int[] p=spot(g,Plot.SIDE);
+                    if(p!=null)g.store.buildStorage(g,p[0],p[1],(byte)p[2]);
                 }
                 // Korhan dökümhane seviye ve reçete yönetimi
                 if(lord==DivineDemand.LORD_KORHAN){
@@ -597,7 +596,7 @@ public class CampaignTest {
         }
         int m=mine(g);
         check(g.people.assignIdleWorkerToMineTunnel(g.mines,m,0),"Mine worker");
-        run(g,310);
+        run(g,700);
         int before=g.mines.getTotalReserveInMine(m);
         check(before>0,"Active mine");
         g.hazard[m]=2;
@@ -660,7 +659,7 @@ public class CampaignTest {
                 "Second storage placed as scaffolding");
         check(g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE) == marbleBefore,
                 "Materials stay in depot until physically carried");
-        run(g, 260);
+        run(g, 500);
         check(g.store.isStorageBuilt(secondSlot), "Yuggs physically carried materials and built second storage");
         check(g.store.getTotalStoredAcrossAll(RESOURCE_MARBLE) == marbleBefore - StorageManager.BUILD_STORAGE_COST,
                 "Storage build cost physically withdrawn and delivered");
@@ -668,7 +667,7 @@ public class CampaignTest {
         // Mağarayı madene çevirip fiziksel inşasını doğrula
         int m = mine(g);
         check(!g.mines.isMineBuilt(m), "Mine starts as scaffolding");
-        run(g, 260);
+        run(g, 500);
         check(g.mines.isMineBuilt(m), "Yuggs physically built the mine");
 
         // 2. Depoya ürün koyup yıkalım: stok 1. depoya aktarılmalı ve %50 bedel iade edilmeli
@@ -1734,7 +1733,7 @@ public class CampaignTest {
                 "Old flow ages out after 60s rolling window");
 
         // Depo yıkımındaki iç aktarım üretim akışını şişirmemeli
-        int dep2 = g.store.addStorageBuilding(g.world, 37, 32);
+        int dep2 = g.store.addStorageBuilding(g.world, 37, 42);
         g.store.resetFlow();
         g.store.tickFlow();
         g.store.deposit(dep2, RESOURCE_TIN, 30);

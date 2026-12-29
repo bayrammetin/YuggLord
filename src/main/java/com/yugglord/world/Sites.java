@@ -9,8 +9,7 @@ public final class Sites implements java.io.Serializable {
     /** FARM v0.6'nın mantar bağıdır; artık kurulamaz, yerini Gardens aldı. Numarası eski kayıtlar için durur. */
     public static final int HOME = 0, SHRINE = 1, FOUNDRY = 2, CUTTER = 3, DUMP = 4, FARM = 5, STILL = 6, WORKSHOP = 7, WEAVER = 8, BARN = 9,
             SMITHY = 10, ARMORY = 11, BARRACKS = 12, WALL = 13, TOWER = 14;
-    /** Ahır 4 × 4 karedir; x, y kapı karesidir: alt sıranın soldan ikincisi. */
-    public static final int BARN_SIDE = 4, BARN_HERD = 6;
+    public static final int BARN_HERD = 6;
     public static final String[] NAMES = Lang.list("site.konut", "site.tapinak", "site.dokumhane", "site.tasAtolyesi", "site.atikSahasi", "site.mantarBagi", "site.imbik", "site.atolye", "site.dokumaTezgahi", "site.ahir",
             "site.silahhane", "site.zirhhane", "site.kisla", "site.sur", "site.kule");
     public static final int[] COST = {8, 12, 15, 12, 6, 10, 12, 16, 12, 20, 16, 16, 20, 3, 18};
@@ -51,6 +50,8 @@ public final class Sites implements java.io.Serializable {
     public int smeltCount;
     public int[] x = new int[LIMIT], y = new int[LIMIT], type = new int[LIMIT], slag = new int[LIMIT];
     public boolean[] paused = new boolean[LIMIT], built = new boolean[LIMIT];
+    /** x, y kapı karesidir; taban side × side karedir ve kapı dir yönüne bakar (Plot). Eski kayıttaki küçük yapıda side 1, ahırda 4 olabilir. */
+    public byte[] side = new byte[LIMIT], dir = new byte[LIMIT];
     public short[] marbleNeed = new short[LIMIT], basaltNeed = new short[LIMIT], workNeed = new short[LIMIT];
     public byte[] product = new byte[LIMIT];
     public byte[] level = new byte[LIMIT];
@@ -97,6 +98,11 @@ public final class Sites implements java.io.Serializable {
         product = product == null ? new byte[LIMIT] : java.util.Arrays.copyOf(product, LIMIT);
         level = level == null ? new byte[LIMIT] : java.util.Arrays.copyOf(level, LIMIT);
         priority = priority == null ? new byte[LIMIT] : java.util.Arrays.copyOf(priority, LIMIT);
+        dir = dir == null ? new byte[LIMIT] : java.util.Arrays.copyOf(dir, LIMIT);
+        if (side == null) { // v0.8 kaydı: yapılar tek kare, ahır 4 × 4
+            side = new byte[LIMIT];
+            for (int i = 0; i < size; i++) side[i] = (byte) (type[i] == BARN ? 4 : 1);
+        } else side = java.util.Arrays.copyOf(side, LIMIT);
         if (count.length != NAMES.length) count = java.util.Arrays.copyOf(count, NAMES.length); // Eski kayıtta yeni yapılar yok
         for (int i = 0; i < size; i++) {
             if (level[i] <= 0) level[i] = 1;
@@ -109,14 +115,21 @@ public final class Sites implements java.io.Serializable {
     }
 
     public boolean covers(int i, int wx, int wy) {
-        return type[i] == BARN ? wx >= x[i] - 1 && wx <= x[i] + 2 && wy >= y[i] - 3 && wy <= y[i] : wx == x[i] && wy == y[i];
+        return Plot.covers(x[i], y[i], side[i], dir[i], wx, wy);
     }
 
-    /** Ahır kapısının önü açık kalmalıdır; hayvanlar buradan girip çıkar. */
-    public boolean isGateFront(int wx, int wy) {
-        for (int i = 0; i < size; i++) if (type[i] == BARN && x[i] == wx && y[i] + 1 == wy) return true;
+    /** Kapının önü açık kalmalıdır; işçiler ve hayvanlar buradan girip çıkar. */
+    public boolean isFront(int wx, int wy) {
+        for (int i = 0; i < size; i++) if (side[i] > 1 && frontX(i) == wx && frontY(i) == wy) return true;
         return false;
     }
+
+    public int frontX(int i) { return x[i] + Plot.dx(dir[i]); }
+    public int frontY(int i) { return y[i] + Plot.dy(dir[i]); }
+    public int left(int i) { return Plot.left(x[i], side[i], dir[i]); }
+    public int top(int i) { return Plot.top(y[i], side[i], dir[i]); }
+    public float centerX(int i) { return left(i) + side[i] * .5f; }
+    public float centerY(int i) { return top(i) + side[i] * .5f; }
 
     public static int herdCapacity(byte level) { return BARN_HERD * Math.max(1, level); }
     public static int feedCapacity(byte level) { return 20 * Math.max(1, level); }
@@ -558,50 +571,44 @@ public final class Sites implements java.io.Serializable {
         return i >= 0 && type[i] == WALL;
     }
 
-    public boolean valid(Game g, int t, int wx, int wy) {
+    public boolean valid(Game g, int t, int wx, int wy) { return valid(g, t, wx, wy, Plot.SOUTH); }
+
+    /** Kapısı wx, wy karesinde olup dir yönüne bakan yapı kurulabilir mi? */
+    public boolean valid(Game g, int t, int wx, int wy, int dir) {
         return t >= 0 && t < NAMES.length && t != FARM && size < (t == WALL ? LIMIT - WALL_MARGIN : LIMIT) && g.demand.level() >= requiredCycle(t)
-            && (t == BARN ? barnFits(g, wx, wy) : open(g, wx, wy));
+            && (t == WALL ? Plot.open(g, wx, wy) : Plot.fits(g, wx, wy, sideOf(t), dir) && (t != BARN || backClear(g, wx, wy, dir)));
     }
 
-    private boolean barnFits(Game g, int wx, int wy) {
-        for (int j = -4; j <= 1; j++) for (int i = -1; i <= 2; i++) if (barnBlocked(g, wx, wy, i, j)) return false;
+    /** Yapının kenarı: ahır 8, sur 1, ötekiler 4 kare. */
+    public static int sideOf(int t) { return t == BARN ? Plot.BARN_SIDE : t == WALL || t == FARM ? 1 : Plot.SIDE; }
+
+    /** Ahırın arka çiti bir üst sıraya taşar; o sıradaki kaynak görünmez olurdu. */
+    private static boolean backClear(Game g, int wx, int wy, int dir) {
+        int left = Plot.left(wx, Plot.BARN_SIDE, dir), top = Plot.top(wy, Plot.BARN_SIDE, dir);
+        for (int i = 0; i < Plot.BARN_SIDE; i++) if (g.world.getSurfaceResourceTypeAt(left + i, top - 1) != RESOURCE_NONE) return false;
         return true;
     }
 
-    /**
-     * Kapısı wx, wy olacak ahıra bu kare engel mi? Ahırın 16 karesi boş olmalıdır. Arka çit bir üst sıraya taştığı için
-     * o sırada, hayvanlar geçtiği için kapının önünde de kaynak bulunamaz.
-     */
-    public boolean barnBlocked(Game g, int wx, int wy, int i, int j) {
-        int x = wx + i, y = wy + j;
-        if (j == 1) return i == 0 && (Pathfinder.isHardObstacle(g.world, x, y) || g.world.getSurfaceResourceTypeAt(x, y) != RESOURCE_NONE);
-        return j == -4 ? g.world.getSurfaceResourceTypeAt(x, y) != RESOURCE_NONE : !open(g, x, y);
-    }
-
-    private boolean open(Game g, int wx, int wy) {
-        return !(Math.abs(wx-32) <= 1 && wy >= 29 && wy <= 32)
-            && g.world.getTerrainAt(wx, wy) != TERRAIN_VOID
-            && !g.world.hasFlagAt(wx, wy, FLAG_HAS_BUILDING) && !g.world.hasFlagAt(wx, wy, FLAG_CAVE_ENTRANCE)
-            && !g.world.hasFlagAt(wx, wy, FLAG_ANCIENT_RUIN) && !g.world.hasFlagAt(wx, wy, FLAG_FAUNA_LAIR)
-            && !g.world.hasFlagAt(wx, wy, FLAG_RESERVED) && !isGateFront(wx, wy)
-            && !g.fauna.isBuildingBlockedByLair(wx, wy)
-            && g.world.getSurfaceResourceTypeAt(wx, wy) == RESOURCE_NONE;
-    }
+    /** Yapının kapladığı alandaki bu kareye kurulmasına engel var mı? Önizleme engelleri tek tek gösterir. */
+    public boolean blocked(Game g, int wx, int wy) { return !Plot.open(g, wx, wy); }
 
     /**
      * Haritaya yapıyı önce şantiye/iskele (built = false) olarak yerleştirir.
      * Malzemeler uzaktan silinmez; Yugg'lar depodan mermer ve bazalt taşıyarak fiziksel olarak inşa eder.
      */
-    public boolean build(Game g, int t, int wx, int wy) {
-        int cost = valid(g, t, wx, wy) ? g.siteBuildCost(t) : -1;
+    public boolean build(Game g, int t, int wx, int wy) { return build(g, t, wx, wy, Plot.SOUTH); }
+
+    public boolean build(Game g, int t, int wx, int wy, int facing) {
+        int cost = valid(g, t, wx, wy, facing) ? g.siteBuildCost(t) : -1;
         int marble = t == WALL ? 0 : cost;
         if (cost < 0 || !g.canAffordBlueprint(marble, cost)) return false;
-        g.siege.clearRubble(wx, wy);
         type[size] = t;
         x[size] = wx;
         y[size] = wy;
+        side[size] = (byte) sideOf(t);
+        dir[size] = (byte) (t == WALL ? 0 : facing);
         mark(g, size, 3000 + size);
-        if (t == BARN) g.fauna.clearFootprint(this, size);
+        settle(g, size);
         breed[size] = 0;
         culling[size] = false;
         slag[size] = 0;
@@ -638,15 +645,43 @@ public final class Sites implements java.io.Serializable {
 
     /** Yapının kapladığı karelere kendi numarasını yazar. */
     private void mark(Game g, int i, int entity) {
-        int left = type[i] == BARN ? 1 : 0, right = type[i] == BARN ? 2 : 0, up = type[i] == BARN ? 3 : 0;
-        for (int wy = y[i] - up; wy <= y[i]; wy++) for (int wx = x[i] - left; wx <= x[i] + right; wx++) {
-            Chunk c = g.world.getChunk(wx >> 6, wy >> 6);
-            if (c == null) continue;
-            if (type[i] != WALL) c.setBuildingEntity(wx & 63, wy & 63, entity);
-            // Alçak surun üstünden Yugglar geçer; yalnızca yeni yapıya kapalıdır
-            else if (entity == NO_ENTITY) c.removeFlag(wx & 63, wy & 63, FLAG_RESERVED);
-            else c.addFlag(wx & 63, wy & 63, FLAG_RESERVED);
+        if (type[i] != WALL) {
+            Plot.mark(g.world, x[i], y[i], side[i], dir[i], entity, (byte) 0);
+            return;
         }
+        // Alçak surun üstünden Yugglar geçer; yalnızca yeni yapıya kapalıdır
+        Chunk c = g.world.getChunk(x[i] >> 6, y[i] >> 6);
+        if (c == null) return;
+        if (entity == NO_ENTITY) c.removeFlag(x[i] & 63, y[i] & 63, FLAG_RESERVED);
+        else c.addFlag(x[i] & 63, y[i] & 63, FLAG_RESERVED);
+    }
+
+    /** Yapının yerindeki harabeleri kaldırır, orada duran hayvanları kapının önüne çıkarır. */
+    private void settle(Game g, int i) {
+        for (int wy = top(i); wy < top(i) + side[i]; wy++) for (int wx = left(i); wx < left(i) + side[i]; wx++) g.siege.clearRubble(wx, wy);
+        if (type[i] == WALL) return;
+        g.fauna.clearFootprint(this, i);
+        g.army.clearPosts(g, left(i), top(i), side[i], frontX(i), frontY(i));
+    }
+
+    /** Eski kayıttaki küçük yapıları çevresi boşsa yeni boyuna büyütür; kapı kareleri değişmez. Büyüyen yapı sayısını döner. */
+    int growOld(Game g) {
+        int grown = 0;
+        for (int i = 0; i < size; i++) {
+            int full = sideOf(type[i]);
+            if (side[i] >= full) continue;
+            mark(g, i, NO_ENTITY);
+            byte small = side[i];
+            side[i] = 1; // Kendi kapı önü kendine engel sayılmasın
+            int facing = Plot.growDirection(g, x[i], y[i], full);
+            side[i] = facing < 0 ? small : (byte) full;
+            if (facing >= 0) dir[i] = (byte) facing;
+            mark(g, i, 3000 + i);
+            if (facing < 0) continue;
+            settle(g, i);
+            grown++;
+        }
+        return grown;
     }
 
     void completeBuild(int idx) {
@@ -711,6 +746,8 @@ public final class Sites implements java.io.Serializable {
             x[siteIdx] = x[last];
             y[siteIdx] = y[last];
             type[siteIdx] = type[last];
+            side[siteIdx] = side[last];
+            dir[siteIdx] = dir[last];
             slag[siteIdx] = slag[last];
             paused[siteIdx] = paused[last];
             built[siteIdx] = built[last];

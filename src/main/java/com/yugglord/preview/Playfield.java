@@ -62,8 +62,12 @@ class Playfield extends ApplicationAdapter {
     private final byte[] siteActivity=vfx.siteActivity;
     private final byte[] mineActivity=new byte[MineManager.MAX_MINES];
 
-    private static final float SITE_SCALE=1.06f, SITE_OFFSET_Y=0.44f,
-            STORAGE_SCALE=1.14f, STORAGE_OFFSET_Y=0.44f;
+    /** Yerleştirilen yapının kapısının baktığı yön; R ile döner, sonraki yapılarda da korunur. */
+    byte placeDir=Plot.SOUTH;
+    /** Yapı farenin altında ortalanır; dönen değer kapı karesidir. */
+    int placeX(int side){return Plot.doorX(Math.round(mouseX-side*.5f),side,placeDir);}
+    int placeY(int side){return Plot.doorY(Math.round(mouseY-side*.5f),side,placeDir);}
+    static int placeSide(int placing){return placing==PLACE_STORAGE?Plot.SIDE:Sites.sideOf(placing);}
 
     private static final byte RK_CAVE_MINE=0, RK_SITE=1, RK_STORAGE=2, RK_ALTAR=3,
             RK_FAUNA=4, RK_MOUNT=5, RK_YUGG=6, RK_RUIN=7, RK_LAIR=8, RK_FENCE=9, RK_MONSTER=10, RK_RUBBLE=11;
@@ -261,26 +265,44 @@ class Playfield extends ApplicationAdapter {
     }
     private static final float YUGG_SCALE=.90f, ANIMAL_SCALE=.90f;
 
+    /** Yapı görselini left, top köşesindeki side × side karelik tabanına oturtur; batıya bakan yapı aynalanır. */
+    void drawBuilding(TextureRegion[] views,float left,float top,float side,int dir,int color,float alpha){
+        drawBuilding(views,left,top,side,dir,1f,0f,0f,color,alpha);
+    }
+    private void drawBuilding(TextureRegion[] views,float left,float top,float side,int dir,float stretch,float offX,float offY,int color,float alpha){
+        float k=side*tile/BuildingArt.PLOT,dw=BuildingArt.CELL_W*k,dh=BuildingArt.CELL_H*k*stretch;
+        float py=sy(top+side)-BuildingArt.PLOT_Y*k*stretch+offY;
+        TextureRegion r=views[BuildingArt.view(dir)%views.length];
+        if(dir==Plot.WEST)sprite(r,sx(left+side)+BuildingArt.PLOT_X*k+offX,py,-dw,dh,color,alpha);
+        else sprite(r,sx(left)-BuildingArt.PLOT_X*k+offX,py,dw,dh,color,alpha);
+    }
+    /** Yapı görselindeki bir pikselin haritadaki yeri. */
+    static float partX(Sites s,int i,float px){
+        float at=(px-BuildingArt.PLOT_X)/BuildingArt.PLOT*s.side[i];
+        return s.dir[i]==Plot.WEST?s.left(i)+s.side[i]-at:s.left(i)+at;
+    }
+    static float partY(Sites s,int i,float py){return s.top(i)+s.side[i]+(py-BuildingArt.PLOT_Y)/BuildingArt.PLOT*s.side[i];}
+
     /** Çalışan yapının alevleri ve testeresi. Konumlar yapı görselinin pikselleridir. */
-    private void drawLivingParts(int kind,int x,int y,byte act,int seed){
-        if(tile<14f)return;
-        float[][] fires=BuildingArt.FIRES[kind];
+    private void drawLivingParts(Sites s,int i,byte act){
+        if(tile*s.side[i]<14f)return;
+        int kind=s.type[i],view=BuildingArt.view(s.dir[i]);
+        float k=s.side[i]*tile/BuildingArt.PLOT;
+        float[][] fires=BuildingArt.FIRES[kind][view];
         for(int f=0;f<fires.length;f++){
-            int frame=(int)(animTime*(act==2?13f:9f)+seed*2.3f+f*1.7f)%BuildingArt.FLAMES;
+            int frame=(int)(animTime*(act==2?13f:9f)+i*2.3f+f*1.7f)%BuildingArt.FLAMES;
             float wide=fires[f][2],high=wide*BuildingArt.FLAME_H/BuildingArt.FLAME_W;
-            sitePart(art.flames[frame],x,y,fires[f][0]-wide*.5f,fires[f][1]-high,wide,high);
+            float x=partX(s,i,fires[f][0]),y=partY(s,i,fires[f][1]);
+            sprite(art.flames[frame],sx(x)-wide*k*.5f,sy(y)-high*k,wide*k,high*k,0xffffff,1f);
+            float flick=fireFlicker(animTime,i*31+f*7),r=wide/BuildingArt.PLOT*s.side[i];
+            spot(x,y-r*.6f,r*1.5f,0xff9a32,(act==2?.34f:.24f)*flick);
         }
-        if(kind==Sites.CUTTER){
-            int frame=act==2?(int)(workAnimTime*22f+seed)%BuildingArt.SAWS:0; // Yalnızca başında işçi varken döner
-            sitePart(art.saws[frame],x,y,BuildingArt.SAW_X-BuildingArt.SAW_W*.5f,BuildingArt.SAW_Y-BuildingArt.SAW_H,BuildingArt.SAW_W,BuildingArt.SAW_H);
+        if(kind==Sites.CUTTER && view==0){
+            int frame=act==2?(int)(workAnimTime*22f+i)%BuildingArt.SAWS:0; // Yalnızca başında işçi varken döner
+            float wide=BuildingArt.SAW_W*BuildingArt.SAW_ZOOM*k,high=BuildingArt.SAW_H*BuildingArt.SAW_ZOOM*k;
+            sprite(art.saws[frame],sx(partX(s,i,BuildingArt.SAW_X))-wide*.5f,sy(partY(s,i,BuildingArt.SAW_Y))-high,wide,high,0xffffff,1f);
         }
     }
-    private void sitePart(TextureRegion r,int x,int y,float px,float py,float pw,float ph){
-        float base=Math.max(4f,tile*SITE_SCALE),k=base/BuildingArt.SPRITE;
-        sprite(r,sx(x+.5f)-base*.5f+px*k,sy(y+SITE_OFFSET_Y)-base*.5f+py*k,pw*k,ph*k,0xffffff,1f);
-    }
-    static float ventX(int kind){return .5f+(BuildingArt.VENTS[kind][0]/BuildingArt.SPRITE-.5f)*SITE_SCALE;}
-    static float ventY(int kind){return SITE_OFFSET_Y+(BuildingArt.VENTS[kind][1]/BuildingArt.SPRITE-.5f)*SITE_SCALE;}
 
     /** Birim karesini ayak tabanından yerleştirir; sola bakan birim aynalanır. */
     private void stand(TextureRegion r,float x,float footY,float scale,boolean mirror,float stretch,float liftPx,float alpha){
@@ -294,17 +316,40 @@ class Playfield extends ApplicationAdapter {
     }
     private static int view(byte facing){return facing==UnitAnimator.DOWN?1:(facing==UnitAnimator.UP?2:0);}
 
-    /** Ağılın zemini ile arka ve yan çitleri; ön çit hayvanlardan sonra çizilir. */
-    private void drawPen(int gateX,int gateY){
-        int x0=gateX-1,y0=gateY-3;
-        for(int j=0;j<4;j+=2)for(int i=0;i<4;i+=2)
+    /** Ağılın zemini ile arka ve yan çitleri; ön çit hayvanlardan sonra çizilir. Kapının olduğu yan kenarda bir karelik açıklık kalır. */
+    private void drawPen(int x0,int y0,int side,int dir){
+        if(tile<14){
+            box(sx(x0),sy(y0),Math.round(tile*side),Math.round(tile*side),0x553f2b);
+            return;
+        }
+        for(int j=0;j<side;j+=2)for(int i=0;i<side;i+=2)
             sprite(art.penFloor,sx(x0+i),sy(y0+j),sx(x0+i+2)-sx(x0+i),sy(y0+j+2)-sy(y0+j),0xffffff,1f);
-        for(int i=0;i<4;i++)drawFence(art.fence,x0+i,y0+.12f,1f);
-        for(int j=0;j<4;j++)drawFenceSides(x0,x0+4,y0+j);
+        int doorX=Plot.doorX(x0,side,dir)-x0,doorY=Plot.doorY(y0,side,dir)-y0;
+        for(int i=0;i<side;i++)drawFence(dir==Plot.NORTH && i==doorX?art.gate:art.fence,x0+i,y0+.12f,1f);
+        for(int j=0;j<side;j++){
+            if(dir!=Plot.WEST || j!=doorY)drawFenceSide(x0,y0+j);
+            if(dir!=Plot.EAST || j!=doorY)drawFenceSide(x0+side,y0+j);
+        }
     }
-    private void drawFenceSides(int leftX,int rightX,int y){
-        for(int side=0;side<2;side++)
-            sprite(art.fenceSide,sx(side==0?leftX:rightX)-tile*.08f,sy(y),tile*.16f,sy(y+1)-sy(y),0xffffff,1f);
+    private void drawPenFront(int x0,int y0,int side,int dir){
+        if(tile<14)return;
+        int doorX=Plot.doorX(x0,side,dir)-x0;
+        for(int i=0;i<side;i++)drawFence(dir==Plot.SOUTH && i==doorX?art.gate:art.fence,x0+i,y0+side,1f);
+    }
+    /** Ağılın ortasındaki ahır binası. */
+    private void drawBarn(TextureRegion[] views,int x0,int y0,int side,int dir,int color){
+        float wide=side*BARN_WIDE;
+        drawBuilding(views,x0+(side-wide)*.5f,y0+side*BARN_FOOT-wide,wide,dir,color,1f);
+    }
+    /** Ahır binasının ağıla göre genişliği ve ön duvarının yeri. */
+    private static final float BARN_WIDE=.62f,BARN_FOOT=.84f;
+    private void drawFenceSide(int x,int y){
+        sprite(art.fenceSide,sx(x)-tile*.08f,sy(y),tile*.16f,sy(y+1)-sy(y),0xffffff,1f);
+    }
+    /** Kapının önündeki taş eşik: girişin hangi yanda olduğunu gösterir. */
+    private void drawDoorstep(int x,int y,int dir){
+        if(tile<14)return;
+        sprite(art.buildingPad,sx(x+Plot.dx(dir)+.04f),sy(y+Plot.dy(dir)+.04f),tile*.92f,tile*.92f,0xffffff,.9f);
     }
     /** Bahçe çiti alçaktır; öndeki sıranın mantarlarını örtmez. */
     private static final float GARDEN_FENCE=.72f;
@@ -312,7 +357,6 @@ class Playfield extends ApplicationAdapter {
         float hi=tile*22f/48f*height;
         sprite(r,sx(x),sy(footY)-hi,sx(x+1)-sx(x),hi,0xffffff,1f);
     }
-    private static final float BARN_SCALE=3f;
 
     /** Eğri boyunca dizilen halat ve kırbaç noktaları; ekran pikseli. */
     private final float[] cordX=new float[64],cordY=new float[64];
@@ -494,13 +538,15 @@ class Playfield extends ApplicationAdapter {
         sprite(art.walls[(up?Art.WALL_UP:0)|(down?Art.WALL_DOWN:0)|(left?Art.WALL_LEFT:0)|(right?Art.WALL_RIGHT:0)],x0,y1-high+tile*.12f,x1-x0,high,color,alpha);
     }
     /** Yapının henüz onarılmamış hasarı. */
-    private void damageBar(int x,int y,float top){
+    private void damageBar(int x,int y,float middle,float top){
         int damage=g.siege.damageAt(g,x,y);
         if(damage>0){
             int full=Siege.buildingHp(g,x,y);
-            healthBar(x+.5f,y+top,.9f,full-damage,full);
+            healthBar(middle,top,.9f,full-damage,full);
         }
     }
+    /** Yapının çatısının üstü; etiketler buraya yazılır. */
+    private static float roof(float top,float side){return top-side*.28f;}
 
     private void selectionRing(float x,float foot){
         float a=tile*.86f,b=tile*.40f;
@@ -686,22 +732,16 @@ class Playfield extends ApplicationAdapter {
     }
     void focus(int x,int y){cx=x+.5f;cy=y+.5f;tile=43;}
 
-    void drawScaffoldBody(TextureRegion[] stages, float cxTile, float cyTile, float scale, int tileX, int tileY, int progressPct) {
-        int size = Math.max(4, Math.round(tile * scale));
-        sprite(stages[BuildingArt.stage(progressPct)], sx(cxTile) - size / 2f, sy(cyTile) - size / 2f, size, size, 0xffffff, 1f);
-        int px = sx(tileX), py = sy(tileY), tw = Math.max(4, (int) tile);
-        frame(px, py, tw, tw, GOLD);
-        if (tile >= 16) {
-            int bw = Math.max(12, tw - 4);
-            box(px + 2, py + tw - 6, bw, 4, INK);
-            box(px + 2, py + tw - 6, bw * progressPct / 100, 4, MINT);
-        }
+    /** Şantiye: tabanın çerçevesi ile ilerleme çubuğu. Bina görselini çağıran önceden çizer. */
+    private void drawScaffoldFrame(int left,int top,int side,int percent){
+        int x0=sx(left),y0=sy(top),wide=Math.max(4,sx(left+side)-x0),high=Math.max(4,sy(top+side)-y0);
+        frame(x0,y0,wide,high,GOLD);
+        if(tile<16)return;
+        box(x0+2,y0+high-7,wide-4,5,INK);
+        box(x0+2,y0+high-7,(wide-4)*percent/100,5,MINT);
     }
-
-    void drawScaffoldTag(int tileX, int tileY, int progressPct) {
-        if (tile > 18) {
-            tag(t("map.santiye", progressPct), sx(tileX + .5f), sy(tileY - .35f) - 18, GOLD);
-        }
+    private void drawScaffoldTag(float middle,float top,int percent){
+        if(tile>18)tag(t("map.santiye",percent),sx(middle),sy(top)-18,GOLD);
     }
 
     static int terrainHash(int x,int y){
@@ -718,10 +758,9 @@ class Playfield extends ApplicationAdapter {
         return r<145?0:(r<208?1:2);
     }
 
-    private void drawPad(int tileX,int tileY,float alpha){
+    private void drawPad(int left,int top,int side,float alpha){
         if(tile<14)return;
-        float size=1.12f*tile;
-        sprite(art.buildingPad,sx(tileX-.06f),sy(tileY-.06f),size,size,0xffffff,alpha);
+        sprite(art.buildingPad,sx(left-.06f),sy(top-.06f),(side+.12f)*tile,(side+.12f)*tile,0xffffff,alpha);
     }
 
     private void drawShadow(float cxTile,float cyTile,float wTiles,float hTiles,float alpha){
@@ -829,7 +868,7 @@ class Playfield extends ApplicationAdapter {
             if(tile<14)for(int k=0;k<2;k++)frame(x0-k,y0-k,x1-x0+2*k,y1-y0+2*k,k==0?0x7a5a36:INK);
             else {
                 for(int k=0;k<gw;k++)drawFence(art.fence,gx+k,gy+.1f,GARDEN_FENCE);
-                for(int k=0;k<gh;k++)drawFenceSides(gx,gx+gw,gy+k);
+                for(int k=0;k<gh;k++){drawFenceSide(gx,gy+k);drawFenceSide(gx+gw,gy+k);}
             }
         }
     }
@@ -961,13 +1000,13 @@ class Playfield extends ApplicationAdapter {
         }
 
         // Pass 1: Görünür varlıkları topla ve fare üstü bilgi metnini hesapla
-        for(int y=top;y<=endY;y++)for(int x=left;x<=endX;x++){
+        for(int y=top;y<=endY+Plot.SIDE+2;y++)for(int x=left-Plot.SIDE;x<=endX+Plot.SIDE;x++){ // Maden, kapısından yukarı uzanır
             if(!world.hasFlagAt(x,y,FLAG_CAVE_ENTRANCE))continue;
             int i=g.mines.getMineSlotAt(x,y);
             boolean mine=i>=0;
             boolean mineBuilt=mine && g.mines.isMineBuilt(i);
             pushRender(RK_CAVE_MINE,y+.5f,x+.5f,x,y);
-            if(x==tx && y==ty)inspection=mine?(mineBuilt?t("map.madenSeviye", g.mines.getMineLevel(i)):t("map.madenSantiyesi", g.mines.buildProgressPercent(i))):t("map.magaraMadenKur");
+            if(mine?g.mines.getMineSlotAt(tx,ty)==i && !world.hasFlagAt(tx,ty,FLAG_CAVE_ENTRANCE) || x==tx && y==ty:x==tx && y==ty)inspection=mine?(mineBuilt?t("map.madenSeviye", g.mines.getMineLevel(i)):t("map.madenSantiyesi", g.mines.buildProgressPercent(i))):t("map.magaraMadenKur");
         }
         for(int i=0;i<sites.size;i++){
             int x=sites.x[i],y=sites.y[i],kind=sites.type[i];
@@ -977,25 +1016,26 @@ class Playfield extends ApplicationAdapter {
                         ?(t("map.s", Sites.NAMES[kind], sites.level[i], (sites.noFuel[i]?t("map.yakitYok"):"")))
                         :kind==Sites.BARN?t("map.ahir",sites.level[i],g.fauna.herd(i),Sites.herdCapacity(sites.level[i]),sites.getFeed(i)):Sites.NAMES[kind];
             }
-            if(x<left-2 || x>endX+2 || y<top-1 || y>endY+4)continue;
+            int x0=sites.left(i),y0=sites.top(i),side=sites.side[i];
+            if(x0+side<left-1 || x0>endX+1 || y0+side<top || y0>endY+side/2+1)continue; // Çatı tabandan yukarı taşar
             if(kind==Sites.BARN){
-                pushRender(RK_SITE,y-.3f,x+.5f,i,0);
-                pushRender(RK_FENCE,y+1f,x+.5f,i,0);
-            }else pushRender(RK_SITE,y+.5f,x+.5f,i,0);
+                pushRender(RK_SITE,y0+side*BARN_FOOT-.2f,sites.centerX(i),i,0);
+                pushRender(RK_FENCE,y0+side,sites.centerX(i),i,0);
+            }else pushRender(RK_SITE,y0+side-.5f,sites.centerX(i),i,0);
         }
         for(int i=0;i<g.gardens.size;i++){
             int gx=g.gardens.x[i],gy=g.gardens.y[i]+g.gardens.h[i];
             if(gx<=endX && gx+g.gardens.w[i]>=left && gy>=top && gy<=endY+1)pushRender(RK_FENCE,gy,gx,i,1);
         }
         for(int i=0;i<g.store.getStorageCount();i++){
-            int sxPos=g.store.getStorageWorldX(i),syPos=g.store.getStorageWorldY(i);
+            int sxPos=g.store.getLeft(i),syPos=g.store.getTop(i),side=g.store.getSide(i);
             byte sLvl=g.store.getStorageLevel(i);
-            if(tx==sxPos && ty==syPos){
+            if(tx>=sxPos && tx<sxPos+side && ty>=syPos && ty<syPos+side){
                 if(!g.store.isStorageBuilt(i))inspection=t("map.depoSantiyesi", g.store.buildProgressPercent(i));
                 else inspection=t("map.depoS", (i+1), sLvl, g.store.getTotalStoredInSlot(i), g.store.getCapacity(i));
             }
-            if(sxPos<left-1 || sxPos>endX+1 || syPos<top-1 || syPos>endY+1)continue;
-            pushRender(RK_STORAGE,syPos+.5f,sxPos+.5f,i,0);
+            if(sxPos+side<left-1 || sxPos>endX+1 || syPos+side<top || syPos>endY+side/2+1)continue;
+            pushRender(RK_STORAGE,syPos+side-.5f,sxPos+side*.5f,i,0);
         }
         int pointedAnimal=animalUnderMouse();
         for(int i=0;i<g.fauna.size;i++)if(g.fauna.respawn[i]==0 || g.fauna.hasCarcass(i)){
@@ -1083,6 +1123,7 @@ class Playfield extends ApplicationAdapter {
                     }
                 }
             }
+            if(ySleep && indoors(sites,x,y))continue;
             if(sx(x)<-80 || sx(x)>w+80 || sy(y)<-80 || sy(y)>h+80)continue;
             byte carried=p.getCarriedItemType(i);
             pushRender(RK_YUGG,y+.25f,x,i,0);
@@ -1116,12 +1157,13 @@ class Playfield extends ApplicationAdapter {
             if(rKind[idx]==RK_SITE){
                 int i=rA[idx];
                 if(sites.type[i]==Sites.WALL)continue;
-                if(sites.type[i]!=Sites.BARN)drawPad(sites.x[i],sites.y[i],sites.built[i]?.78f:.42f);
-                else if(tile>=14)drawPen(sites.x[i],sites.y[i]);
-                else box(sx(sites.x[i]-1),sy(sites.y[i]-3),Math.round(tile*4),Math.round(tile*4),0x553f2b);
+                if(sites.type[i]!=Sites.BARN)drawPad(sites.left(i),sites.top(i),sites.side[i],sites.built[i]?.78f:.42f);
+                else drawPen(sites.left(i),sites.top(i),sites.side[i],sites.dir[i]);
+                if(sites.side[i]>1)drawDoorstep(sites.x[i],sites.y[i],sites.dir[i]);
             } else if(rKind[idx]==RK_STORAGE){
                 int i=rA[idx];
-                drawPad(g.store.getStorageWorldX(i),g.store.getStorageWorldY(i),g.store.isStorageBuilt(i)?.78f:.42f);
+                drawPad(g.store.getLeft(i),g.store.getTop(i),g.store.getSide(i),g.store.isStorageBuilt(i)?.78f:.42f);
+                if(g.store.getSide(i)>1)drawDoorstep(g.store.getStorageWorldX(i),g.store.getStorageWorldY(i),g.store.getDir(i));
             }
         }
         for(int k=0;k<rCount;k++){
@@ -1130,17 +1172,19 @@ class Playfield extends ApplicationAdapter {
                 case RK_CAVE_MINE -> {
                     int x=rA[idx],y=rB[idx];
                     int i=g.mines.getMineSlotAt(x,y);
-                    if(i>=0 && g.mines.isMineBuilt(i))drawShadow(x+.5f,y+.62f,1.45f,.90f,.80f);
+                    if(i>=0 && g.mines.isMineBuilt(i))drawShadow(x+1f,y+.7f,5.2f,1.9f,.80f);
                 }
                 case RK_SITE -> {
                     int i=rA[idx];
                     if(sites.type[i]==Sites.WALL)break;
-                    if(sites.type[i]==Sites.BARN){if(sites.built[i])drawShadow(sites.x[i]+1f,sites.y[i]-.5f,1.5f+.35f*sites.level[i],1f,.8f);}
-                    else if(sites.built[i])drawShadow(sites.x[i]+.5f,sites.y[i]+.62f,1.08f,.72f,.85f);
+                    if(!sites.built[i])break;
+                    float s=sites.side[i];
+                    if(sites.type[i]==Sites.BARN)drawShadow(sites.centerX(i),sites.top(i)+s*(BARN_FOOT-.03f),s*.8f,s*.26f,.8f);
+                    else drawShadow(sites.centerX(i),sites.top(i)+s*.93f,s*1.28f,s*.46f,.85f);
                 }
                 case RK_STORAGE -> {
                     int i=rA[idx];
-                    if(g.store.isStorageBuilt(i))drawShadow(g.store.getStorageWorldX(i)+.5f,g.store.getStorageWorldY(i)+.64f,1.16f,.78f,.88f);
+                    if(g.store.isStorageBuilt(i))drawShadow(g.store.getLeft(i)+g.store.getSide(i)*.5f,g.store.getTop(i)+g.store.getSide(i)*.93f,g.store.getSide(i)*1.28f,g.store.getSide(i)*.46f,.88f);
                 }
                 case RK_MONSTER -> {
                     float s=MONSTER_SCALE[g.siege.typeOf(rA[idx])];
@@ -1178,12 +1222,12 @@ class Playfield extends ApplicationAdapter {
                             byte act=mineActivity[i];
                             if(act==2){
                                 float pulse=.5f+.5f*(float)Math.sin(animTime*6.2f+i*1.7f);
-                                spot(x+.5f,y+.52f,2.3f+.6f*pulse,0xff3a28,.36f+.20f*pulse);
+                                spot(x+1f,y-.5f,4.4f+.8f*pulse,0xff3a28,.36f+.20f*pulse);
                             }else if(act==1){
                                 float flick=fireFlicker(animTime,i*17+3);
                                 int inside=g.mines.getTotalInsideWorkersInMine(i);
-                                spot(x+.5f,y+.52f,(1.9f+Math.min(.6f,inside*.12f))*flick,0xff8c32,.34f+.08f*(flick-.82f)/.36f);
-                                spot(x+.5f,y+.50f,.95f*flick,0xffcf6e,.26f+.08f*(flick-.82f)/.36f);
+                                spot(x+1f,y-.2f,(3.6f+Math.min(.8f,inside*.12f))*flick,0xff8c32,.34f+.08f*(flick-.82f)/.36f);
+                                spot(x+1f,y+.6f,1.8f*flick,0xffcf6e,.26f+.08f*(flick-.82f)/.36f);
                             }
                         }
                         if(mode==3 && g.hazard[i]!=0)spot(x+.5f,y+.5f,8,TINT[3],1);
@@ -1191,7 +1235,8 @@ class Playfield extends ApplicationAdapter {
                     }
                 }
                 case RK_SITE -> {
-                    int i=rA[idx],x=sites.x[i],y=sites.y[i],kind=sites.type[i];
+                    int i=rA[idx],kind=sites.type[i];
+                    float x=sites.centerX(i)-.5f,y=sites.centerY(i)-.5f+(sites.side[i]-1)*.22f,u=1f+(sites.side[i]-1)*.3f; // Işık yapıyla birlikte büyür
                     if(sites.built[i]){
                         byte act=siteActivity[i];
                         boolean stuck=sites.slag[i]>=slagLimit;
@@ -1202,33 +1247,33 @@ class Playfield extends ApplicationAdapter {
                                 case Sites.FOUNDRY -> {
                                     int lvl=Math.max(1,sites.level[i]);
                                     if(act==2){
-                                        spot(x+.5f,y+.5f,(2.45f+lvl*.18f)*flick,0xff6a1e,.48f+.10f*(flick-.82f)/.36f);
-                                        spot(x+.5f,y+.48f,1.25f*flick,0xffca5a,.34f+.10f*(flick-.82f)/.36f);
+                                        spot(x+.5f,y+.5f,u*((2.45f+lvl*.18f)*flick),0xff6a1e,.48f+.10f*(flick-.82f)/.36f);
+                                        spot(x+.5f,y+.5f,u*1.25f*flick,0xffca5a,.34f+.10f*(flick-.82f)/.36f);
                                     }else{
-                                        spot(x+.5f,y+.5f,(2.05f+lvl*.14f)*flick,0xff7626,.34f+.08f*(flick-.82f)/.36f);
-                                        spot(x+.5f,y+.48f,.95f,0xffb84a,.20f+.08f*(flick-.82f)/.36f);
+                                        spot(x+.5f,y+.5f,u*((2.05f+lvl*.14f)*flick),0xff7626,.34f+.08f*(flick-.82f)/.36f);
+                                        spot(x+.5f,y+.5f,u*.95f,0xffb84a,.20f+.08f*(flick-.82f)/.36f);
                                     }
                                 }
                                 case Sites.SHRINE -> {
-                                    spot(x+.5f,y+.5f,2.25f+.25f*breathe+(act==2?.45f:0f),0xa66eff,.24f+.10f*breathe+(act==2?.12f:0f));
-                                    haloRing(x+.5f,y+.5f,1.2f+.12f*breathe,0xc996ff,.20f+.12f*breathe);
-                                    spot(x+.5f,y+.48f,.85f,0xffe190,.20f+.08f*breathe);
+                                    spot(x+.5f,y+.5f,u*(2.25f+.25f*breathe+(act==2?.45f:0f)),0xa66eff,.24f+.10f*breathe+(act==2?.12f:0f));
+                                    haloRing(x+.5f,y+.5f,u*(1.2f+.12f*breathe),0xc996ff,.20f+.12f*breathe);
+                                    spot(x+.5f,y+.5f,u*.85f,0xffe190,.20f+.08f*breathe);
                                 }
                                 case Sites.HOME -> {
-                                    if(act==2)spot(x+.5f,y+.52f,1.65f*flick,0xff9642,.26f+.08f*(flick-.82f)/.36f);
-                                    else spot(x+.5f,y+.52f,1.25f,0xe08036,.14f+.04f*breathe);
+                                    if(act==2)spot(x+.5f,y+.5f,u*1.65f*flick,0xff9642,.26f+.08f*(flick-.82f)/.36f);
+                                    else spot(x+.5f,y+.5f,u*1.25f,0xe08036,.14f+.04f*breathe);
                                 }
                                 case Sites.STILL -> {
                                     int col=sites.product[i]==ITEM_FUEL?0xff9a38:0x5cd8a2;
-                                    spot(x+.5f,y+.5f,1.5f*flick,col,act==2?.30f:.18f);
+                                    spot(x+.5f,y+.5f,u*1.5f*flick,col,act==2?.30f:.18f);
                                 }
-                                case Sites.WORKSHOP, Sites.WEAVER, Sites.SMITHY, Sites.ARMORY -> spot(x+.5f,y+.5f,1.45f*flick,0xffa04a,act==2?.28f:.15f);
+                                case Sites.WORKSHOP, Sites.WEAVER, Sites.SMITHY, Sites.ARMORY -> spot(x+.5f,y+.5f,u*1.45f*flick,0xffa04a,act==2?.28f:.15f);
                             }
                         }
-                        if(kind==Sites.FOUNDRY && mode==1)spot(x+.5f,y+.5f,6,TINT[1],act>0?.85f:.28f);
-                        if(mode==3 && stuck)spot(x+.5f,y+.5f,5,TINT[3],1);
+                        if(kind==Sites.FOUNDRY && mode==1)spot(x+.5f,y+.5f,u*6,TINT[1],act>0?.85f:.28f);
+                        if(mode==3 && stuck)spot(x+.5f,y+.5f,u*5,TINT[3],1);
                         if(mode==4 && Sites.works(kind) && !sites.paused[i] && !stuck && hasCrafters)
-                            spot(x+.5f,y+.5f,4,TINT[4],.75f);
+                            spot(x+.5f,y+.5f,u*4,TINT[4],.75f);
                     }
                 }
                 case RK_FAUNA -> {
@@ -1303,81 +1348,48 @@ class Playfield extends ApplicationAdapter {
                     int x=rA[idx],y=rB[idx];
                     int i=g.mines.getMineSlotAt(x,y);
                     if(i>=0 && !g.mines.isMineBuilt(i)){
+                        int percent=g.mines.buildProgressPercent(i);
                         unit(art.cave,x+.5f,y+.5f,1.6f);
-                        drawScaffoldBody(art.mineStages,x+.5f,y+.35f,1.5f,x,y,g.mines.buildProgressPercent(i));
+                        drawBuilding(art.pitStages[BuildingArt.stage(percent)],x-1,y-3,Plot.SIDE,Plot.SOUTH,0xffffff,1f);
+                        drawScaffoldFrame(x-1,y-3,Plot.SIDE,percent);
                     } else if(i>=0){
                         byte act=mineActivity[i];
                         int lvl=g.mines.getMineLevel(i);
-                        float mScale=1.5f+(lvl-1)/2*.25f;
                         if(act==2){
                             float jx=(float)Math.sin(animTime*26f+i*3.1f)*1.5f;
                             float jy=(float)Math.cos(animTime*19f+i*2.3f)*0.9f;
-                            unitAnim(art.mines[lvl],x+.5f,y+.35f,mScale,1f,1f,jx,jy,0xffd2cc,1f);
+                            drawBuilding(art.pits[lvl],x-1,y-3,Plot.SIDE,Plot.SOUTH,1f,jx,jy,0xffd2cc,1f);
                             float pGlow=.5f+.5f*(float)Math.sin(animTime*6.2f+i*1.7f);
-                            spot(x+.5f,y+.48f,.65f,0xff4638,.36f+.24f*pGlow);
+                            spot(x+1f,y+.2f,1.5f,0xff4638,.36f+.24f*pGlow);
                         }else if(act==1){
                             float beat=(float)Math.sin(workAnimTime*7.5f+i*2.1f);
                             float rumble=(beat>.72f)?(float)Math.sin(workAnimTime*36f+i)*.8f:0f;
-                            float br=1f+.015f*(float)Math.sin(workAnimTime*3.2f+i);
-                            unitAnim(art.mines[lvl],x+.5f,y+.35f,mScale,br,br,rumble,0f,0xffffff,1f);
+                            drawBuilding(art.pits[lvl],x-1,y-3,Plot.SIDE,Plot.SOUTH,1f,rumble,0f,0xffffff,1f);
                             float flick=fireFlicker(animTime,i*17+3);
-                            spot(x+.5f,y+.48f,.45f,0xffc966,.28f+.14f*(flick-.82f)/.36f);
+                            spot(x+1f,y+.2f,1.2f,0xffc966,.28f+.14f*(flick-.82f)/.36f);
                         }else{
-                            unitAnim(art.mines[lvl],x+.5f,y+.35f,mScale,1f,1f,0f,0f,0xc8d0dc,1f);
+                            drawBuilding(art.pits[lvl],x-1,y-3,Plot.SIDE,Plot.SOUTH,0xc8d0dc,1f);
                         }
                     } else {
                         unit(art.cave,x+.5f,y+.5f,1.6f);
                     }
                 }
                 case RK_SITE -> {
-                    int i=rA[idx],x=sites.x[i],y=sites.y[i],kind=sites.type[i];
-                    if(kind==Sites.BARN){
-                        int lvl=Math.clamp(sites.level[i],1,3);
-                        if(sites.built[i])unitAnim(art.barn[lvl],x+1f,y-1.6f,BARN_SCALE,1f,1f,0f,0f,siteActivity[i]>0?0xffffff:0xd4dae4,1f);
-                        else drawScaffoldBody(art.barnStages,x+1f,y-1.6f,BARN_SCALE,x,y,sites.buildProgressPercent(g,i));
-                        break;
-                    }
+                    int i=rA[idx],kind=sites.type[i],x0=sites.left(i),y0=sites.top(i),side=sites.side[i],dir=sites.dir[i];
+                    int percent=sites.buildProgressPercent(g,i),stage=BuildingArt.stage(percent);
+                    byte act=siteActivity[i];
                     if(kind==Sites.WALL){
-                        drawWall(x,y,sites.isWall(x,y-1),sites.isWall(x,y+1),sites.isWall(x-1,y),sites.isWall(x+1,y),sites.built[i]?0xffffff:0x9db4ff,sites.built[i]?1f:.45f);
+                        drawWall(x0,y0,sites.isWall(x0,y0-1),sites.isWall(x0,y0+1),sites.isWall(x0-1,y0),sites.isWall(x0+1,y0),sites.built[i]?0xffffff:0x9db4ff,sites.built[i]?1f:.45f);
                         break;
                     }
-                    if(!sites.built[i])drawScaffoldBody(art.siteStages[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,x,y,sites.buildProgressPercent(g,i));
+                    if(kind==Sites.BARN)drawBarn(sites.built[i]?art.barns[Math.clamp(sites.level[i],1,3)]:art.barnStages[stage],x0,y0,side,dir,!sites.built[i] || act>0?0xffffff:0xd4dae4);
+                    else if(!sites.built[i])drawBuilding(art.siteStages[kind][stage],x0,y0,side,dir,0xffffff,1f);
                     else {
-                        byte act=siteActivity[i];
-                        if(act==0){
-                            boolean halted=sites.paused[i] || sites.noFuel[i] || sites.slag[i]>=slagLimit;
-                            unitAnim(art.sites[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,1f,1f,0f,0f,halted?0xb4bcc8:0xd4dae4,1f);
-                        }else{
-                            float phase=i*1.93f;
-                            float flick=fireFlicker(animTime,i*31+7);
-                            unitAnim(art.sites[kind],x+.5f,y+SITE_OFFSET_Y,SITE_SCALE,1f,1f,0f,0f,0xffffff,1f);
-                            drawLivingParts(kind,x,y,act,i);
-                            switch(kind){
-                                case Sites.FOUNDRY -> {
-                                    spot(x+.5f,y+.56f,(act==2?.52f:.42f),0xff9a32,.28f+.14f*(flick-.82f)/.36f);
-                                    spot(x+.5f,y+.56f,(act==2?.28f:.22f),0xffe07d,.30f+.16f*(flick-.82f)/.36f);
-                                }
-                                case Sites.CUTTER -> {
-                                    if(act==2){
-                                        float cyc=(workAnimTime*1.8f+phase)%1f;
-                                        if(cyc<.14f)spot(x+.5f,y+.52f,.32f,0xffe49c,(1f-cyc/.14f)*.55f);
-                                    }
-                                }
-                                case Sites.STILL -> {
-                                    int col=sites.product[i]==ITEM_FUEL?0xffa042:0x66e8b2;
-                                    spot(x+.5f,y+.52f,.38f,col,act==2?.34f:.22f);
-                                }
-                                case Sites.SHRINE -> {
-                                    float br=.5f+.5f*(float)Math.sin(animTime*2.4f+phase);
-                                    spot(x+.5f,y+.22f,.42f,act==2?0xddb0ff:0xc89aff,.24f+.16f*br);
-                                }
-                                case Sites.HOME -> {
-                                    if(act==2)spot(x+.5f,y+.55f,.36f,0xffb454,.30f+.14f*(flick-.82f)/.36f);
-                                    else spot(x+.5f,y+.55f,.32f,0xe89242,.20f+.06f*(flick-.82f)/.36f);
-                                }
-                            }
-                        }
+                        boolean halted=sites.paused[i] || sites.noFuel[i] || sites.slag[i]>=slagLimit;
+                        drawBuilding(art.buildings[kind],x0,y0,side,dir,act>0?0xffffff:halted?0xb4bcc8:0xd4dae4,1f);
+                        if(act>0)drawLivingParts(sites,i,act);
                     }
+                    if(!sites.built[i])drawScaffoldFrame(x0,y0,side,percent);
                 }
                 case RK_FENCE -> {
                     int i=rA[idx];
@@ -1385,12 +1397,13 @@ class Playfield extends ApplicationAdapter {
                     if(rB[idx]==1){
                         Gardens f=g.gardens;
                         for(int part=0;part<f.w[i];part++)drawFence(part==f.w[i]/2?art.gate:art.fence,f.x[i]+part,f.y[i]+f.h[i]+.1f,GARDEN_FENCE);
-                    }else for(int part=-1;part<=2;part++)drawFence(part==0?art.gate:art.fence,sites.x[i]+part,sites.y[i]+1f,1f);
+                    }else drawPenFront(sites.left(i),sites.top(i),sites.side[i],sites.dir[i]);
                 }
                 case RK_STORAGE -> {
-                    int i=rA[idx],sxPos=g.store.getStorageWorldX(i),syPos=g.store.getStorageWorldY(i);
-                    if(!g.store.isStorageBuilt(i))drawScaffoldBody(art.storeStages,sxPos+.5f,syPos+STORAGE_OFFSET_Y,STORAGE_SCALE,sxPos,syPos,g.store.buildProgressPercent(i));
-                    else unit(art.stores[g.store.getStorageLevel(i)],sxPos+.5f,syPos+STORAGE_OFFSET_Y,STORAGE_SCALE);
+                    int i=rA[idx],x0=g.store.getLeft(i),y0=g.store.getTop(i),side=g.store.getSide(i),percent=g.store.buildProgressPercent(i);
+                    boolean ready=g.store.isStorageBuilt(i);
+                    drawBuilding(ready?art.depots[g.store.getStorageLevel(i)]:art.depotStages[BuildingArt.stage(percent)],x0,y0,side,g.store.getDir(i),0xffffff,1f);
+                    if(!ready)drawScaffoldFrame(x0,y0,side,percent);
                 }
                 case RK_ALTAR -> {
                     unit(art.altar,32.5f,31.05f,4);
@@ -1459,36 +1472,39 @@ class Playfield extends ApplicationAdapter {
                     int i=g.mines.getMineSlotAt(x,y);
                     boolean mine=i>=0;
                     boolean mineBuilt=mine && g.mines.isMineBuilt(i);
+                    float head=roof(y-3,Plot.SIDE);
                     if(mine && !mineBuilt){
-                        drawScaffoldTag(x,y,g.mines.buildProgressPercent(i));
+                        drawScaffoldTag(x+1f,head,g.mines.buildProgressPercent(i));
                     } else if(mine){
-                        if(tile>18)tag(t("map.maden"),sx(x+.5f),sy(y-.6f)-18,GOLD);
+                        if(tile>18)tag(t("map.maden"),sx(x+1f),sy(head)-18,GOLD);
                         else box(sx(x+.5f)-3,sy(y+.5f)-3,7,7,GOLD);
                     } else {
                         if(tile>18)tag(t("map.magara"),sx(x+.5f),sy(y-.6f)-18,TEXT);
                         else box(sx(x+.5f)-3,sy(y+.5f)-3,7,7,GOLD);
                     }
-                    if(mineBuilt && g.hazard[i]!=0) tag(Game.HAZARDS[g.hazard[i]],sx(x+.5f),sy(y+1.4f),RED);
+                    if(mineBuilt && g.hazard[i]!=0) tag(Game.HAZARDS[g.hazard[i]],sx(x+1f),sy(y+1.2f),RED);
                 }
                 case RK_SITE -> {
                     int i=rA[idx],x=sites.x[i],y=sites.y[i],kind=sites.type[i];
-                    damageBar(x,y,kind==Sites.BARN?-3f:-.45f);
+                    float mid=sites.centerX(i),head=kind==Sites.WALL?y-.45f:kind==Sites.BARN?sites.top(i)-.1f*sites.side[i]:roof(sites.top(i),sites.side[i]);
+                    damageBar(x,y,mid,head);
                     if(kind==Sites.WALL)break;
-                    if(kind==Sites.TOWER && sites.built[i] && sites.inA[i]==0 && g.store.getTotalStoredAcrossAll(ITEM_CIDA)==0)tag(t("map.cidaYok"),sx(x+.5f),sy(y)-34,RED);
+                    if(kind==Sites.TOWER && sites.built[i] && sites.inA[i]==0 && g.store.getTotalStoredAcrossAll(ITEM_CIDA)==0)tag(t("map.cidaYok"),sx(mid),sy(head)-34,RED);
                     if(!sites.built[i]){
-                        drawScaffoldTag(x,y,sites.buildProgressPercent(g,i));
+                        drawScaffoldTag(mid,head,sites.buildProgressPercent(g,i));
                     } else {
                         boolean stuck=sites.slag[i]>=Sites.slagLimit(g);
-                        if(stuck || sites.paused[i])tag(stuck?t("map.curuf"):t("map.ii"),sx(x+.5f),sy(y)-20,RED);
-                        else if(kind==Sites.BARN && siteActivity[i]>0 && sites.getFeed(i)==0)tag(t("map.yemYok"),sx(x+1f),sy(y-3.2f)-18,RED);
-                        else if(kind==Sites.FOUNDRY && sites.noFuel[i])tag(t("map.yakit"),sx(x+.5f),sy(y)-20,GOLD);
+                        if(stuck || sites.paused[i])tag(stuck?t("map.curuf"):t("map.ii"),sx(mid),sy(head)-20,RED);
+                        else if(kind==Sites.BARN && siteActivity[i]>0 && sites.getFeed(i)==0)tag(t("map.yemYok"),sx(mid),sy(head)-18,RED);
+                        else if(kind==Sites.FOUNDRY && sites.noFuel[i])tag(t("map.yakit"),sx(mid),sy(head)-20,GOLD);
                     }
                 }
                 case RK_STORAGE -> {
-                    int i=rA[idx],sxPos=g.store.getStorageWorldX(i),syPos=g.store.getStorageWorldY(i);
-                    damageBar(sxPos,syPos,-.55f);
-                    if(!g.store.isStorageBuilt(i))drawScaffoldTag(sxPos,syPos,g.store.buildProgressPercent(i));
-                    else if(tile>20)tag(t("map.depoS2", g.store.getStorageLevel(i)),sx(sxPos+.5f),sy(syPos-.4f)-19,BLUE);
+                    int i=rA[idx];
+                    float mid=g.store.getLeft(i)+g.store.getSide(i)*.5f,head=roof(g.store.getTop(i),g.store.getSide(i));
+                    damageBar(g.store.getStorageWorldX(i),g.store.getStorageWorldY(i),mid,head);
+                    if(!g.store.isStorageBuilt(i))drawScaffoldTag(mid,head,g.store.buildProgressPercent(i));
+                    else if(tile>20)tag(t("map.depoS2", g.store.getStorageLevel(i)),sx(mid),sy(head)-19,BLUE);
                 }
                 case RK_MONSTER -> {
                     int i=rA[idx],type=g.siege.typeOf(i);
@@ -1548,30 +1564,13 @@ class Playfield extends ApplicationAdapter {
         vfx.renderParticles(this);
         vfx.renderFloats(this);
         int fpx=sx(tx),fpy=sy(ty),ftw=sx(tx+1)-fpx,fth=sy(ty+1)-fpy;
-        if(placing==PLACE_STORAGE){
-            unit(art.stores[1],tx+.5f,ty+STORAGE_OFFSET_Y,STORAGE_SCALE);
-            frame(fpx,fpy,ftw,fth,g.store.canBuildStorage(g,tx,ty)?MINT:RED);
-        } else if(placing==PLACE_GARDEN) {
+        if(placing==PLACE_GARDEN) {
             int gx=gardenDrag?gardenLeft():tx,gy=gardenDrag?gardenTop():ty,gw=gardenDrag?gardenWide():1,gh=gardenDrag?gardenHigh():1;
             int x0=sx(gx),y0=sy(gy),bw=sx(gx+gw)-x0,bh=sy(gy+gh)-y0;
             int color=gardenDrag?(g.gardens.valid(g,gx,gy,gw,gh)?MINT:RED):MINT;
             fill(x0,y0,bw,bh,color,.22f);
             frame(x0,y0,bw,bh,color);
             if(gardenDrag)tag(gw+" × "+gh,x0+bw/2,y0+bh/2-10,color);
-        } else if(placing==Sites.BARN) {
-            int gy=ty+1,x0=sx(tx-1),y0=sy(gy-3);
-            drawPen(tx,gy);
-            unit(art.barn[1],tx+1f,gy-1.6f,BARN_SCALE);
-            for(int k=-1;k<=2;k++)drawFence(k==0?art.gate:art.fence,tx+k,gy+1f,1f);
-            // Önizleme alttaki kaynağı örtmesin: engel olan kareler kırmızı, üstündeki kaynak görünür
-            for(int j=-4;j<=1;j++)for(int i=-1;i<=2;i++){
-                if(!g.sites.barnBlocked(g,tx,gy,i,j))continue;
-                int qx=sx(tx+i),qy=sy(gy+j);
-                fill(qx,qy,sx(tx+i+1)-qx,sy(gy+j+1)-qy,RED,.45f);
-                byte k=world.getSurfaceResourceTypeAt(tx+i,gy+j);
-                if(k!=0)unit(art.goods[k],tx+i+.5f,gy+j+.5f,.73f);
-            }
-            frame(x0,y0,sx(tx+3)-x0,sy(gy+1)-y0,g.sites.valid(g,placing,tx,gy)?MINT:RED);
         } else if(placing==Sites.WALL) {
             int[] line=wallDrag?Sites.wallLine(wallX,wallY,tx,ty):new int[]{tx,ty};
             for(int k=0;k<line.length;k+=2){
@@ -1582,14 +1581,43 @@ class Playfield extends ApplicationAdapter {
             }
             if(wallDrag)tag(t("map.surUzunlugu",line.length/2,line.length/2*g.siteBuildCost(Sites.WALL)),mx,my-34,GOLD);
         } else if(placing>=0) {
-            if(placing==Sites.TOWER){
-                float r=Siege.TOWER_RANGE;
-                sprite(art.mysticRing,sx(tx+.5f-r*1.35f),sy(ty+.5f-r*1.35f),2.7f*r*tile,2.7f*r*tile,MINT,.35f);
-            }
-            unit(art.sites[placing],tx+.5f,ty+SITE_OFFSET_Y,SITE_SCALE);
-            frame(fpx,fpy,ftw,fth,g.sites.valid(g,placing,tx,ty)?MINT:RED);
+            drawPlacement(placing);
         } else if(gardenOpen<0 && tile>18 && mx>0 && my>0 && g.mines.getMineSlotAt(tx,ty)<0)frame(fpx,fpy,ftw,fth,TEXT);
         if(placing<0)drawGrips();
+    }
+
+    /** Kurulacak yapının önizlemesi: engel olan kareler kırmızı, kapının önü altın çerçevelidir. */
+    private void drawPlacement(int placing){
+        int side=placeSide(placing),x=placeX(side),y=placeY(side),x0=Plot.left(x,side,placeDir),y0=Plot.top(y,side,placeDir);
+        boolean depot=placing==PLACE_STORAGE,ok=depot?g.store.canBuildStorage(g,x,y,placeDir):g.sites.valid(g,placing,x,y,placeDir);
+        if(placing==Sites.TOWER){
+            float r=Siege.TOWER_RANGE;
+            sprite(art.mysticRing,sx(x0+side*.5f-r*1.35f),sy(y0+side*.5f-r*1.35f),2.7f*r*tile,2.7f*r*tile,MINT,.35f);
+        }
+        drawDoorstep(x,y,placeDir);
+        if(placing==Sites.BARN){
+            drawPen(x0,y0,side,placeDir);
+            drawBarn(art.barns[1],x0,y0,side,placeDir,0xffffff);
+            drawPenFront(x0,y0,side,placeDir);
+        }else drawBuilding(depot?art.depots[1]:art.buildings[placing],x0,y0,side,placeDir,0xffffff,.88f);
+        int behind=placing==Sites.BARN?1:0,fx=x+Plot.dx(placeDir),fy=y+Plot.dy(placeDir);
+        for(int wy=y0-behind;wy<y0+side;wy++)for(int wx=x0;wx<x0+side;wx++)
+            if(wy<y0?g.world.getSurfaceResourceTypeAt(wx,wy)!=0:g.sites.blocked(g,wx,wy))markBlocked(wx,wy);
+        if(!Plot.frontOpen(g,x,y,placeDir))markBlocked(fx,fy);
+        frame(sx(x0),sy(y0),sx(x0+side)-sx(x0),sy(y0+side)-sy(y0),ok?MINT:RED);
+        frame(sx(fx),sy(fy),sx(fx+1)-sx(fx),sy(fy+1)-sy(fy),ok?GOLD:RED);
+    }
+    /** Önizleme alttaki kaynağı örtmesin: engel olan kare kırmızı, üstündeki kaynak görünür. */
+    private void markBlocked(int wx,int wy){
+        fill(sx(wx),sy(wy),sx(wx+1)-sx(wx),sy(wy+1)-sy(wy),RED,.45f);
+        byte k=g.world.getSurfaceResourceTypeAt(wx,wy);
+        if(k!=0)unit(art.goods[k],wx+.5f,wy+.5f,.73f);
+    }
+
+    /** Büyük konutta uyuyan Yugg içeridedir; kapının önünde üst üste yatmaz. */
+    private static boolean indoors(Sites s,float x,float y){
+        int i=s.at((int)Math.floor(x),(int)Math.floor(y));
+        return i>=0 && s.side[i]>1 && s.type[i]==Sites.HOME;
     }
 
     private void renderDarkClouds(WorldGrid world,int left,int top,int endX,int endY){

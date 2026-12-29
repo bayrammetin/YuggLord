@@ -176,8 +176,10 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **10.2 — Lord Bonusları:** Her sunu Korhan'da askerleri, Taşata'da yapıları, Morya'da yiyeceği güçlendirir. Kan Mucizesi kaldırıldı.
 - [x] **10.3 — Ansiklopedi:** E tuşuyla açılır; altı bölüm, sayılar oyunun tablolarından gelir.
 - [x] **10.4 — Askeri Yapıların Ayrımı:** Zırhhane bakır kubbeli yuvarlak bir taş yapı oldu; silahhane açık ocaklı, arduvaz çatılı kaldı.
+- [x] **10.5 — Büyük Yapılar ve Kapılar:** Yapılar, depolar ve madenler 4 × 4, ahırlar 8 × 8 kare. R tuşu yerleştirirken döndürür; her yapının boş tutulan bir kapı önü var. Yeni ön, yan ve arka çizimler.
 
 ### Sonraki sürüm için düşünülenler
+- **Patika yollar ve raylı vagonlar:** Yol ve ray, yapıların kapı önü karelerine (`Plot`) bağlanacak.
 - **Üsse baskın yapan yeni canlılar:** Rakip koloni yerine düşünülüyor; kapsamı henüz kararlaştırılmadı.
 
 ---

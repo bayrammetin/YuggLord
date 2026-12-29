@@ -515,9 +515,9 @@ final class VfxSystem {
         for (int i = 0; i < sites.size; i++) {
             int kind = sites.type[i], act = siteActivity[i];
             if (!sites.built[i] || act == 0 || BuildingArt.VENTS[kind] == null) continue;
-            int x = sites.x[i], y = sites.y[i];
-            if (x < minX || x > maxX || y < minY || y > maxY) continue;
-            float cx = x + Playfield.ventX(kind), cy = y + Playfield.ventY(kind);
+            float[] vent = BuildingArt.VENTS[kind][BuildingArt.view(sites.dir[i])];
+            float cx = Playfield.partX(sites, i, vent[0]), cy = Playfield.partY(sites, i, vent[1]);
+            if (cx < minX || cx > maxX + 1 || cy < minY || cy > maxY + 1) continue;
             if (kind == Sites.HOME) { // Ocak dumanı; içeride uyuyan varsa daha gür
                 if (rand01() < (act == 2 ? 0.42f : 0.20f)) {
                     spawn(cx + range(-0.03f, 0.03f), cy, range(0.05f, 0.18f), range(-0.48f, -0.30f), -0.05f,
@@ -605,7 +605,7 @@ final class VfxSystem {
                 }
                 for (int v = 0; v < ch.getRichVeinCount(); v++) {
                     int cell = ch.getRichVeinTileIndex(v);
-                    if (cell < 0 || ch.surfaceResourceAmounts[cell] <= 0) continue;
+                    if (cell < 0 || ch.surfaceResourceAmounts[cell] <= 0 || ch.isSurfaceBuried(cell)) continue;
                     int vx = (cxPos << CHUNK_SHIFT) | (cell & CHUNK_MASK);
                     int vy = (cyPos << CHUNK_SHIFT) | (cell >> CHUNK_SHIFT);
                     if (vx >= minX && vx <= maxX && vy >= minY && vy <= maxY && rand01() < 0.32f) {

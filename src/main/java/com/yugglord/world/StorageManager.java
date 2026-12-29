@@ -37,6 +37,9 @@ public final class StorageManager implements java.io.Serializable {
     /** Şantiye açılırken geçerli olan birim bedel; sonradan seçilen lütuf iadeyi değiştirmesin diye saklanır (0: eski kayıt). */
     private short[] paidCost = new short[MAX_STORAGE_BUILDINGS];
 
+    /** worldX, worldY kapı karesidir (Plot). Eski kayıttaki tek karelik depoda side 1 kalabilir. */
+    private byte[] side = new byte[MAX_STORAGE_BUILDINGS], dir = new byte[MAX_STORAGE_BUILDINGS];
+
     // Düzleştirilmiş 1D stok dizisi: [slot * MAX_ITEM_TYPES + itemType]
     private int[] inventory = new int[MAX_STORAGE_BUILDINGS * MAX_ITEM_TYPES];
     private int[] tempTransfer = new int[MAX_ITEM_TYPES];
@@ -85,6 +88,11 @@ public final class StorageManager implements java.io.Serializable {
             flowTotalTicks = Math.max(0, Math.min(FLOW_WINDOW_TICKS, flowTotalTicks));
         }
         if (paidCost == null || paidCost.length != MAX_STORAGE_BUILDINGS) paidCost = new short[MAX_STORAGE_BUILDINGS];
+        if (side == null || dir == null) { // v0.8 kaydı: depolar tek kare
+            side = new byte[MAX_STORAGE_BUILDINGS];
+            dir = new byte[MAX_STORAGE_BUILDINGS];
+            java.util.Arrays.fill(side, (byte) 1);
+        }
         if (caravanOff == null || caravanOff.length != MAX_STORAGE_BUILDINGS) caravanOff = new boolean[MAX_STORAGE_BUILDINGS];
         if (closedItems == null || closedItems.length != MAX_STORAGE_BUILDINGS) closedItems = new long[MAX_STORAGE_BUILDINGS];
         suppressFlowTracking = false;
@@ -368,28 +376,25 @@ public final class StorageManager implements java.io.Serializable {
         return currentLevel * 20;
     }
 
-    public boolean canBuildStorage(Game g, int wx, int wy) {
-        return storageCount < MAX_STORAGE_BUILDINGS
-                && !(Math.abs(wx - 32) <= 1 && wy >= 29 && wy <= 32)
-                && g.world.getTerrainAt(wx, wy) != TERRAIN_VOID
-                && !g.world.hasFlagAt(wx, wy, FLAG_HAS_BUILDING)
-                && !g.world.hasFlagAt(wx, wy, FLAG_CAVE_ENTRANCE)
-                && !g.world.hasFlagAt(wx, wy, FLAG_CENTRAL_ALTAR)
-                && !g.world.hasFlagAt(wx, wy, FLAG_ANCIENT_RUIN)
-                && !g.world.hasFlagAt(wx, wy, FLAG_FAUNA_LAIR) && !g.world.hasFlagAt(wx, wy, FLAG_RESERVED) && !g.sites.isGateFront(wx, wy)
-                && !g.fauna.isBuildingBlockedByLair(wx, wy)
-                && g.world.getSurfaceResourceTypeAt(wx, wy) == RESOURCE_NONE;
+    public boolean canBuildStorage(Game g, int wx, int wy) { return canBuildStorage(g, wx, wy, Plot.SOUTH); }
+
+    /** Kapısı wx, wy karesinde olup facing yönüne bakan depo kurulabilir mi? */
+    public boolean canBuildStorage(Game g, int wx, int wy, int facing) {
+        return storageCount < MAX_STORAGE_BUILDINGS && Plot.fits(g, wx, wy, Plot.SIDE, facing);
     }
 
-    public int buildStorage(Game g, int wx, int wy) {
-        if (!canBuildStorage(g, wx, wy)) {
+    public int buildStorage(Game g, int wx, int wy) { return buildStorage(g, wx, wy, Plot.SOUTH); }
+
+    public int buildStorage(Game g, int wx, int wy, int facing) {
+        if (!canBuildStorage(g, wx, wy, facing)) {
             return -1;
         }
         int cost = getEffectiveBuildCost();
         if (!g.canAffordBlueprint(cost, cost)) {
             return -1;
         }
-        int slot = addStorageBuilding(g.world, wx, wy);
+        int slot = addStorageBuilding(g.world, wx, wy, facing);
+        settle(g, slot);
         built[slot] = false;
         marbleNeed[slot] = (short) cost;
         basaltNeed[slot] = (short) cost;
@@ -437,27 +442,27 @@ public final class StorageManager implements java.io.Serializable {
      *
      * @return Oluşturulan deponun slot indeksi (0..storageCount-1)
      */
-    public int addStorageBuilding(WorldGrid world, int wx, int wy) {
+    public int addStorageBuilding(WorldGrid world, int wx, int wy) { return addStorageBuilding(world, wx, wy, Plot.SOUTH); }
+
+    public int addStorageBuilding(WorldGrid world, int wx, int wy, int facing) {
         if (storageCount >= MAX_STORAGE_BUILDINGS) {
             throw new IllegalStateException("Maksimum depo binasi sinirina ulasildi: " + MAX_STORAGE_BUILDINGS);
         }
-        int cx = WorldGrid.toChunkCoord(wx);
-        int cy = WorldGrid.toChunkCoord(wy);
-        int lx = WorldGrid.toLocalCoord(wx);
-        int ly = WorldGrid.toLocalCoord(wy);
-
-        Chunk chunk = world.getChunk(cx, cy);
-        if (chunk == null) {
-            throw new IllegalArgumentException("Kara bulutlu (kilitli) Chunk uzerine Depo insa edilemez!");
-        }
-        if (chunk.hasFlag(lx, ly, FLAG_HAS_BUILDING) || chunk.hasFlag(lx, ly, FLAG_CENTRAL_ALTAR)
-                || chunk.hasFlag(lx, ly, FLAG_CAVE_ENTRANCE)) {
-            throw new IllegalArgumentException("Bu karede zaten baska bir yapi veya magara bulunuyor!");
+        int left = Plot.left(wx, Plot.SIDE, facing), top = Plot.top(wy, Plot.SIDE, facing);
+        for (int y = top; y < top + Plot.SIDE; y++) for (int x = left; x < left + Plot.SIDE; x++) {
+            if (world.getChunk(WorldGrid.toChunkCoord(x), WorldGrid.toChunkCoord(y)) == null) {
+                throw new IllegalArgumentException("Kara bulutlu (kilitli) Chunk uzerine Depo insa edilemez!");
+            }
+            if (world.hasFlagAt(x, y, (byte) (FLAG_HAS_BUILDING | FLAG_CENTRAL_ALTAR | FLAG_CAVE_ENTRANCE))) {
+                throw new IllegalArgumentException("Bu karede zaten baska bir yapi veya magara bulunuyor!");
+            }
         }
 
         int slot = storageCount++;
         worldX[slot] = wx;
         worldY[slot] = wy;
+        side[slot] = Plot.SIDE;
+        dir[slot] = (byte) facing;
         levels[slot] = STORAGE_MIN_LEVEL;
         totalStored[slot] = 0;
         built[slot] = true;
@@ -467,10 +472,53 @@ public final class StorageManager implements java.io.Serializable {
         closedItems[slot] = 0;
         caravanOff[slot] = false;
 
-        chunk.setSurfaceResource(lx, ly, RESOURCE_NONE, (short) 0);
-        chunk.setBuildingEntity(lx, ly, STORAGE_ENTITY_ID_BASE + slot);
-        chunk.addFlag(lx, ly, FLAG_STORAGE_BUILDING);
+        for (int y = top; y < top + Plot.SIDE; y++) for (int x = left; x < left + Plot.SIDE; x++) {
+            world.getChunk(WorldGrid.toChunkCoord(x), WorldGrid.toChunkCoord(y))
+                    .setSurfaceResource(WorldGrid.toLocalCoord(x), WorldGrid.toLocalCoord(y), RESOURCE_NONE, (short) 0);
+        }
+        mark(world, slot, STORAGE_ENTITY_ID_BASE + slot);
         return slot;
+    }
+
+    private void mark(WorldGrid world, int slot, int entity) {
+        Plot.mark(world, worldX[slot], worldY[slot], side[slot], dir[slot], entity, FLAG_STORAGE_BUILDING);
+    }
+
+    private void settle(Game g, int s) {
+        int left = getLeft(s), top = getTop(s);
+        for (int y = top; y < top + side[s]; y++) for (int x = left; x < left + side[s]; x++) g.siege.clearRubble(x, y);
+        g.army.clearPosts(g, left, top, side[s], getFrontX(s), getFrontY(s));
+    }
+
+    /** Eski kayıttaki tek karelik depoları çevresi boşsa büyütür (Sites.growOld gibi). */
+    int growOld(Game g) {
+        int grown = 0;
+        for (int s = 0; s < storageCount; s++) {
+            if (side[s] >= Plot.SIDE) continue;
+            mark(g.world, s, NO_ENTITY);
+            int facing = Plot.growDirection(g, worldX[s], worldY[s], Plot.SIDE);
+            if (facing >= 0) {
+                side[s] = Plot.SIDE;
+                dir[s] = (byte) facing;
+            }
+            mark(g.world, s, STORAGE_ENTITY_ID_BASE + s);
+            if (facing < 0) continue;
+            settle(g, s);
+            grown++;
+        }
+        return grown;
+    }
+
+    public int getSide(int slot) { return side[slot]; }
+    public byte getDir(int slot) { return dir[slot]; }
+    public int getFrontX(int slot) { return worldX[slot] + Plot.dx(dir[slot]); }
+    public int getFrontY(int slot) { return worldY[slot] + Plot.dy(dir[slot]); }
+    public int getLeft(int slot) { return Plot.left(worldX[slot], side[slot], dir[slot]); }
+    public int getTop(int slot) { return Plot.top(worldY[slot], side[slot], dir[slot]); }
+
+    boolean isFront(int wx, int wy) {
+        for (int s = 0; s < storageCount; s++) if (side[s] > 1 && getFrontX(s) == wx && getFrontY(s) == wy) return true;
+        return false;
     }
 
     /**
@@ -546,18 +594,14 @@ public final class StorageManager implements java.io.Serializable {
             inventory[baseIdx + k] = 0;
         }
 
-        Chunk chunk = g.world.getChunk(WorldGrid.toChunkCoord(wx), WorldGrid.toChunkCoord(wy));
-        if (chunk != null) {
-            int lx = WorldGrid.toLocalCoord(wx);
-            int ly = WorldGrid.toLocalCoord(wy);
-            chunk.removeFlag(lx, ly, FLAG_STORAGE_BUILDING);
-            chunk.setBuildingEntity(lx, ly, NO_ENTITY);
-        }
+        mark(g.world, slot, NO_ENTITY);
 
         int last = --storageCount;
         if (slot < last) {
             worldX[slot] = worldX[last];
             worldY[slot] = worldY[last];
+            side[slot] = side[last];
+            dir[slot] = dir[last];
             levels[slot] = levels[last];
             totalStored[slot] = totalStored[last];
             built[slot] = built[last];
@@ -572,11 +616,7 @@ public final class StorageManager implements java.io.Serializable {
                 inventory[baseIdx + k] = inventory[lastBase + k];
                 inventory[lastBase + k] = 0;
             }
-            Chunk movedChunk = g.world.getChunk(WorldGrid.toChunkCoord(worldX[slot]), WorldGrid.toChunkCoord(worldY[slot]));
-            if (movedChunk != null) {
-                movedChunk.setBuildingEntity(WorldGrid.toLocalCoord(worldX[slot]), WorldGrid.toLocalCoord(worldY[slot]),
-                        STORAGE_ENTITY_ID_BASE + slot);
-            }
+            mark(g.world, slot, STORAGE_ENTITY_ID_BASE + slot);
         }
         totalStored[last] = 0;
         built[last] = false;
@@ -804,7 +844,7 @@ public final class StorageManager implements java.io.Serializable {
 
     public int getStorageSlotAt(int wx, int wy) {
         for (int s = 0; s < storageCount; s++) {
-            if (worldX[s] == wx && worldY[s] == wy) {
+            if (Plot.covers(worldX[s], worldY[s], side[s], dir[s], wx, wy)) {
                 return s;
             }
         }

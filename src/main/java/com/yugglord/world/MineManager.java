@@ -286,7 +286,45 @@ public final class MineManager implements java.io.Serializable {
         }
 
         chunk.convertCaveToMineBuilding(foundCaveSlot, MINE_ENTITY_ID_BASE + mineSlot);
+        spread(world, mineSlot);
         return mineSlot;
+    }
+
+    /**
+     * Maden, kapısı mağara karesinde olup güneye bakan 4 × 4 yapıdır. Yeri seçilemediği için dolu kareleri atlar;
+     * altında kalan yüzey damarı gömülür ve maden yıkılınca geri gelir (Chunk.isSurfaceBuried).
+     */
+    private void spread(WorldGrid world, int m) {
+        int left = Plot.left(worldX[m], Plot.SIDE, Plot.SOUTH), top = Plot.top(worldY[m], Plot.SIDE, Plot.SOUTH);
+        for (int y = top; y < top + Plot.SIDE; y++) for (int x = left; x < left + Plot.SIDE; x++) {
+            byte terrain = world.getTerrainAt(x, y);
+            if (terrain == TERRAIN_VOID || terrain == TERRAIN_WATER || world.hasFlagAt(x, y, Plot.TAKEN)) continue;
+            Chunk c = world.getChunk(WorldGrid.toChunkCoord(x), WorldGrid.toChunkCoord(y));
+            int lx = WorldGrid.toLocalCoord(x), ly = WorldGrid.toLocalCoord(y);
+            c.setBuildingEntity(lx, ly, MINE_ENTITY_ID_BASE + m);
+        }
+    }
+
+    /** Madenin karelerindeki numarayı değiştirir; NO_ENTITY kareleri boşaltır. */
+    private void renumber(WorldGrid world, int x, int y, int from, int to) {
+        int left = Plot.left(x, Plot.SIDE, Plot.SOUTH), top = Plot.top(y, Plot.SIDE, Plot.SOUTH);
+        for (int wy = top; wy < top + Plot.SIDE; wy++) for (int wx = left; wx < left + Plot.SIDE; wx++) {
+            Chunk c = world.getChunk(WorldGrid.toChunkCoord(wx), WorldGrid.toChunkCoord(wy));
+            int lx = WorldGrid.toLocalCoord(wx), ly = WorldGrid.toLocalCoord(wy);
+            if (c != null && c.getBuildingEntity(lx, ly) == from) c.setBuildingEntity(lx, ly, to);
+        }
+    }
+
+    /** Eski kayıttaki tek karelik madenleri, başka bir yapının yolunu kapatmıyorsa büyütür. */
+    void growOld(Game g) {
+        for (int m = 0; m < mineCount; m++) {
+            int before = Plot.reachableDoors(g), id = MINE_ENTITY_ID_BASE + m;
+            spread(g.world, m);
+            if (Plot.reachableDoors(g) >= before) continue;
+            renumber(g.world, worldX[m], worldY[m], id, NO_ENTITY);
+            g.world.getChunk(WorldGrid.toChunkCoord(worldX[m]), WorldGrid.toChunkCoord(worldY[m]))
+                    .setBuildingEntity(WorldGrid.toLocalCoord(worldX[m]), WorldGrid.toLocalCoord(worldY[m]), id);
+        }
     }
 
     /**
@@ -320,10 +358,7 @@ public final class MineManager implements java.io.Serializable {
             }
         }
 
-        Chunk chunk = g.world.getChunk(WorldGrid.toChunkCoord(wx), WorldGrid.toChunkCoord(wy));
-        if (chunk != null) {
-            chunk.revertMineToCave(WorldGrid.toLocalCoord(wx), WorldGrid.toLocalCoord(wy));
-        }
+        renumber(g.world, wx, wy, MINE_ENTITY_ID_BASE + mineSlot, NO_ENTITY);
 
         mineCount = last;
         if (mineSlot < last) {
@@ -357,11 +392,7 @@ public final class MineManager implements java.io.Serializable {
                 internalReserves[lastResBase + k] = 0;
             }
 
-            Chunk movedChunk = g.world.getChunk(WorldGrid.toChunkCoord(worldX[mineSlot]), WorldGrid.toChunkCoord(worldY[mineSlot]));
-            if (movedChunk != null) {
-                movedChunk.setBuildingEntity(WorldGrid.toLocalCoord(worldX[mineSlot]), WorldGrid.toLocalCoord(worldY[mineSlot]),
-                        MINE_ENTITY_ID_BASE + mineSlot);
-            }
+            renumber(g.world, worldX[mineSlot], worldY[mineSlot], MINE_ENTITY_ID_BASE + last, MINE_ENTITY_ID_BASE + mineSlot);
         } else {
             totalReserveStored[last] = 0;
             int srcTunnelBase = last * MAX_TUNNELS_PER_MINE;
@@ -757,7 +788,7 @@ public final class MineManager implements java.io.Serializable {
 
     public int getMineSlotAt(int wx, int wy) {
         for (int m = 0; m < mineCount; m++) {
-            if (worldX[m] == wx && worldY[m] == wy) {
+            if (Plot.covers(worldX[m], worldY[m], Plot.SIDE, Plot.SOUTH, wx, wy)) {
                 return m;
             }
         }

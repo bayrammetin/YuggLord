@@ -111,7 +111,7 @@ Bütün sunuları, tarifleri, yapıları, hayvanları ve canavarları oyunun iç
    | Sakin mantar | Korkmuş Yugg'ı sakinleştirir |
 
    Kumaş, konutu ve ahırı yükseltir. Konutlar yatak sayısını, tapınaklar itaati artırır.
-6. **Hayvan yetiştir.** Mağara hayvanlarını 6 mantarla evcilleştir ve 4 × 4 karelik bir ahır kur (altında, arkasında ve kapısının önünde kaynak olmamalı); her ahır tek türe ayrılır. Bakıcı yem taşır: bir mantar iki posanın yerini tutar, ama posa bedavaya çıkar. Tok hayvanlar büyür ve ürer. Taş böceği sürüsü seçtiğin sayıya ulaşınca kesilir, iki damızlık kalır; et ve kitin verir. Kertenkele ahırı kervancılara yük hayvanı yetiştirir. Ahır büyüdükçe 6, 12 ve 18 hayvan alır.
+6. **Hayvan yetiştir.** Mağara hayvanlarını 6 mantarla evcilleştir ve 8 × 8 karelik bir ahır kur (altında, arkasında ve kapısının önünde kaynak olmamalı); her ahır tek türe ayrılır. Bakıcı yem taşır: bir mantar iki posanın yerini tutar, ama posa bedavaya çıkar. Tok hayvanlar büyür ve ürer. Taş böceği sürüsü seçtiğin sayıya ulaşınca kesilir, iki damızlık kalır; et ve kitin verir. Kertenkele ahırı kervancılara yük hayvanı yetiştirir. Ahır büyüdükçe 6, 12 ve 18 hayvan alır.
 7. **İri av.** Kaya boğası ve mağara ayısı evcilleşmez, yalnızca avlanır; çok et ve post verir. Avı birkaç seferde taşınır. Atölyede kitin ve posttan yapılan av takımı avı kısaltır ve avcıyı korur.
 8. **Atölye kur.** Külçe, blok ve iksirlerden gelişmiş ürün yapar:
 
@@ -172,6 +172,7 @@ Her sunu komşu bir bölgeyi açar ve **Lütuf / Teknoloji Kartı** kazandırır
 | H, G, L | Harita katmanını değiştir, ızgarayı aç/kapat, olay günlüğünü aç/kapat |
 | Boşluk, üst çubuk | Duraklat veya sürdür, 1× / 2× / 5× hız seç |
 | E, F1, F11, V | Ansiklopedi, rehber, teknik bilgi, ses |
+| R (yapı yerleştirirken) | Yapıyı döndür; altın kare kapının önünü gösterir ve boş kalır |
 | Sol tuşla sürükle, R | Alandaki askerleri seç, bütün orduyu seç (Shift seçime ekler) |
 | Sağ tık (asker seçiliyken) | Askerleri yürüt; canavara tıklarsan saldırt |
 | Sağ tık, Esc | Yerleştirmeyi iptal et veya paneli kapat. Panel kapalıyken Esc menüyü açar. |

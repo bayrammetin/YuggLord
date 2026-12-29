@@ -34,6 +34,31 @@ public class BuildingArtTest {
         return true;
     }
 
+    private static BufferedImage view(BufferedImage strip, int v) {
+        return strip.getSubimage(v * BuildingArt.CELL_W, 0, BuildingArt.CELL_W, BuildingArt.CELL_H);
+    }
+
+    /** Alt kenar taban çizgisinde olmalı, çizim yanlara tabandan çok taşmamalı. */
+    private static boolean standsOnPlot(BufferedImage image) {
+        int low = 0, left = image.getWidth(), right = 0;
+        for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++) if (image.getRGB(x, y) >>> 24 > 127) {
+            low = Math.max(low, y);
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+        }
+        return Math.abs(low + 1 - BuildingArt.PLOT_Y) <= 2 && left < BuildingArt.PLOT_X + 30 && right > BuildingArt.PLOT_X + BuildingArt.PLOT * 3 / 4;
+    }
+
+    /** Alevin gövdesindeki sıcak piksel sayısı. */
+    private static int glow(BufferedImage image, float[] fire, int red) {
+        int n = 0;
+        for (int y = (int) (fire[1] - fire[2] * .8f); y < fire[1]; y++) for (int x = (int) (fire[0] - fire[2] / 3); x <= fire[0] + fire[2] / 3; x++) {
+            int c = image.getRGB(x, y);
+            if ((c >> 16 & 255) > red && (c >> 16 & 255) > (c & 255) + 70) n++;
+        }
+        return n;
+    }
+
     public static void main(String[] args) throws Exception {
         int last = 0;
         for (int p = 0; p <= 100; p++) {
@@ -46,14 +71,19 @@ public class BuildingArtTest {
         String[] names = {"house", "temple", "smelter", "mason", "dump", null, "still", "workshop", "weaver", null, "smithy", "armory", "barracks", null, "tower", "storage_lvl1", "mine_lvl1"};
         for (String name : names) {
             if (name == null) continue; // Eski mantar bağı
-            BufferedImage full = load(name);
-            int before = 0;
-            for (int s = 0; s < BuildingArt.STAGES; s++) {
-                BufferedImage image = BuildingArt.construction(full, s, new int[0][]);
-                check(image.getWidth() == full.getWidth() && image.getHeight() == full.getHeight(), name + " boyutu değişmemeli");
-                int n = solid(image);
-                check(n > before * 1.1, name + " her aşamada büyümeli: " + before + " -> " + n);
-                before = n;
+            BufferedImage strip = load(name);
+            check(strip.getHeight() == BuildingArt.CELL_H && strip.getWidth() == BuildingArt.CELL_W * (name.startsWith("mine") ? 1 : BuildingArt.VIEWS), name + " karesi beklenen boyda olmalı");
+            for (int v = 0; v < strip.getWidth() / BuildingArt.CELL_W; v++) {
+                BufferedImage full = view(strip, v);
+                check(standsOnPlot(full), name + " " + v + ". görünümü tabanına oturmalı");
+                int before = 0;
+                for (int s = 0; s < BuildingArt.STAGES; s++) {
+                    BufferedImage image = BuildingArt.construction(full, s, new int[0][]);
+                    check(image.getWidth() == full.getWidth() && image.getHeight() == full.getHeight(), name + " boyutu değişmemeli");
+                    int n = solid(image);
+                    check(n > before * 1.1, name + " her aşamada büyümeli: " + before + " -> " + n);
+                    before = n;
+                }
             }
         }
 
@@ -68,26 +98,18 @@ public class BuildingArtTest {
 
         for (int t = 0; t < Sites.NAMES.length; t++) {
             if (names[t] == null) continue;
-            BufferedImage sprite = load(names[t]);
-            check(sprite.getWidth() == BuildingArt.SPRITE, names[t] + " konumları 80 piksele göre");
-            for (float[] fire : BuildingArt.FIRES[t]) {
-                int warm = 0;
-                for (int y = (int) fire[1] - 8; y < fire[1]; y++) for (int x = (int) (fire[0] - 3); x <= fire[0] + 3; x++) {
-                    int c = sprite.getRGB(x, y);
-                    if ((c >> 16 & 255) > 180 && (c >> 16 & 255) > (c & 255) + 70) warm++;
+            for (int v = 0; v < BuildingArt.VIEWS; v++) {
+                BufferedImage sprite = view(load(names[t]), v);
+                for (float[] fire : BuildingArt.FIRES[t][v]) {
+                    int warm = glow(sprite, fire, 150);
+                    check(warm >= 60, names[t] + " " + v + " alevi görseldeki ateşin üstünde olmalı: " + warm);
+                    int hot = glow(BuildingArt.construction(sprite, 2, BuildingArt.EMBERS[t][v]), fire, 200);
+                    check(hot <= 8, names[t] + " " + v + " bitmeden ocağı yanmamalı: " + hot);
                 }
-                check(warm >= 12, names[t] + " alevi görseldeki ateşin üstünde olmalı: " + warm);
+                if (BuildingArt.VENTS[t] == null) continue;
+                float[] vent = BuildingArt.VENTS[t][v];
+                check(sprite.getRGB((int) vent[0], (int) vent[1] + 4) >>> 24 > 127, names[t] + " " + v + " bacası yapının üstünde olmalı");
             }
-            for (float[] fire : BuildingArt.FIRES[t]) {
-                BufferedImage unfinished = BuildingArt.construction(sprite, 2, BuildingArt.EMBERS[t]);
-                int hot = 0;
-                for (int y = (int) fire[1] - 8; y < fire[1]; y++) for (int x = (int) (fire[0] - 3); x <= fire[0] + 3; x++) {
-                    if ((unfinished.getRGB(x, y) >> 16 & 255) > 200) hot++;
-                }
-                check(hot <= 8, names[t] + " bitmeden ocağı yanmamalı: " + hot);
-            }
-            float[] vent = BuildingArt.VENTS[t];
-            if (vent != null) check(sprite.getRGB((int) vent[0], (int) vent[1] + 2) >>> 24 > 127, names[t] + " bacası yapının üstünde olmalı");
         }
         System.out.println("BuildingArtTest: " + tests + " checks passed");
     }

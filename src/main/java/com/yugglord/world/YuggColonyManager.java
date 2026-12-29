@@ -288,7 +288,7 @@ public final class YuggColonyManager implements java.io.Serializable {
         targetTileY[i] = g.sites.y[b];
         if (!moveTowardsTarget(i) || g.sites.paused[b] || --a.training[i] > 0) return;
         station[i] = -1;
-        a.rally(g, i, g.sites.x[b], g.sites.y[b] + 2);
+        a.rally(g, i, g.sites.x[b] + 2 * Plot.dx(g.sites.dir[b]), g.sites.y[b] + 2 * Plot.dy(g.sites.dir[b]));
         a.marching[i] = true;
         g.emit(WorldEvents.EVT_SOLDIER_READY, g.sites.x[b] + .5f, g.sites.y[b] + .5f, RESOURCE_NONE, 1, a.kind[i]);
     }
@@ -624,7 +624,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                     int lx = WorldGrid.toLocalCoord(ytx), ly = WorldGrid.toLocalCoord(yty);
                     for (int rv = 0; rv < rvCount; rv++) {
                         int rvIdx = yChunk.getRichVeinTileIndex(rv);
-                        if (rvIdx < 0 || yChunk.surfaceResourceAmounts[rvIdx] <= 0) continue;
+                        if (rvIdx < 0 || yChunk.surfaceResourceAmounts[rvIdx] <= 0 || yChunk.isSurfaceBuried(rvIdx)) continue;
                         int rx = rvIdx & CHUNK_MASK, ry = rvIdx >> CHUNK_SHIFT;
                         if (Math.abs(rx - lx) <= 2 && Math.abs(ry - ly) <= 2) {
                             fear[i] = clamp(fear[i] + 2);
@@ -1628,7 +1628,8 @@ public final class YuggColonyManager implements java.io.Serializable {
                 return true;
             }
         }
-        if (sourceItem(g, states[i], targetRef[i]) == RESOURCE_NONE && !chooseSource(g, i)) {
+        boolean underway = sourceItem(g, states[i], targetRef[i]) != RESOURCE_NONE;
+        if (!underway && !chooseSource(g, i)) {
             targetRef[i] = -1;
             if (!roped) return false;
             if (f.barnOf(m) < 0) {
@@ -1641,7 +1642,8 @@ public final class YuggColonyManager implements java.io.Serializable {
             if (moveTowardsTarget(i)) f.release(m);
             return true;
         }
-        if (!roped) {
+        // Yola çıkmış kervancı boşalan hayvana dönmez; yoksa uzak madende hayvan elden ele dolaşır, yük hiç taşınmaz
+        if (!roped && !underway) {
             int free = f.nearestFreePack(tilePosX[i], tilePosY[i]);
             if (free >= 0) {
                 f.claim(free, i);
@@ -2000,6 +2002,7 @@ public final class YuggColonyManager implements java.io.Serializable {
                 targetRef[i] = -1;
                 targetTileX[i] = 31 + (i % 3);
                 targetTileY[i] = 33 + ((i / 3) % 2);
+                while (targetTileY[i] < 48 && Pathfinder.isHardObstacle(g.world, targetTileX[i], targetTileY[i])) targetTileY[i]++; // Orada yapı varsa önünde yatar
             }
             if (moveTowardsTarget(i)) {
                 sleeping[i] = true;

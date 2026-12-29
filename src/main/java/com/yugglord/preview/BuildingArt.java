@@ -1,5 +1,6 @@
 package com.yugglord.preview;
 
+import com.yugglord.world.Plot;
 import com.yugglord.world.Sites;
 
 import java.awt.image.BufferedImage;
@@ -8,29 +9,37 @@ import java.awt.image.BufferedImage;
 final class BuildingArt {
     static final int STAGES = 3, FLAMES = 6, SAWS = 4;
     static final int FLAME_W = 9, FLAME_H = 13, SAW_W = 15, SAW_H = 8;
-    /** Yapı görselinin kenarı; aşağıdaki konumlar bu pikseldedir. */
-    static final float SPRITE = 80f;
-    /** Alevler: tabanın ortası x, taban y, genişlik. [yapı türü][alev] */
-    static final float[][][] FIRES = new float[Sites.NAMES.length][0][];
-    /** İnşaat bitmeden sönük duracak ocak ve pota: x0, y0, x1, y1. */
-    static final int[][][] EMBERS = new int[Sites.NAMES.length][0][];
-    /** Bacalar ve buhar çıkışları: x, y. */
-    static final float[][] VENTS = new float[Sites.NAMES.length][];
-    /** Taş atölyesindeki testerenin merkezi. */
-    static final float SAW_X = 27f, SAW_Y = 47f;
+    /** Yapı karesi ve içindeki taban: 4 karelik taban PLOT pikseldir, sol alt köşesi PLOT_X, PLOT_Y noktasındadır. KeyedSprites ile aynıdır. */
+    static final int CELL_W = 232, CELL_H = 304, PLOT = 192, PLOT_X = 14, PLOT_Y = 298;
+    static final int VIEWS = 3;
+    /** Alevler: tabanın ortası x, taban y, genişlik. [yapı türü][görünüm][alev] */
+    static final float[][][][] FIRES = new float[Sites.NAMES.length][VIEWS][0][];
+    /** İnşaat bitmeden sönük duracak ocak ve pota: x0, y0, x1, y1. [yapı türü][görünüm][alan] */
+    static final int[][][][] EMBERS = new int[Sites.NAMES.length][VIEWS][0][];
+    /** Bacalar ve buhar çıkışları: x, y. [yapı türü][görünüm] */
+    static final float[][][] VENTS = new float[Sites.NAMES.length][][];
+    /** Taş atölyesinin tezgâhındaki testerenin merkezi ve büyütmesi; yalnızca önden görünür. */
+    static final float SAW_X = 90f, SAW_Y = 216f, SAW_ZOOM = 2.2f;
 
     static {
-        FIRES[Sites.FOUNDRY] = new float[][]{{31.5f, 57f, 9f}};
-        FIRES[Sites.STILL] = new float[][]{{30.5f, 58.5f, 7f}};
-        FIRES[Sites.SHRINE] = new float[][]{{15f, 47f, 8f}, {64.5f, 47f, 8f}, {40.5f, 60.5f, 8f}};
-        EMBERS[Sites.FOUNDRY] = new int[][]{{24, 42, 38, 64}, {46, 44, 68, 68}};
-        EMBERS[Sites.STILL] = new int[][]{{24, 46, 44, 68}};
-        EMBERS[Sites.SHRINE] = new int[][]{{9, 28, 21, 47}, {58, 28, 72, 47}, {35, 44, 46, 61}};
-        VENTS[Sites.FOUNDRY] = new float[]{41.5f, 10f};
-        VENTS[Sites.HOME] = new float[]{24f, 11f};
-        VENTS[Sites.STILL] = new float[]{23f, 19f};
-        VENTS[Sites.WORKSHOP] = new float[]{34.5f, 6f};
+        FIRES[Sites.FOUNDRY][0] = new float[][]{{106f, 240f, 40f}};
+        FIRES[Sites.STILL][0] = new float[][]{{105f, 240f, 24f}};
+        FIRES[Sites.SMITHY][0] = new float[][]{{100f, 225f, 30f}};
+        FIRES[Sites.SHRINE] = new float[][][]{{{44f, 181f, 26f}, {174f, 179f, 26f}}, {{40f, 186f, 24f}, {161f, 186f, 24f}}, {{44f, 182f, 26f}, {176f, 181f, 26f}}};
+        EMBERS[Sites.FOUNDRY][0] = new int[][]{{65, 180, 145, 280}, {155, 190, 210, 268}};
+        EMBERS[Sites.FOUNDRY][1] = new int[][]{{125, 190, 192, 268}};
+        EMBERS[Sites.STILL][0] = new int[][]{{84, 200, 126, 246}};
+        EMBERS[Sites.SMITHY][0] = new int[][]{{70, 180, 130, 230}};
+        EMBERS[Sites.SHRINE] = new int[][][]{{{22, 135, 66, 183}, {150, 135, 197, 183}}, {{18, 145, 62, 188}, {138, 140, 186, 188}}, {{22, 140, 66, 185}, {153, 135, 199, 185}}};
+        VENTS[Sites.FOUNDRY] = new float[][]{{105f, 60f}, {82f, 66f}, {108f, 66f}};
+        VENTS[Sites.HOME] = new float[][]{{57f, 48f}, {50f, 76f}, {58f, 70f}};
+        VENTS[Sites.STILL] = new float[][]{{100f, 141f}, {84f, 153f}, {122f, 153f}};
+        VENTS[Sites.WORKSHOP] = new float[][]{{62f, 72f}, {36f, 74f}, {157f, 72f}};
+        VENTS[Sites.SMITHY] = new float[][]{{57f, 78f}, {36f, 82f}, {162f, 78f}};
     }
+
+    /** Kapının baktığı yöne göre kullanılacak görünüm; batı, yan görünümün aynasıdır. */
+    static int view(int dir) { return dir == Plot.WEST ? 1 : dir; }
 
     private static final int WOOD = 0xff9a6a38, WOOD_LIGHT = 0xffc08c50, WOOD_DARK = 0xff5a3a22, INK = 0xff1c1620;
     private static final float[] REVEAL = {.34f, .66f, 1f};
@@ -55,7 +64,7 @@ final class BuildingArt {
             top = Math.min(top, y);
             bottom = Math.max(bottom, y);
         }
-        int unit = Math.max(1, Math.round(w / SPRITE));
+        int unit = Math.max(1, Math.round(w / 80f));
         int cut = stage == STAGES - 1 ? top : Math.round(bottom - (bottom - top) * REVEAL[stage]);
         for (int x = left; x <= right; x++) {
             int course = x / (5 * unit);

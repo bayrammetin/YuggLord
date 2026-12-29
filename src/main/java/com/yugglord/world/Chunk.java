@@ -162,12 +162,19 @@ public final class Chunk implements java.io.Serializable {
         }
     }
 
+    /** Madenin altında kalan damar kazılamaz ve görünmez; yapı kalkınca olduğu gibi geri gelir. */
+    public boolean isSurfaceBuried(int tileIdx) {
+        return (occupancyFlags[tileIdx] & FLAG_HAS_BUILDING) != 0;
+    }
+
     public byte getSurfaceResourceType(int localX, int localY) {
-        return surfaceResourceTypes[toIndex(localX, localY)];
+        int idx = toIndex(localX, localY);
+        return isSurfaceBuried(idx) ? RESOURCE_NONE : surfaceResourceTypes[idx];
     }
 
     public short getSurfaceResourceAmount(int localX, int localY) {
-        return surfaceResourceAmounts[toIndex(localX, localY)];
+        int idx = toIndex(localX, localY);
+        return isSurfaceBuried(idx) ? 0 : surfaceResourceAmounts[idx];
     }
 
     /**
@@ -179,7 +186,7 @@ public final class Chunk implements java.io.Serializable {
     public short mineSurfaceResource(int localX, int localY, short requestedAmount) {
         int idx = toIndex(localX, localY);
         short current = surfaceResourceAmounts[idx];
-        if (current <= 0) {
+        if (current <= 0 || isSurfaceBuried(idx)) {
             return 0;
         }
         short mined = (requestedAmount >= current) ? current : requestedAmount;
@@ -415,7 +422,7 @@ public final class Chunk implements java.io.Serializable {
 
     public int getRichVeinSlot(int localX, int localY) {
         int tileIdx = toIndex(localX, localY);
-        if (surfaceResourceAmounts[tileIdx] <= 0) {
+        if (surfaceResourceAmounts[tileIdx] <= 0 || isSurfaceBuried(tileIdx)) {
             return -1;
         }
         for (int i = 0; i < richVeinCount; i++) {

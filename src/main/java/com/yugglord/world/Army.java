@@ -430,6 +430,14 @@ public final class Army implements java.io.Serializable {
         return -1;
     }
 
+    /** Yeni yapının altında kalan bekleme yerlerini kapının önüne taşır. */
+    void clearPosts(Game g, int left, int top, int side, int frontX, int frontY) {
+        for (int i = 0; i < g.people.getYuggCount(); i++) {
+            if (!isReady(g, i) || postX[i] < left || postX[i] >= left + side || postY[i] < top || postY[i] >= top + side) continue;
+            rally(g, i, frontX, frontY);
+        }
+    }
+
     /** Yeni asker kışlanın önünde boş bir yer bulur. */
     void rally(Game g, int i, int wx, int wy) {
         for (int s = nextSlot(g, wx, wy, 0); s >= 0; s = nextSlot(g, wx, wy, s + 1)) {

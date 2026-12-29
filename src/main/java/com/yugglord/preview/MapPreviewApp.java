@@ -425,6 +425,7 @@ public final class MapPreviewApp extends Playfield {
         batch.dispose();
         if(skin!=null)skin.dispose();
         art.texture.dispose();
+        art.buildingTexture.dispose();
     }
 
     @Override public void resize(int width,int height){
@@ -526,7 +527,9 @@ public final class MapPreviewApp extends Playfield {
         if(act(Settings.BUILD))open(panel==BUILD?0:BUILD);
         if(act(Settings.STOCK)){if(selected<0||selected>=g.store.getStorageCount())selected=0;open(panel==STOCK?0:STOCK);}
         if(act(Settings.MOUNTS))open(panel==MOUNTS?0:MOUNTS);
-        if(act(Settings.ARMY))selectArmy();
+        if(placing>=0 && placing!=PLACE_GARDEN && placing!=Sites.WALL){
+            if(key(R))placeDir=(byte)((placeDir+1)&3); // Yerleştirirken R yapıyı döndürür
+        }else if(act(Settings.ARMY))selectArmy();
         if(act(Settings.CODEX)){overlay.openCodex(GameMenu.CLOSED);escUsed=true;}
         if(act(Settings.HELP))open(panel==HELP?0:HELP);
         if(key(ESCAPE)){
@@ -892,7 +895,7 @@ public final class MapPreviewApp extends Playfield {
                 g.world.getCentralAltar().completeCurrentCycle();
                 g.demand.refresh();
                 for(int j=0;j<260 && !g.mines.isMineBuilt(0);j++)g.tick();
-                g.sites.build(g,Sites.FOUNDRY,30,36);
+                buildNear(Sites.FOUNDRY,30,38);
                 g.people.assignIdleWorkerToJob(JOB_CRAFTER);
                 for(int j=0;j<4;j++)g.people.assignIdleWorkerToMineTunnel(g.mines,0,0);
                 for(int j=0;j<500;j++)g.tick();
@@ -912,9 +915,9 @@ public final class MapPreviewApp extends Playfield {
             case 7 -> {
                 g.store.deposit(0,ITEM_BRONZE,20);
                 for(int j=0;j<3;j++)g.people.assignIdleWorkerToJob(JOB_CRAFTER);
-                g.sites.build(g,Sites.WORKSHOP,34,35);
+                int shop=buildNear(Sites.WORKSHOP,34,37);
                 for(int j=0;j<500;j++)g.tick();
-                selected=g.sites.at(34,35);
+                selected=shop;
                 g.sites.setTarget(selected,50);
                 g.sites.cyclePriority(selected);
                 open(SITE);
@@ -928,7 +931,7 @@ public final class MapPreviewApp extends Playfield {
                     for(int j=0;j<3;j++)g.people.assignFarmer(g,n);
                 }
                 for(int j=0;j<700;j++)g.tick();
-                g.sites.build(g,Sites.WEAVER,35,37);
+                buildNear(Sites.WEAVER,37,40);
                 focus(31,40);
                 selected=0;
                 open(GARDEN);
@@ -982,8 +985,8 @@ public final class MapPreviewApp extends Playfield {
                 placing=Sites.BARN;
                 for(int yy=36;yy<60 && focusX>=0;yy++)for(int xx=8;xx<56 && focusX>=0;xx++){
                     int hits=0;
-                    for(int j=-3;j<=0;j++)for(int i=-1;i<=2;i++)if(g.world.getSurfaceResourceTypeAt(xx+i,yy+j)!=0)hits++;
-                    if(hits<3 || g.world.getSurfaceResourceTypeAt(xx,yy-4)==0)continue;
+                    for(int j=-7;j<=0;j++)for(int i=-3;i<=4;i++)if(g.world.getSurfaceResourceTypeAt(xx+i,yy+j)!=0)hits++;
+                    if(hits<3 || g.world.getSurfaceResourceTypeAt(xx,yy-8)==0)continue;
                     focus(xx,yy);
                     focusX=-1;
                 }
@@ -1011,6 +1014,27 @@ public final class MapPreviewApp extends Playfield {
                 g.demand.refresh();
                 g.tick();
             }
+            case 20 -> { // Dört yöne bakan konut, kule ve ahırlar; imleçte doğuya dönük atölye
+                start(new Game(0,Game.DEFAULT_SEED,Game.PEACEFUL));
+                Guide.skip(g);
+                for(int j=0;j<3;j++)g.world.getCentralAltar().completeCurrentCycle();
+                g.demand.refresh();
+                g.store.deposit(0,RESOURCE_MARBLE,150);
+                g.store.deposit(0,RESOURCE_BASALT,150);
+                for(int yy=18;yy<62;yy++)for(int xx=4;xx<60;xx++)g.world.setSurfaceResourceAt(xx,yy,RESOURCE_NONE,(short)0);
+                for(byte d=0;d<4;d++){
+                    g.sites.build(g,Sites.HOME,Plot.doorX(16+d*6,4,d),Plot.doorY(38,4,d),d);
+                    g.sites.build(g,Sites.TOWER,Plot.doorX(16+d*6,4,d),Plot.doorY(45,4,d),d);
+                    if(d!=0)g.sites.build(g,Sites.BARN,Plot.doorX(4+d*10,8,d),Plot.doorY(51,8,d),d);
+                }
+                for(int j=0;j<2400;j++)g.tick();
+                open(0);
+                focus(30,50);
+                tile=20;
+                placing=Sites.WORKSHOP;
+                placeDir=Plot.EAST;
+                Gdx.input.setCursorPosition(880,560);
+            }
             case WAR_CAPTURE -> {
                 start(new Game(0,Game.DEFAULT_SEED,Game.NORMAL));
                 Guide.skip(g);
@@ -1018,9 +1042,9 @@ public final class MapPreviewApp extends Playfield {
                 g.demand.refresh();
                 g.store.deposit(0,RESOURCE_MARBLE,120);
                 g.store.deposit(0,RESOURCE_BASALT,120);
-                g.sites.build(g,Sites.SMITHY,29,35);
-                g.sites.build(g,Sites.ARMORY,27,35);
-                g.sites.build(g,Sites.BARRACKS,31,37);
+                buildNear(Sites.SMITHY,28,38);
+                buildNear(Sites.ARMORY,22,38);
+                int camp=buildNear(Sites.BARRACKS,34,40);
                 for(int j=0;j<700;j++)g.tick();
                 for(byte k=ITEM_WAR_AXE;k<=ITEM_PLATE_ARMOR;k++)g.store.deposit(0,k,8);
                 while(g.people.getYuggCount()<24)g.people.spawnYugg(32,35,JOB_IDLE);
@@ -1028,7 +1052,7 @@ public final class MapPreviewApp extends Playfield {
                 g.army.enqueue(g,Army.THROWER,5);
                 for(int j=0;j<2400;j++)g.tick();
                 g.army.selectAll(g);
-                selected=g.sites.at(31,37);
+                selected=camp;
                 open(SITE);
             }
             case WAR_CAPTURE+1 -> {buildTab=1;open(BUILD);}
@@ -1051,7 +1075,7 @@ public final class MapPreviewApp extends Playfield {
                 g.sites.buildWall(g,36,42,38,45);
                 for(int j=0;j<1200;j++)g.tick();
                 g.sites.buildWall(g,24,41,27,41);
-                g.sites.build(g,Sites.TOWER,34,40);
+                buildNear(Sites.TOWER,31,46);
                 for(int j=0;j<60;j++)g.tick();
                 placing=Sites.WALL;
                 focus(32,40);
@@ -1059,6 +1083,12 @@ public final class MapPreviewApp extends Playfield {
             case WAR_CAPTURE+8 -> {buildTab=1;open(BUILD);}
             default -> Gdx.app.exit();
         }
+    }
+    /** Kontrol sahneleri için: verilen kareye en yakın uygun yere kurar, yapının sırasını döner. */
+    private int buildNear(int type,int x,int y){
+        for(int r=0;r<20;r++)for(int j=-r;j<=r;j++)for(int i=-r;i<=r;i++)
+            if(Math.max(Math.abs(i),Math.abs(j))==r && g.sites.build(g,type,x+i,y+j))return g.sites.size-1;
+        return 0;
     }
     private static final int WAR_CAPTURE=100;
 
@@ -1955,7 +1985,7 @@ public final class MapPreviewApp extends Playfield {
             return;
         }
         if(placing==PLACE_STORAGE){
-            int slot=g.store.buildStorage(g,tx,ty);
+            int slot=g.store.buildStorage(g,placeX(Plot.SIDE),placeY(Plot.SIDE),placeDir);
             if(slot>=0){
                 audio.playUi(SoundSystem.SFX_BUILD);
                 selected=slot;
@@ -1970,11 +2000,12 @@ public final class MapPreviewApp extends Playfield {
             return;
         }
         if(placing>=0){
-            if(g.sites.build(g,placing,tx,placing==Sites.BARN?ty+1:ty)){
+            int side=placeSide(placing),doorX=placeX(side),doorY=placeY(side);
+            if(g.sites.build(g,placing,doorX,doorY,placeDir)){
                 audio.playUi(SoundSystem.SFX_BUILD);
                 selected=g.sites.size-1;
                 open(SITE);
-            }else flash(t(placing==Sites.BARN && !g.sites.valid(g,placing,tx,ty+1)?"hud.ahirOlmaz":"hud.bosAraziyiVeInsa"));
+            }else flash(t(placing==Sites.BARN && !g.sites.valid(g,placing,doorX,doorY,placeDir)?"hud.ahirOlmaz":"hud.bosAraziyiVeInsa"));
             return;
         }
         if(g.people.getJobCount(JOB_SOLDIER)>0){
@@ -1995,6 +2026,10 @@ public final class MapPreviewApp extends Playfield {
             caveX=tx;caveY=ty;inspectCave();
         }else if(site>=0){selected=site;open(SITE);}
         else if(storeSlot>=0){selected=storeSlot;open(STOCK);}
+        else if(g.mines.getMineSlotAt(tx,ty)>=0){
+            int mine=g.mines.getMineSlotAt(tx,ty);
+            caveX=g.mines.getMineWorldX(mine);caveY=g.mines.getMineWorldY(mine);inspectCave();
+        }
         else if(g.gardens.at(tx,ty)>=0){selected=g.gardens.at(tx,ty);open(GARDEN);}
         else if(tx==32 && ty==32)open(WORK);
         else if(g.world.isRichVeinAt(tx,ty)){focusX=tx;focusY=ty;open(VEIN);}

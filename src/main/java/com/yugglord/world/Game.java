@@ -396,6 +396,9 @@ public final class Game implements Serializable {
         Guide.restore(this);
         int replaced = sites.replaceFarms(this);
         if (replaced > 0) announce(t("game.baglarBahceOldu", replaced), EVENT_TONE_MINT, 32, 32);
+        mines.growOld(this);
+        int grown = store.growOld(this) + sites.growOld(this);
+        if (grown > 0) announce(t("game.yapilarBuyudu", grown), EVENT_TONE_MINT, 32, 32);
         events().clear();
     }
 
@@ -635,11 +638,11 @@ public final class Game implements Serializable {
         if (seed != DEFAULT_SEED) world.shiftTerrain(new Random(~seed));
         Chunk start = world.initializeStartingWorld(rng);
         demand = new DivineDemand(lord, world.getCentralAltar(), difficulty == HARD ? HARD_QUOTA_PERCENT : 100);
-        store.addStorageBuilding(world, 35, 32);
+        store.addStorageBuilding(world, 35, 32, Plot.WEST); // Kapısı sunağa bakar
         for (byte i = 1; i <= 4; i++) store.deposit(0, i, i == RESOURCE_WILD_MUSHROOM ? 50 : 80);
         store.deposit(0, RESOURCE_COAL, 24);
         store.resetFlow();
-        for (int i = 0; i < 12; i++) people.spawnYugg(30+i%6, 33+i/6, JOB_IDLE);
+        for (int i = 0; i < 12; i++) people.spawnYugg(29+i%6, 33+i/6, JOB_IDLE);
         fauna.populate(start);
         announce(t("game.ilkSunuIcinIsciler"), EVENT_TONE_GOLD, 32, 32);
         triggerLordEvent(DivineDemand.introTitle(lord),
