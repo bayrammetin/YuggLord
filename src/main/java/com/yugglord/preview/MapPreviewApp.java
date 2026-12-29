@@ -1088,7 +1088,7 @@ public final class MapPreviewApp extends Playfield {
                 Guide.skip(g);
                 for(int j=0;j<4;j++)g.world.getCentralAltar().completeCurrentCycle();
                 g.demand.refresh();
-                Cheats.stock(g,60);
+                Cheats.stock(g,150);
                 for(int yy=34;yy<62;yy++)for(int xx=4;xx<60;xx++)g.world.setSurfaceResourceAt(xx,yy,RESOURCE_NONE,(short)0);
                 for(byte d=0;d<4;d++){
                     g.sites.build(g,Sites.MARKET,Plot.doorX(18+d*7,4,d),Plot.doorY(39,4,d),d);
@@ -1108,6 +1108,13 @@ public final class MapPreviewApp extends Playfield {
                 px=560;
             }
             case ROAD_CAPTURE+8 -> {buildTab=2;open(BUILD);}
+            case ROAD_CAPTURE+9,ROAD_CAPTURE+10,ROAD_CAPTURE+11,ROAD_CAPTURE+12 -> {
+                overlay.openCodex(GameMenu.CLOSED);
+                String title=t(new String[]{"map.patika","codex.rayVagon","codex.eglence","codex.ticaret"}[capture-ROAD_CAPTURE-10]);
+                int entry=0;
+                while(!Codex.entries(g,Codex.BASICS).get(entry).title().equals(title))entry++;
+                overlay.codexPage(Codex.BASICS,entry);
+            }
             case WAR_CAPTURE -> {
                 start(new Game(0,Game.DEFAULT_SEED,Game.NORMAL));
                 Guide.skip(g);
