@@ -178,8 +178,17 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **10.4 — Askeri Yapıların Ayrımı:** Zırhhane bakır kubbeli yuvarlak bir taş yapı oldu; silahhane açık ocaklı, arduvaz çatılı kaldı.
 - [x] **10.5 — Büyük Yapılar ve Kapılar:** Yapılar, depolar ve madenler 4 × 4, ahırlar 8 × 8 kare. R tuşu yerleştirirken döndürür; her yapının boş tutulan bir kapı önü var. Yeni ön, yan ve arka çizimler.
 
+---
+
+## Aşama 11: Yollar, Eğlence ve Ticaret (v0.9)
+*Amaç: Taşımayı oyuncunun tasarladığı bir düzene çevirmek ve koloniye üretim dışında bir hayat vermek.*
+
+- [x] **11.1 — Patikalar:** Kapıların önünden geçen, çizilerek döşenen yol. Yugglar ve kervanlar üstünde %50 hızlı yürür, işine giderken patikayı seçer, bittiği yerde kısa yoldan ayrılır. Askerler etkilenmez.
+- [x] **11.2 — Raylar ve Vagonlar:** Yalnızca madenden başlayan, yalnızca cevher taşıyan ray. Her vagonu bir vagoncu sürer; vagon sayısı ürün karşılığında dörde çıkar. [Patika ve ray ölçümü](docs/oynanis-dengesi.md#patika-mı-ray-mı)
+- [x] **11.3 — Eğlence ve Ticaret:** Likörle neşe veren şenlik evi, bütün koloniye şölen; gezgin tüccarın takas önerdiği pazar.
+- [x] **11.4 — Ansiklopedi ve Belgeler:** Yeni içeriğin maddeleri, belgeler ve ansiklopedi kuralı.
+
 ### Sonraki sürüm için düşünülenler
-- **Patika yollar ve raylı vagonlar:** Yol ve ray, yapıların kapı önü karelerine (`Plot`) bağlanacak.
 - **Üsse baskın yapan yeni canlılar:** Rakip koloni yerine düşünülüyor; kapsamı henüz kararlaştırılmadı.
 
 ---
@@ -187,4 +196,5 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 ## Çalışma ve Doğrulama Kuralı
 
 1. Her alt-adım (`1.1`, `1.2`, vb.) başlamadan önce kapsamı netleştirilir; gerekirse ara fazlar (`1.1b`, `2.1b` gibi) eklenir.
-2. Her alt-adım sonunda mevcut ve yeni birim testleri (`run_tests.bat ci`) çalıştırılır, görsel/oynanış değişikliği varsa `run_preview.bat` ile doğrulanır ve temiz bir commit ile kaydedilir.
+2. Her alt-adım sonunda mevcut ve yeni birim testleri (`run_tests.bat ci`) çalıştırılır, görsel/oynanış değişikliği varsa `run_preview.bat` ile doğrulanır, temiz bir commit ile kaydedilir ve gönderilir (push).
+3. **Eklenen veya değişen her özellik aynı commit içinde oyun içi ansiklopediye de işlenir** (`Codex.java` ve iki dildeki `codex.` metinleri). Ansiklopedide yeri olmayan özellik bitmiş sayılmaz. Nasıl ekleneceği: [ARCHITECTURE.md](ARCHITECTURE.md#ansiklopedi-kuralı).

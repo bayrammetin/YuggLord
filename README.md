@@ -3,6 +3,8 @@
 **Yugg Lord** is a dark fantasy colony and logistics game in 2D pixel art, set in a mountain world. You serve one of three ancient Lords, start with twelve Yuggs and feed the golden altar with what your colony produces.
 
 - **Build a supply chain:** gather, smelt, cut stone, brew and craft advanced goods, then keep it all moving between mines, depots and workshops.
+- **Lay paths and rails:** paths speed up every Yugg and are cheap; rails are costly and carry only ore, but each wagon hauls a huge load.
+- **Feast and barter:** pour liquor in the feast hall to keep Yuggs merry, and trade goods with the travelling merchant at your market.
 - **Dig deeper:** push a six-level mine down to the deepest seam to find Ramtin.
 - **Farm, ranch and hunt:** grow three kinds of mushrooms, raise stone beetles and rock lizards, and hunt the beasts that cannot be tamed.
 - **Raise an army:** forge axes and javelins, train guards and throwers, and select them with a drag box. Three beasts march on your altar: Antalagon the wingless dragon, the Basalite Golem and the two-headed Dentra-mûn.
@@ -102,6 +104,17 @@ Bütün sunuları, tarifleri, yapıları, hayvanları ve canavarları oyunun iç
 2. **İlk sunudan sonra üretime başla.** **B** ile yapıyı seçip boş bir kareye yerleştir. Üretim işçisi ata. Dökümhanede dört birim cüruf birikirse atık sahası kur. Morya’nın istediği kurban için boşta bir Yugg ayırıp sunu panelindeki düğmeyi kullan.
 3. **Madeni geliştir.** **C** ile ilk mağaraya git. 15 mermer ve 15 bazalt harcayarak maden kur. Tüneldeki cevheri seç, tünele madenci ata ve İşçiler panelinden bir maden taşıyıcısı görevlendir.
 4. **Taşımayı hızlandır.** Cevheri maden taşıyıcıları ve kervancılar depoya götürür. Kervancı ahırdan bir kaya kertenkelesi alır, iple peşinden götürür ve yükü ona taşıtır. Önce en çok malzemenin biriktiği yerden başlar; maden ve depo panellerindeki **Kervan** düğmesiyle nerelere uğrayacağını seçersin. Hayvan yetmezse kervancı elde taşır. **Güçlü Taşıyıcılar** ve **Hızlı Hayvanlar** lütufları taşıma kapasitesini ve hızını artırır. Madene yakın ikinci bir depo yolu kısaltır.
+   **Patika mı, ray mı?** İkisini de inşa menüsünün **Yol, eğlence, ticaret** sekmesinden, fareyi basılı tutup çizerek döşersin. Yol yapıya girmez, kapısının önünden geçer.
+
+   | | Patika | Ray ve vagon |
+   |---|---|---|
+   | Açılışı | Baştan | İkinci sunudan sonra |
+   | Kare bedeli | 1 bazalt | 1 bazalt blok, 1 saf bakır |
+   | Ne kazandırır | Asker dışında herkes %50 hızlı yürür | Vagon 90 birim cevher taşır ama yavaştır |
+   | Neyi taşır | Her şeyi | Yalnızca madenden çıkan cevheri |
+   | Gereken işçi | Yok | Her vagona bir vagoncu |
+
+   Ray madenin önünden başlar. Madene tıklayıp ürün karşılığında en çok dört vagon yaparsın ve vagoncu atarsın. Vagon önünden geçtiği atölyelere cevheri doğrudan bırakır.
 5. **Bahçe aç.** İnşa menüsünden **Mantar bahçesi** seçip haritada istediğin boyda bir alan çiz (2 × 2 ile 8 × 8 arası). Bahçıvan ata: eker, hasat eder ve depoya taşır. Bahçeye tıklayıp çitinin kenarından veya köşesinden sürükleyerek sonradan genişletip daraltabilirsin; dışarıda kalan yatakların ekini gider.
 
    | Mantar | Ne işe yarar |
@@ -143,6 +156,8 @@ Bütün sunuları, tarifleri, yapıları, hayvanları ve canavarları oyunun iç
     | Antalagon | Kanatsız ejderha. En hızlı ve en sert vuran odur |
     | Bazalit Golem | Yavaş ve çok dayanıklı. Uzaktan kaya fırlatır, yıkıldıktan 3 saniye sonra çevresini sarsar |
     | Dentra-mûn | İki başlı, odun maskeli iri dev. Sarmaşık kırbacıyla çevresindeki askerlere vurup onları savurur, yıkılınca iki küçük deve bölünür |
+
+12. **Eğlence ve ticaret.** İkisi de ikinci sunudan sonra açılır. Şenlik evine gelen Yugg sunudan artan bir likör içer, beş dakika neşeli kalır: daha itaatkâr olur ve hızlı yürür. Eve tıklayıp bütün koloniye şölen verebilirsin. Pazar kurunca belirli aralıkla bir tüccar gelir ve üç takas önerir; sunuda eksik olan ürünü daha sık getirir.
 
 ### Zorluk
 
@@ -192,8 +207,9 @@ Metinler `assets/lang/tr.properties` ve `assets/lang/en.properties` dosyalarınd
 
 | Komut | Sonuç |
 |---|---|
-| `java tools/RunTests.java` | Windows ve macOS’ta Maven ile bağımlılıkları hazırlar, tüm kaynakları derler ve 19 test sınıfını grafik penceresi açmadan çalıştırır. Windows’ta `.\run_tests.bat ci` aynı komutu kullanır. |
+| `java tools/RunTests.java` | Windows ve macOS’ta Maven ile bağımlılıkları hazırlar, tüm kaynakları derler ve 22 test sınıfını grafik penceresi açmadan çalıştırır. Windows’ta `.\run_tests.bat ci` aynı komutu kullanır. |
 | `.\run_preview.bat --war-check` | Zorluk seçimi, ordu, canavar ve sur ekranlarını üretir (`build/view100.png` – `build/view109.png`). |
+| `.\run_preview.bat --road-check` | Patika, ray, vagon, şenlik evi ve pazar ekranlarını üretir (`build/view200.png` – `build/view209.png`). |
 | `.\run_preview.bat --check` | LibGDX ile 21 oyun içi görüntü üretir (`build/view0.png` – `build/view20.png`). |
 | `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |
 | `.\package_windows.ps1` | JDK 21 içindeki `jpackage` ile `build/windows/YuggLord/YuggLord.exe` ve çalışma dosyalarını üretir. |

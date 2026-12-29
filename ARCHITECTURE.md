@@ -10,7 +10,7 @@ Oyun Java 21 ile yazılmıştır. [MapPreviewApp](src/main/java/com/yugglord/pre
 
 1. Oyun zamanını artırır. Her 20 adımda ihtiyaç göstergelerini, doğumu ve göçü değerlendirir.
 2. Maden kesintilerini günceller. Koloninin ortalama itaatine göre maden üretimi her adımda, iki adımda bir veya dört adımda bir ilerler.
-3. Bahçeleri, mağara hayvanlarını ve sürüleri, ardından kışlayı, işçileri ve askerleri, son olarak canavarları ve havadaki cidaları günceller.
+3. Bahçeleri, mağara hayvanlarını ve sürüleri, ardından kışlayı, işçileri ve askerleri, son olarak canavarları, havadaki cidaları ve gezgin tüccarı günceller. Vagonlar ayrı bir adım değildir; onları süren vagoncunun güncellemesinde ilerler.
 4. Kota dolmuşsa sunağın dönem sayaçlarını sıfırlar. Bir komşu bölge açar, hayvanları yerleştirir ve yeni kotayı hesaplar.
 
 ## Harita ve bellek düzeni
@@ -108,10 +108,25 @@ Cevheri depoya maden taşıyıcıları götürür. Taşıyıcı, rezervinde taş
 |---|---:|---|
 | Yaya Yugg | 10 | Normal |
 | Kervancı ve kertenkelesi | 25, koşumla 40 | Normal |
+| Vagon | 90 | Normalin üçte ikisi, yalnızca rayda |
 
 Hızlı Hayvanlar lütfu hayvan yükünü 10 birim, hızını %35 artırır. Güçlü Taşıyıcılar lütfu bütün yük sınırlarını %60, yürüyüş hızını %15 artırır.
 
 `Game.nextOre` depodaki miktarı yetersiz olan sunu cevherlerine öncelik verir; sonra depoda 30'un altına düşen cevher, sonra madende en çok biriken gelir. Çevresi binayla kapanan Yugg `escapeEnclosure` ile en yakın açık kareye çıkar.
+
+### Patika ve ray
+
+[Roads](src/main/java/com/yugglord/world/Roads.java) çizilen yolları tutar. Karenin durumu `Chunk.roads` içinde dört bittir: kurulu patika ve ray, sırada bekleyen patika ve ray. Yol yapıya bağlanmaz, `Plot` ile boş tutulan kapı önü karesinden geçer; üstüne yapı veya bahçe kurulamaz. Bedel çizerken ödenir, kareyi boştaki bir Yugg döşer (`BUILD_ROAD`).
+
+[Pathfinder](src/main/java/com/yugglord/world/Pathfinder.java) patika karesini daha ucuz sayar. `Roads.mayHelp` yolu kısaltabilecek bir patika bulamazsa arama patikasız sürer; patikası olmayan kolonide yürüyüş değişmez. Hız çarpanı işçilere, kervancıya ve yük hayvanına uygulanır. Asker patikasız arama ve kendi hızıyla yürür.
+
+[Wagons](src/main/java/com/yugglord/world/Wagons.java) her madenin en çok dört vagonunu yönetir. Vagon madenin önünde yüklenir (`ore`), önce önünden geçtiği atölyelerin girdi tamponunu, kalanla depoyu doldurur (`destination`). Ray ağı `Roads.railVersion` değişince yeniden kurulur, hedef her karede genişlik öncelikli aramayla bulunur. Vagoncu bir ihtiyacı için ayrılırsa vagon yüküyle yerinde bekler ve başka bir vagoncu devralabilir.
+
+## Eğlence ve ticaret
+
+[Tavern](src/main/java/com/yugglord/world/Tavern.java) şenlik evinin kurallarını taşır. Karnı tok Yugg sunudan artan bir likörü içip 300 saniye neşeli kalır: itaati 10 artar, %10 hızlı yürür. Neşesizliğin cezası yoktur, bu yüzden şenlik evi kurmayan kolonide denge değişmez.
+
+[Trade](src/main/java/com/yugglord/world/Trade.java) pazara uğrayan tüccarı yürütür. Ürünlerin değeri `VALUE` tablosundadır; tüccar verdiği değerin %140'ını ister. Sunuda eksik ürünler daha sık gelir, değerli ürünler sunu ilerledikçe açılır.
 
 ## Ordu ve kuşatma
 
@@ -152,6 +167,15 @@ Tamamlanan her sunu lord bonusunu artırır (`DivineDemand.soldierBonus`, `sturd
 
 [Codex](src/main/java/com/yugglord/world/Codex.java) ansiklopedinin maddelerini bu tablolardan üretir; elle yazılan yalnızca `codex.` metinleridir. Ekranı [CodexScreen](src/main/java/com/yugglord/preview/CodexScreen.java) çizer. Yeni ürün, yapı veya canavar eklenince `CodexTest` eksik maddeyi yakalar.
 
+### Ansiklopedi kuralı
+
+Oyuna eklenen veya kuralı değişen her özellik, aynı commit içinde ansiklopediye de işlenir:
+
+1. Yeni yapı, ürün, asker veya canavar kendi tablosuna girince maddesi kendiliğinden oluşur; açıklaması `Codex` içindeki `SITE_TEXT`, `ITEM_TEXT` gibi listelere eklenir.
+2. Tabloya girmeyen özellik (patika, ray, şölen, ticaret gibi) `Codex.basics` içinde kendi maddesini alır. Sayılar elle yazılmaz, oyunun sabitlerinden okunur.
+3. Metinler `tr.properties` ve `en.properties` dosyalarına `codex.` önekiyle birlikte girer.
+4. `CodexTest` boş veya eksik maddeyi, `LangTest` eksik çeviriyi yakalar.
+
 Yapı kotasında tamamlanmış her yapı bir, her tapınak iki sayılır, tapınağın her ek katı iki puan daha verir. Lord öfkelenirse ek kurban isteyebilir.
 
 [GameSave](src/main/java/com/yugglord/world/GameSave.java) önce geçici bir dosya yazar. Dosya sistemi destekliyorsa kaydı atomik olarak değiştirir. Okuma sırasında sınıf, nesne sayısı, dizi uzunluğu, derinlik ve boyut sınırları uygulanır. Dünya, rastgele sayı üreteci, hareket hâlindeki yükler ve işçiler kayda dahildir. Kamera, menü ve hız ayarı uygulama katmanında kalır.
@@ -165,7 +189,7 @@ Yıkım, tarif değişimi ve harabe ödülü depolara tamamen sığmıyorsa işl
 ## Görüntü ve ses
 
 [Art](src/main/java/com/yugglord/preview/Art.java) Türkçe karakterleri ve tüm karanlık fantezi piksel sanat dokularını açılışta 2.048 × 4.096 piksellik bir atlasa, yapıları 4.096 × 4.096 piksellik ikinci bir atlasa yerleştirir:
-- **Yapılar ve birimler:** Merkez altın sunak (`128 × 128`), 6 seviyeli maden, 3 seviyeli depo, 3 seviyeli ahır ve 12 yapı (`232 × 304` hücre, `192 × 192` taban; madenler dışında ön, yan ve arka görünüm), iri hayvanlar (`96 × 96`), 2'şer karelik taş böceği / kaya kertenkelesi animasyonları (`64 × 64`), 4 karelik Yugg yürüyüş şeridi (`24 × 24`) ve 30 cevher/ürün simgesi.
+- **Yapılar ve birimler:** Merkez altın sunak (`128 × 128`), 6 seviyeli maden, 3 seviyeli depo, 3 seviyeli ahır ve 14 yapı (`232 × 304` hücre, `192 × 192` taban; madenler dışında ön, yan ve arka görünüm), iri hayvanlar (`96 × 96`), 2'şer karelik taş böceği / kaya kertenkelesi animasyonları (`64 × 64`), 4 karelik Yugg yürüyüş şeridi (`24 × 24`) ve 30 cevher/ürün simgesi.
 - **Çoklu zemin, 3/4 kaya geçişleri ve yaşayan zemin:** Harita mantığında `TERRAIN_DIRT` (`Toprak`) ve `TERRAIN_STONE` (`Kayalık`) tekil kalırken, [Playfield](src/main/java/com/yugglord/preview/Playfield.java) ek bellek kullanmadan deterministik koordinat karmasıyla **3 dikişsiz toprak** ve **3 dikişsiz kayalık** varyasyonu seçer. Kayalıkların toprakla buluştuğu sınırlarda 16'lı bitmask (`2` varyasyon + `4` iç köşe, `stone_edges.png`) ile köşeler yuvarlatılır, güney kenarlarına hafif `3/4` kaya yamacı ve gölge düşürülür. Boş arazi karelerine kuru dağ otları ve yosun kümeleri (`ground_foliage.png`) serpiştirilir; kareye bina kurulduğunda bu detaylar otomatik gizlenir.
 
 Sunak tek bir karede etkileşim alır, çizimi dört kare genişliğindedir. Yugg’lar dikey konumlarına göre sunağın arkasında veya önünde çizilir. Isı katmanı Yugg ve ocak yoğunluğunu, lojistik katmanı yük taşıyan işçileri, tehlike katmanı krizleri ve faunayı gösterir. Verim katmanı çalışanların itaatini ve etkin üretim noktalarını görselleştirir. [Görsel ve ses rehberi](assets/ART.md) tüm doku gruplarını ve ses üretim komutunu açıklar.

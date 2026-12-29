@@ -79,3 +79,16 @@ Apple M4’te 250 Yugg, yedi bölge, üç maden ve 12 yapıyla ölçüm yapıld�
 | Penceresiz testte 400 adım ortalaması | 0,091 ms |
 
 Ölçülen koloni 60 FPS ve 100 adım/sn hedefini karşıladı.
+
+## Patika mı, ray mı
+
+`RoadTest` bir işçinin 24 karelik yolda, madende hep cevher varken 5 dakikada taşıdığı bakırı ölçer.
+
+| Taşıma | Taşınan bakır | Yol bedeli (25 kare) | Ek bedel |
+|---|---:|---|---|
+| Yaya, yolsuz | 240 | Yok | Yok |
+| Yaya, patikada | 330 | 25 bazalt | Yok |
+| Kervancı, patikada | 680 | 25 bazalt | Kertenkele, ahır ve yem |
+| Vagoncu | 980 | 25 bazalt blok, 25 saf bakır | İlk vagon 8 saf bakır, 4 bazalt blok |
+
+Patika baştan açıktır ve herkese yarar. Ray işçi başına patikanın üç katını taşır ama yalnızca cevhere yarar ve pahalıdır: uzak ve bol çalışan madende kazandırır, yakın madende bedelini geç çıkarır. Koşumlu kertenkele ayrıca ölçülmedi.
