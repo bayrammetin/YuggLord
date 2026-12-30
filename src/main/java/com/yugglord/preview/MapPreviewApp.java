@@ -81,6 +81,8 @@ public final class MapPreviewApp extends Playfield {
     private long packageGraphicsDeadline;
     private boolean packageGraphicsReady;
     private final UpdateCheck updates=new UpdateCheck();
+    /** --scenario ile açılan hazır koloninin lordu; olağan açılışta -1. */
+    private int scenario=-1;
     private boolean checkIntro,checkBlessing,introActive;
     private int introCapture,blessingCapture;
     private IntroScreen intro;
@@ -132,6 +134,10 @@ public final class MapPreviewApp extends Playfield {
         if(graphicsCheck!=null)cfg.setInitialVisible(false);
         if(args.length>0){
             switch(args[0]){
+                case "--scenario" -> {
+                    app.scenario=args.length>1?Math.clamp(Integer.parseInt(args[1])-1,0,2):0;
+                    app.slots=new SaveSlots(SAVE.resolveSibling("senaryo").resolve("colony.dat")); // Oyuncunun kayıtları yerinde kalsın
+                }
                 case "--check" -> {app.capture=0;cfg.setInitialVisible(false);}
                 case "--road-check" -> {app.capture=ROAD_CAPTURE;cfg.setInitialVisible(false);}
                 case "--war-check" -> {app.capture=WAR_CAPTURE;cfg.setInitialVisible(false);}
@@ -218,8 +224,11 @@ public final class MapPreviewApp extends Playfield {
                 @Override public boolean isMuted(){return audio.isAllMuted();}
                 @Override public float getAmbientLevel(){return audio.isAmbientMuted()?0f:audio.getAmbientLevel();}
             });
-            introActive=true;
-            intro.show();
+            if(scenario>=0)start(Scenario.afterThirdOffering(scenario));
+            else{
+                introActive=true;
+                intro.show();
+            }
             if(interactive())updates.start();
         }
         if(checkMenu)prepareMenuCheck();
@@ -760,6 +769,7 @@ public final class MapPreviewApp extends Playfield {
         ScreenUtils.clear(.033f,.047f,.078f,1f);
         batch.begin();
         gardenOpen=!halted() && panel==GARDEN?selected:-1;
+        towerOpen=!halted() && panel==SITE?selected:-1;
         renderWorld(halted()?-1:placing);
         boolean overlayOpen=overlay.isOpen(),overlayClick=clicked;
         if(overlayOpen)clicked=false; // Üstteki ekran açıkken alttaki arayüz tıklama ve tuş almaz

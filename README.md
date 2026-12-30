@@ -72,6 +72,8 @@ Geliştirme yapmak veya kaynak koddan derlemek için **JDK 21** ve **Maven** kur
 
 İlk çalıştırmada Maven, LibGDX 1.13.1 ve masaüstü bağımlılıklarını indirir.
 
+**Hazır deneme kolonisi:** `test_senaryo.bat`, üçüncü sunusu bitmiş ve o ana kadar açılan her yapısı kurulmuş bir koloniyi doğrudan açar. Lordu `test_senaryo.bat 2` gibi seçersin: 1 Korhan, 2 Taşata, 3 Morya. macOS'ta karşılığı `./run_preview_macos.sh --scenario 2` komutudur. Bu koloninin kayıtları ayrı durur (`saves/senaryo`).
+
 ## İlk sunudan yükselişe
 
 Yeni oyun ekranında harita varsayılan olarak **Rastgele** seçilir. Sabit başlangıç için **Klasik** düğmesine bas veya **Dünya kodu** alanına başka bir koloniden aldığın kodu gir. `Esc` ile duraklatma menüsünü açıp oynadığın haritanın kodunu kopyalayabilirsin. Aynı kod ilk bölgenin zeminini, yüzey kaynaklarını ve mağarasını yeniden oluşturur.
@@ -149,7 +151,7 @@ Bütün sunuları, tarifleri, yapıları, hayvanları ve canavarları oyunun iç
     | Muhafız | Savaş baltası, levha zırh | Yakından vurur, dayanıklıdır |
     | Cidacı | Cida, örgü zırh | Uzaktan cida atar, zayıftır |
 
-11. **Sunağı koru.** Canavar sunağa düz bir çizgide yürür, önüne çıkan yapıyı yıkıp harabeye çevirir. Sunak yıkılırsa koloni kaybeder. Bazalt suru ilk sunudan sonra fareyle hat çizerek kurarsın; Yugglar üstünden aşar, canavar yıkmak zorunda kalır. Cidacı kulesi ikinci sunudan sonra açılır ve depodaki cidayı kullanır.
+11. **Sunağı koru.** Canavar sunağa düz bir çizgide yürür, önüne çıkan yapıyı yıkıp harabeye çevirir. Sunak yıkılırsa koloni kaybeder. Bazalt suru ilk sunudan sonra fareyle hat çizerek kurarsın; Yugglar üstünden aşar, canavar yıkmak zorunda kalır. Cidacı kulesi ikinci sunudan sonra açılır ve depodaki cidayı kullanır. Kuleyi yerleştirirken veya kuleye tıklayınca beyaz daire menzilini (9 kare) gösterir.
 
     | Canavar | Nasıl dövüşür |
     |---|---|

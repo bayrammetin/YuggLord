@@ -34,6 +34,8 @@ class Playfield extends ApplicationAdapter {
     boolean gardenDrag;
     /** Paneli açık bahçe veya -1; kenarındaki tutamaklardan boyutu değişir. */
     int gardenOpen = -1;
+    /** Paneli açık kulenin menzili çizilir; yoksa -1. */
+    int towerOpen = -1;
     static final int GRIP_LEFT = 1, GRIP_RIGHT = 2, GRIP_TOP = 4, GRIP_BOTTOM = 8;
     /** Sürüklenen kenarlar; 0 ise sürükleme yok. */
     int gardenGrip;
@@ -1699,6 +1701,25 @@ class Playfield extends ApplicationAdapter {
             drawPlacement(placing);
         } else if(gardenOpen<0 && tile>18 && mx>0 && my>0 && g.mines.getMineSlotAt(tx,ty)<0)frame(fpx,fpy,ftw,fth,TEXT);
         if(placing<0)drawGrips();
+        if(placing<0 && towerOpen>=0 && towerOpen<g.sites.size && g.sites.type[towerOpen]==Sites.TOWER)
+            towerRange(g.sites.centerX(towerOpen),g.sites.centerY(towerOpen),.95f);
+    }
+
+    /** Kulenin vurabildiği alan: tam menzil sınırında beyaz çember, içi hafif aydınlık. */
+    private void towerRange(float x,float y,float opacity){
+        float r=Siege.TOWER_RANGE*tile,px=sx(x),py=sy(y);
+        if(px+r<0 || px-r>w || py+r<0 || py-r>h)return;
+        for(int row=Math.max(0,(int)Math.ceil(py-r));row<Math.min(h,py+r);row++){
+            float dy=row+.5f-py,half=(float)Math.sqrt(Math.max(0,r*r-dy*dy));
+            fill(px-half,row,2*half,1,0xffffff,.09f*opacity);
+        }
+        int parts=96;
+        float length=(float)(2*Math.PI*r/parts)+1,thick=2.5f;
+        batch.setColor(1,1,1,opacity);
+        for(int k=0;k<parts;k++){
+            double a=2*Math.PI*k/parts;
+            batch.draw(art.white,px+(float)Math.cos(a)*r-length/2,h-py+(float)Math.sin(a)*r-thick/2,length/2,thick/2,length,thick,1,1,(float)Math.toDegrees(a)+90);
+        }
     }
 
     /** Kurulacak yapının önizlemesi: engel olan kareler kırmızı, kapının önü altın çerçevelidir. */
@@ -1706,8 +1727,8 @@ class Playfield extends ApplicationAdapter {
         int side=placeSide(placing),x=placeX(side),y=placeY(side),x0=Plot.left(x,side,placeDir),y0=Plot.top(y,side,placeDir);
         boolean depot=placing==PLACE_STORAGE,ok=depot?g.store.canBuildStorage(g,x,y,placeDir):g.sites.valid(g,placing,x,y,placeDir);
         if(placing==Sites.TOWER){
-            float r=Siege.TOWER_RANGE;
-            sprite(art.mysticRing,sx(x0+side*.5f-r*1.35f),sy(y0+side*.5f-r*1.35f),2.7f*r*tile,2.7f*r*tile,MINT,.35f);
+            for(int i=0;i<g.sites.size;i++)if(g.sites.type[i]==Sites.TOWER)towerRange(g.sites.centerX(i),g.sites.centerY(i),.45f);
+            towerRange(x0+side*.5f,y0+side*.5f,.95f);
         }
         drawDoorstep(x,y,placeDir);
         if(placing==Sites.BARN){
