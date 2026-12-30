@@ -145,6 +145,22 @@ jobs:
           fi
 
           : > notes.md
+          if [[ "$TAG" == v0.9* ]]; then
+          cat > notes.md <<'EOF'
+          ## v0.9.1: Yollar, eğlence ve ticaret
+
+          - **Patikalar:** İnşa menüsünden çizerek döşe. Yugglar, kervancılar ve kaya kertenkeleleri patikada %50 hızlı yürür. Askerler etkilenmez.
+          - **Raylar ve vagonlar:** Ray madenin önünden başlar ve yalnızca cevher taşır. Her vagonu bir vagoncu sürer; ürün karşılığında bir madene en çok dört vagon yaparsın. Vagon yavaştır ama 90 birim taşır.
+          - **Şenlik evi:** Likör içen Yugg neşelenir, daha itaatkâr olur ve hızlı yürür. Bütün koloniye şölen de verebilirsin.
+          - **Pazar:** Gezgin tüccar gelir ve üç takas önerir.
+          - **Büyük yapılar ve kapılar:** Yapılar büyüdü ve yeniden çizildi. Yugglar kapıdan girer, yerleştirirken R tuşu yapıyı döndürür.
+          - **Cidacı kulesi:** Yerleştirirken veya tıklayınca menzilini gösterir.
+          - **Ansiklopedi:** Yeni özelliklerin hepsi eklendi (E tuşu).
+          - **Düzeltme:** Kervancılar hayvanı elden ele geçirip yükü bekletmiyor.
+          - Eski kayıtlar açılır; yapılar yanlarında yer varsa yeni boyuta büyür.
+
+          EOF
+          fi
           if [[ "$TAG" == v0.8.2* ]]; then
           cat > notes.md <<'EOF'
           ## v0.8.2: Asker emirleri, dokuz sunu ve ansiklopedi

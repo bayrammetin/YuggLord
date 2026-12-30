@@ -187,6 +187,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **11.2 — Raylar ve Vagonlar:** Yalnızca madenden başlayan, yalnızca cevher taşıyan ray. Her vagonu bir vagoncu sürer; vagon sayısı ürün karşılığında dörde çıkar. [Patika ve ray ölçümü](docs/oynanis-dengesi.md#patika-mı-ray-mı)
 - [x] **11.3 — Eğlence ve Ticaret:** Likörle neşe veren şenlik evi, bütün koloniye şölen; gezgin tüccarın takas önerdiği pazar.
 - [x] **11.4 — Ansiklopedi ve Belgeler:** Yeni içeriğin maddeleri, belgeler ve ansiklopedi kuralı.
+- [x] **11.5 — v0.9.1:** Hazır deneme kolonisi, cidacı kulesinin menzil dairesi ve sürüm notu.
 
 ### Sonraki sürüm için düşünülenler
 - **Üsse baskın yapan yeni canlılar:** Rakip koloni yerine düşünülüyor; kapsamı henüz kararlaştırılmadı.
