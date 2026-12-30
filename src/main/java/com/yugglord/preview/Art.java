@@ -18,7 +18,7 @@ final class Art {
     final TextureRegion[] goods = new TextureRegion[TileConstants.MAX_ITEM_TYPES], sites = new TextureRegion[Sites.NAMES.length],
             mines = new TextureRegion[7], stores = new TextureRegion[4],
             lords = new TextureRegion[3],
-            dirts = new TextureRegion[3], stones = new TextureRegion[3],
+            dirts = new TextureRegion[64], stones = new TextureRegion[64],
             foliage = new TextureRegion[7], stoneInner = new TextureRegion[4];
     /** İş pozları: [UnitAnimator iş türü][kare]. */
     final TextureRegion[][] yuggWork = new TextureRegion[5][4];
@@ -205,10 +205,10 @@ final class Art {
         white = region(2,2);
         pen.setColor(Color.WHITE);
         pen.fillRect(1,1,2,2);
-        String[] terrainSuffix = {"", "_2", "_3"};
-        for(int i=0;i<3;i++){
-            dirts[i] = add("dirt_32"+terrainSuffix[i]);
-            stones[i] = add("stone_32"+terrainSuffix[i]);
+        BufferedImage dirtSheet = load("ground_dirt"), rockSheet = load("ground_rock");
+        for(int i=0;i<64;i++){
+            dirts[i] = add(dirtSheet.getSubimage(i%8*48,i/8*48,48,48),48,48);
+            stones[i] = add(rockSheet.getSubimage(i%8*48,i/8*48,48,48),48,48);
         }
         dirt = dirts[0];
         stone = stones[0];

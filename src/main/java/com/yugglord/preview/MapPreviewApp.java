@@ -141,6 +141,7 @@ public final class MapPreviewApp extends Playfield {
                 case "--check" -> {app.capture=0;cfg.setInitialVisible(false);}
                 case "--road-check" -> {app.capture=ROAD_CAPTURE;cfg.setInitialVisible(false);}
                 case "--war-check" -> {app.capture=WAR_CAPTURE;cfg.setInitialVisible(false);}
+                case "--light-check" -> {app.capture=LIGHT_CAPTURE;cfg.setInitialVisible(false);}
                 case "--intro-check" -> {app.checkIntro=true;cfg.setInitialVisible(false);}
                 case "--menu-check" -> {app.checkMenu=true;cfg.setInitialVisible(false);}
                 case "--blessing-check" -> {app.checkBlessing=true;cfg.setInitialVisible(false);}
@@ -433,6 +434,7 @@ public final class MapPreviewApp extends Playfield {
         }
         audio.dispose();
         batch.dispose();
+        disposeLight();
         if(skin!=null)skin.dispose();
         art.texture.dispose();
         art.buildingTexture.dispose();
@@ -770,6 +772,7 @@ public final class MapPreviewApp extends Playfield {
         batch.begin();
         gardenOpen=!halted() && panel==GARDEN?selected:-1;
         towerOpen=!halted() && panel==SITE?selected:-1;
+        sun.set(capture>=0?checkPhase:Daylight.phase(g.time));
         renderWorld(halted()?-1:placing);
         boolean overlayOpen=overlay.isOpen(),overlayClick=clicked;
         if(overlayOpen)clicked=false; // Üstteki ekran açıkken alttaki arayüz tıklama ve tuş almaz
@@ -1171,6 +1174,25 @@ public final class MapPreviewApp extends Playfield {
                 focus(32,40);
             }
             case WAR_CAPTURE+8 -> {buildTab=1;open(BUILD);}
+            case LIGHT_CAPTURE -> { // Aynı koloni sabah, öğle, gün batımı ve gece
+                start(new Game(0,Game.DEFAULT_SEED,Game.PEACEFUL));
+                Guide.skip(g);
+                for(int j=0;j<4;j++)g.world.getCentralAltar().completeCurrentCycle();
+                g.demand.refresh();
+                Cheats.stock(g,150);
+                int[] kinds={Sites.HOME,Sites.SMITHY,Sites.TOWER,Sites.STILL,Sites.FOUNDRY,Sites.SHRINE},at={24,38,30,38,36,38,24,45,30,45,36,45};
+                for(int k=0;k<kinds.length;k++){buildNear(kinds[k],at[2*k],at[2*k+1]);Cheats.stock(g,150);}
+                Cheats.finishBuildings(g);
+                for(int j=0;j<3;j++)g.people.assignIdleWorkerToJob(JOB_CRAFTER);
+                for(int j=0;j<460;j++)calmTick();
+                open(0);
+                focus(30,38);
+                tile=36;
+                checkPhase=.04f;
+            }
+            case LIGHT_CAPTURE+1 -> checkPhase=Daylight.NOON;
+            case LIGHT_CAPTURE+2 -> checkPhase=.66f;
+            case LIGHT_CAPTURE+3 -> checkPhase=.87f;
             default -> Gdx.app.exit();
         }
     }
@@ -1182,7 +1204,9 @@ public final class MapPreviewApp extends Playfield {
             if(Math.max(Math.abs(i),Math.abs(j))==r && g.sites.build(g,type,x+i,y+j))return g.sites.size-1;
         return 0;
     }
-    private static final int WAR_CAPTURE=100,ROAD_CAPTURE=200;
+    private static final int WAR_CAPTURE=100,ROAD_CAPTURE=200,LIGHT_CAPTURE=300;
+    /** Kontrol görüntülerinin saati; günün saati oyunda simülasyonu izler. */
+    private float checkPhase=Daylight.NOON;
 
     private static final byte[] DIFFICULTY_ORDER={Game.PEACEFUL,Game.NORMAL,Game.HARD};
     private static final String[] DIFFICULTY_NOTES=Lang.list("hud.normalNotu","hud.bariscilNotu","hud.zorNotu");
@@ -1694,7 +1718,7 @@ public final class MapPreviewApp extends Playfield {
             float tileStep=cw/8f;
             for(int syIdx=0;syIdx<8;syIdx++)for(int sxIdx=0;sxIdx<8;sxIdx++){
                 byte terr=ch.getTerrain(sxIdx*8+4,syIdx*8+4);
-                int tc=terr==TERRAIN_STONE?0x364152:(terr==TERRAIN_DIRT?0x463428:0x1b2230);
+                int tc=terr==TERRAIN_STONE?0x5a5049:(terr==TERRAIN_DIRT?0x3e2a1f:0x1b2230);
                 fill(cx0+sxIdx*tileStep,cy0+syIdx*tileStep,tileStep+0.5f,tileStep+0.5f,tc,1f);
             }
             boolean isNewest=(ch.chunkX==g.newestX && ch.chunkY==g.newestY && g.world.getLoadedChunkCount()>1);

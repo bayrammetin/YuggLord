@@ -4,8 +4,11 @@ import static com.yugglord.core.Lang.t;
 import com.yugglord.core.Lang;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.ApplicationAdapter;
+import com.badlogic.gdx.graphics.*;
 import com.badlogic.gdx.graphics.g2d.*;
+import com.badlogic.gdx.graphics.glutils.FrameBuffer;
 import com.badlogic.gdx.math.Matrix4;
+import com.badlogic.gdx.utils.ScreenUtils;
 import com.yugglord.core.HudLayout;
 import com.yugglord.world.*;
 import java.util.Arrays;
@@ -268,7 +271,7 @@ class Playfield extends ApplicationAdapter {
         float dw=base*stretchX, dh=base*stretchY;
         sprite(r,sx(x)-dw*.5f+offPxX,sy(y)+base*.5f-dh+offPxY,dw,dh,color,alpha);
     }
-    private static final float YUGG_SCALE=.90f, ANIMAL_SCALE=.90f;
+    private static final float YUGG_SCALE=1.08f, ANIMAL_SCALE=.90f;
 
     /** Yapı görselini left, top köşesindeki side × side karelik tabanına oturtur; batıya bakan yapı aynalanır. */
     void drawBuilding(TextureRegion[] views,float left,float top,float side,int dir,int color,float alpha){
@@ -783,14 +786,6 @@ class Playfield extends ApplicationAdapter {
         return (h^(h>>>16))&0x7fffffff;
     }
 
-    static int terrainVariant(int x,int y){
-        int r=terrainHash(x,y)&255;
-        double patch=Math.sin(x*.31+y*.19)+Math.cos(x*.17-y*.29);
-        if(patch>.75 && r<155)return 2;
-        if(patch<-.55 && r<170)return 1;
-        return r<145?0:(r<208?1:2);
-    }
-
     private void drawPad(int left,int top,int side,float alpha){
         if(tile<14)return;
         sprite(art.buildingPad,sx(left-.06f),sy(top-.06f),(side+.12f)*tile,(side+.12f)*tile,0xffffff,alpha);
@@ -977,6 +972,193 @@ class Playfield extends ApplicationAdapter {
         tag(text,mx,my-34,GOLD);
     }
 
+    /** Güneş gölgeleri ve ışık haritası ayrı görüntülere çizilir, sonra sahneye bir kez bindirilir. */
+    final Daylight sun=new Daylight();
+    private FrameBuffer shadeLayer,lightLayer;
+    private final float[] quad=new float[20];
+    private static final float SUN_FALL=.34f;
+
+    private FrameBuffer layer(FrameBuffer old,int wide,int high){
+        if(old!=null && old.getWidth()==wide && old.getHeight()==high)return old;
+        if(old!=null)old.dispose();
+        FrameBuffer made=new FrameBuffer(Pixmap.Format.RGBA8888,wide,high,false);
+        made.getColorBufferTexture().setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear);
+        return made;
+    }
+    private void openLayer(FrameBuffer target,float r,float g,float b,float a){
+        batch.end();
+        target.begin();
+        ScreenUtils.clear(r,g,b,a);
+        batch.begin();
+    }
+    private void closeLayer(FrameBuffer target){
+        batch.end();
+        target.end();
+        batch.begin();
+    }
+    void disposeLight(){
+        if(shadeLayer!=null)shadeLayer.dispose();
+        if(lightLayer!=null)lightLayer.dispose();
+    }
+
+    private void corner(int k,float x,float y,float u,float v){
+        quad[k*5]=x;
+        quad[k*5+1]=h-y;
+        quad[k*5+2]=Color.BLACK.toFloatBits();
+        quad[k*5+3]=u;
+        quad[k*5+4]=v;
+    }
+    /** Köşeleri sırayla verilen düz siyah dörtgen. */
+    private void shade(float x0,float y0,float x1,float y1,float x2,float y2,float x3,float y3){
+        TextureRegion r=art.white;
+        float u=(r.getU()+r.getU2())*.5f,v=(r.getV()+r.getV2())*.5f;
+        corner(0,x0,y0,u,v);corner(1,x1,y1,u,v);corner(2,x2,y2,u,v);corner(3,x3,y3,u,v);
+        batch.draw(r.getTexture(),quad,0,20);
+    }
+    /** Tabanı left, top, right, bottom olan ve tall kare yükselen kutunun yere düşen gölgesi. */
+    private void castBox(float left,float top,float right,float bottom,float tall){
+        float l=sx(left),t=sy(top),r=sx(right),b=sy(bottom),dx=tall*sun.reach*tile,dy=tall*SUN_FALL*tile;
+        float inX=(r-l)*.10f,inY=(b-t)*.22f,l2=l+dx+inX,r2=r+dx-inX,t2=t+dy+inY,b2=b+dy-inY*.5f; // çatı duvardan dardır
+        shade(l,t,r,t,r,b,l,b);
+        shade(r,t,r2,t2,r2,b2,r,b);
+        shade(l,b,r,b,r2,b2,l2,b2);
+        shade(l2,t2,r2,t2,r2,b2,l2,b2);
+    }
+    /** Görselin siluetini ayak çizgisinden başlayarak yere yatırır. Ölçüler kare cinsindendir; foot, ayak tabanının görseldeki oranıdır. */
+    private void castSprite(TextureRegion r,float x,float y,float wide,float high,float foot,boolean mirror){
+        float px=sx(x),py=sy(y),half=wide*tile*.5f,up=high*foot*tile,low=-high*(1f-foot)*tile;
+        float u0=mirror?r.getU2():r.getU(),u1=mirror?r.getU():r.getU2();
+        corner(0,px-half+low*sun.reach,py+low*SUN_FALL,u0,r.getV2());
+        corner(1,px-half+up*sun.reach,py+up*SUN_FALL,u0,r.getV());
+        corner(2,px+half+up*sun.reach,py+up*SUN_FALL,u1,r.getV());
+        corner(3,px+half+low*sun.reach,py+low*SUN_FALL,u1,r.getV2());
+        batch.draw(r.getTexture(),quad,0,20);
+    }
+
+    /** Görünür her şeyin güneş gölgesi. Üst üste binen gölgeler koyulaşmasın diye önce ayrı katmanda birleşir. */
+    private void renderSunShadows(int left,int top,int endX,int endY){
+        shadeLayer=layer(shadeLayer,Math.max(1,w/2),Math.max(1,h/2));
+        openLayer(shadeLayer,0f,0f,0f,0f);
+        Sites sites=g.sites;
+        boolean small=tile>=16;
+        if(small)for(int y=top;y<=endY;y++)for(int x=left;x<=endX;x++){
+            byte k=g.world.getSurfaceResourceTypeAt(x,y);
+            if(k!=0 && g.world.getTerrainAt(x,y)!=0)castSprite(art.goods[k],x+.5f,y+.74f,.7f,.5f,.95f,false);
+        }
+        for(int k=0;k<rCount;k++){
+            int i=rA[k];
+            switch(rKind[k]){
+                case RK_CAVE_MINE -> {
+                    int m=g.mines.getMineSlotAt(i,rB[k]);
+                    if(m>=0)castBox(i-.9f,rB[k]-1.2f,i+2.9f,rB[k]+.95f,g.mines.isMineBuilt(m)?2.3f:.6f);
+                }
+                case RK_SITE -> {
+                    float s=sites.side[i],l=sites.left(i),t=sites.top(i);
+                    if(sites.type[i]==Sites.WALL){if(sites.built[i])castBox(l,t+.15f,l+1,t+1,.55f);}
+                    else if(sites.type[i]==Sites.BARN)castBox(l+s*(1-BARN_WIDE)*.5f+.1f,t+s*(BARN_FOOT-.36f),l+s*(1+BARN_WIDE)*.5f-.1f,t+s*BARN_FOOT-.05f,sites.built[i]?s*.36f:.6f);
+                    else if(sites.type[i]==Sites.TOWER)castBox(l+s*.10f,t+s*.62f,l+s*.90f,t+s*.98f,sites.built[i]?s*.85f:.6f); // gövdesi tabandan dardır
+                    else castBox(l+s*.03f,t+s*.38f,l+s*.97f,t+s*.98f,sites.built[i]?s*.60f:.6f);
+                }
+                case RK_STORAGE -> {
+                    float s=g.store.getSide(i),l=g.store.getLeft(i),t=g.store.getTop(i);
+                    castBox(l+s*.03f,t+s*.38f,l+s*.97f,t+s*.98f,g.store.isStorageBuilt(i)?s*.58f:.6f);
+                }
+                case RK_ALTAR -> castBox(31.1f,31.6f,33.9f,32.75f,1.9f);
+                case RK_FAUNA -> {
+                    if(!small || rB[k]==1)break;
+                    UnitAnimator.Track t=units.fauna;
+                    int frame=t.walking(i)?t.frame(i):0,view=view(t.facing[i]);
+                    boolean mirror=t.facing[i]==UnitAnimator.LEFT;
+                    if(g.fauna.isBeast(i))castSprite(art.beasts[g.fauna.animalSpecies(i)-Fauna.SPECIES_BULL][view][frame],t.x[i],t.y[i]+.36f,BEAST_SCALE,BEAST_SCALE,Art.BEAST_BASELINE/(float)Art.BEAST_CELL,mirror);
+                    else castSprite((g.fauna.animalSpecies(i)==Fauna.SPECIES_BEETLE?art.beetle:art.lizard)[view][frame],t.x[i],t.y[i]+.28f,ANIMAL_SCALE,ANIMAL_SCALE,Art.UNIT_BASELINE/(float)Art.UNIT_CELL,mirror);
+                }
+                case RK_MOUNT -> {
+                    if(!small)break;
+                    UnitAnimator.Track t=units.mounts;
+                    float s=ANIMAL_SCALE*(.5f+.5f*g.fauna.grown(i));
+                    castSprite((g.fauna.isPackAnimal(i)?art.lizard:art.beetle)[view(t.facing[i])][t.walking(i)?t.frame(i):0],t.x[i],t.y[i]+.28f,s,s,Art.UNIT_BASELINE/(float)Art.UNIT_CELL,t.facing[i]==UnitAnimator.LEFT);
+                }
+                case RK_YUGG -> {
+                    if(!small || g.people.sleeping[i])break;
+                    UnitAnimator.Track t=units.yuggs;
+                    TextureRegion r=units.working[i]?art.yuggWork[units.workKind[i]][units.swingFrame(i)]:art.yugg[view(t.facing[i])][t.walking(i)?t.frame(i):1];
+                    castSprite(r,t.x[i]+units.workShift[i],t.y[i]+.30f,YUGG_SCALE,YUGG_SCALE,Art.UNIT_BASELINE/(float)Art.UNIT_CELL,units.working[i]?t.lookLeft[i]:t.facing[i]==UnitAnimator.LEFT);
+                }
+                case RK_TRADER -> {
+                    if(!small)break;
+                    castSprite(art.lizard[0][0],traderX(i)+.45f,traderY(i)+.28f,1.05f,1.05f,Art.UNIT_BASELINE/(float)Art.UNIT_CELL,false);
+                    castSprite(art.yugg[1][0],traderX(i)-.45f,traderY(i)+.30f,YUGG_SCALE,YUGG_SCALE,Art.UNIT_BASELINE/(float)Art.UNIT_CELL,false);
+                }
+                case RK_WAGON -> {if(small)castBox(units.wagons.x[i]-.45f,units.wagons.y[i],units.wagons.x[i]+.45f,units.wagons.y[i]+.32f,.45f);}
+                case RK_MONSTER -> {
+                    if(!small)break;
+                    byte type=g.siege.typeOf(i);
+                    float s=MONSTER_SCALE[type];
+                    int hit=g.siege.strikeOf(i);
+                    castSprite(art.monsters[type][hit>=0?1:0][hit>=0?Math.min(3,hit*4/(2*Siege.WINDUP)):0],monsterX[i],monsterY[i]+.45f,s,g.siege.isFallen(i)?s*.6f:s,Art.MONSTER_BASELINE/(float)Art.MONSTER_CELL,g.siege.facesLeft(i));
+                }
+            }
+        }
+        closeLayer(shadeLayer);
+        batch.setColor(1f,1f,1f,sun.shadow);
+        batch.draw(shadeLayer.getColorBufferTexture(),0,0,w,h,0f,0f,1f,1f);
+    }
+
+    /** Işık haritasına lamba ekler; gündüz silik, gece belirgindir. */
+    private void lamp(float x,float y,float radius,int color,float strength){
+        spot(x,y,radius,color,strength*(.18f+.82f*sun.night));
+    }
+    /** Havanın rengi, bulut gölgeleri ve lambalar tek haritada toplanır; sahne bu haritayla çarpılır (.5 değiştirmez). */
+    private void renderLight(){
+        lightLayer=layer(lightLayer,Math.max(1,w/3),Math.max(1,h/3));
+        openLayer(lightLayer,sun.red,sun.green,sun.blue,1f);
+        float drift=animTime*.35f,step=17f;
+        int x0=(int)Math.floor((worldX(0)-drift)/step)-1,x1=(int)Math.ceil((worldX(w)-drift)/step)+1;
+        int y0=(int)Math.floor(worldY(0)/step)-1,y1=(int)Math.ceil(worldY(h)/step)+1;
+        for(int j=y0;j<=y1;j++)for(int i=x0;i<=x1;i++){
+            int hash=terrainHash(i*7+3,j*11+5);
+            if((hash&3)==0)continue;
+            float size=(11f+(hash>>>4&7))*tile,x=i*step+drift+(hash>>>8&7),y=j*step+(hash>>>12&7);
+            sprite(art.darkCloud,sx(x),sy(y),size,size*.7f,0x10142a,.20f*(1f-sun.night));
+        }
+        batch.setBlendFunction(GL20.GL_SRC_ALPHA,GL20.GL_ONE);
+        for(int k=0;k<rCount;k++){
+            int i=rA[k];
+            switch(rKind[k]){
+                case RK_CAVE_MINE -> {
+                    int m=g.mines.getMineSlotAt(i,rB[k]);
+                    if(m>=0 && g.mines.isMineBuilt(m))lamp(i+1f,rB[k]+.2f,3.6f*fireFlicker(animTime,m*17+3),0xff9a48,.62f);
+                }
+                case RK_SITE -> {
+                    Sites s=g.sites;
+                    if(!s.built[i] || s.type[i]==Sites.WALL)break;
+                    float side=s.side[i],x=s.centerX(i),y=s.top(i)+side*.72f,flick=fireFlicker(animTime,i*31+7);
+                    boolean busy=siteActivity[i]>0;
+                    switch(s.type[i]){
+                        case Sites.FOUNDRY -> {if(busy)lamp(x,y,side*1.35f*flick,0xff8438,.80f);}
+                        case Sites.SHRINE -> lamp(x,y,side*1.25f,0xb48aff,.50f);
+                        case Sites.STILL -> lamp(x,y,side*.95f*flick,s.product[i]==ITEM_FUEL?0xff9a48:0x9ad8a8,.50f);
+                        case Sites.DUMP -> {}
+                        default -> lamp(x,y,side*1.15f*flick,0xffa650,busy?.72f:.58f);
+                    }
+                }
+                case RK_STORAGE -> {
+                    float side=g.store.getSide(i);
+                    if(g.store.isStorageBuilt(i))lamp(g.store.getLeft(i)+side*.5f,g.store.getTop(i)+side*.75f,side*1.05f,0xffa650,.52f);
+                }
+                case RK_ALTAR -> lamp(32.5f,31.2f,5.6f,g.isMiracleActive()?0xcfa0ff:0xffc870,.60f);
+                case RK_TRADER -> lamp(traderX(i),traderY(i),1.8f,0xffb060,.35f);
+            }
+        }
+        batch.flush();
+        batch.setBlendFunction(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA);
+        closeLayer(lightLayer);
+        batch.setBlendFunction(GL20.GL_DST_COLOR,GL20.GL_SRC_COLOR);
+        batch.setColor(1f,1f,1f,1f);
+        batch.draw(lightLayer.getColorBufferTexture(),0,0,w,h,0f,0f,1f,1f);
+        batch.setBlendFunction(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA);
+    }
+
     void renderWorld(int placing){
         WorldGrid world=g.world;
         int left=(int)Math.floor(cx-w*.5/tile)-2, top=(int)Math.floor(cy-h*.5/tile)-2;
@@ -1002,8 +1184,8 @@ class Playfield extends ApplicationAdapter {
             if(t==0)continue;
             int px=sx(x),py=sy(y),tw=sx(x+1)-px,th=sy(y+1)-py;
             boolean rock=t==TERRAIN_STONE;
-            if(tile>=14) sprite((rock?art.stones:art.dirts)[terrainVariant(x,y)],px,py,tw,th,0xffffff,1);
-            else box(px,py,tw,th,rock?0x323b4a:0x433025);
+            if(tile>=14) sprite((rock?art.stones:art.dirts)[(y&7)*8+(x&7)],px,py,tw,th,0xffffff,1); // 8 × 8 karelik tek doku, tekrar belli olmaz
+            else box(px,py,tw,th,rock?0x5a4f48:0x43301f);
         }
         if(tile>=14){
             for(int y=top;y<=endY;y++)for(int x=left;x<=endX;x++){
@@ -1274,6 +1456,7 @@ class Playfield extends ApplicationAdapter {
                 if(g.store.getSide(i)>1)drawDoorstep(g.store.getStorageWorldX(i),g.store.getStorageWorldY(i),g.store.getDir(i));
             }
         }
+        if(mode==0)renderSunShadows(left,top,endX,endY);
         for(int k=0;k<rCount;k++){
             int idx=rOrder[k];
             switch(rKind[idx]){
@@ -1288,7 +1471,10 @@ class Playfield extends ApplicationAdapter {
                     if(!sites.built[i])break;
                     float s=sites.side[i];
                     if(sites.type[i]==Sites.BARN)drawShadow(sites.centerX(i),sites.top(i)+s*(BARN_FOOT-.03f),s*.8f,s*.26f,.8f);
-                    else drawShadow(sites.centerX(i),sites.top(i)+s*.93f,s*1.28f,s*.46f,.85f);
+                    else{
+                        drawShadow(sites.centerX(i),sites.top(i)+s*.95f,s*1.25f,s*.34f,1f);
+                        spot(sites.centerX(i),sites.top(i)+s*.98f,s*.85f,0xffa34a,.17f); // kapıdan vuran sıcak ışık
+                    }
                 }
                 case RK_STORAGE -> {
                     int i=rA[idx];
@@ -1574,6 +1760,7 @@ class Playfield extends ApplicationAdapter {
         }
 
         drawShots();
+        if(mode==0)renderLight();
 
         // Pass 2.5: Açılmamış Chunk'lar üzerindeki hareketli Kara Bulutlar ve açılma animasyonu
         renderDarkClouds(world,left,top,endX,endY);

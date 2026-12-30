@@ -21,7 +21,7 @@ Tüm dokular oyunun karanlık fantezi izometrik/3-4 piksel sanat temasına uygun
 
 | Grup | Dosyalar (`assets/textures/`) | Çözünürlük ve Notlar |
 |---|---|---|
-| **Zemin & Geçişler** | `dirt_32.png`, `dirt_32_2.png`, `dirt_32_3.png`, `stone_32.png`, `stone_32_2.png`, `stone_32_3.png`, `stone_edges.png`, `ground_foliage.png` | `48 × 48` dikişsiz 3 toprak ve 3 kayalık varyasyonu; `512 × 320` (`64 × 64` hücreli) 16-bitmask × 2 varyasyon 3/4 kaya yamacı + gölge geçiş sayfası; `252 × 36` (`7 × 36 × 36`) kuru dağ otu, yosun ve çakıl şeridi |
+| **Zemin & Geçişler** | `ground_dirt.png`, `ground_rock.png`, `stone_edges.png`, `ground_foliage.png` | `384 × 384` dikişsiz toprak ve kaya (`8 × 8` kare); `512 × 320` (`64 × 64` hücreli) 16 kenar biçimi × 2 varyasyon ve 4 iç köşe; `252 × 36` (`7 × 36 × 36`) kuru dağ otu, yosun ve çakıl şeridi. İlk üçünü `java tools/Ground.java`, Codex ile üretilen `ground_*_raw.png` kaynaklarından hazırlar. Eski `dirt_32*.png` ve `stone_32*.png` oyunda kullanılmaz |
 | **Merkez Sunak, Mağara & Depolar** | `altar_golden_128.png`, `cave_transparent.png`, `storage_lvl1..3.png` | `128 × 128` altın sunak, `48 × 48` doğal mağara; depo her seviyede üç görünüm (aşağıdaki yapı hücresi) |
 | **6 Seviyeli Madenler** | `mine_lvl1.png` .. `mine_lvl6.png` | Tek görünüm (ön), aşağıdaki yapı hücresi |
 | **Koloni, Üretim & Askeri Yapılar (12)** | `house.png`, `temple.png`, `smelter.png`, `mason.png`, `dump.png`, `still.png`, `workshop.png`, `weaver.png`, `smithy.png`, `armory.png`, `barracks.png`, `tower.png` | `696 × 304`: yan yana üç `232 × 304` hücre (ön, kapısı sağda yan, arka). `192 × 192` taban her hücrede sol alt köşesiyle `(14, 298)` noktasına oturur. Batıya bakan yapı yan görünümün aynalanmışıdır |
@@ -64,6 +64,15 @@ Alev, testere ve üç inşaat aşaması ayrı dosya değildir; [BuildingArt.java
 *(Not: Eski geçici geometrik doku üreticisi [PixelArt.java](../tools/PixelArt.java) arşiv amaçlı durmaktadır; çalıştırılırsa el çizimi tematik PNG dokuların üzerine yazacağı için çalıştırılmamalıdır.)*
 
 Patika, ray ve vagon dosyadan gelmez; [Art.java](../src/main/java/com/yugglord/preview/Art.java) içindeki `makePath`, `makeRail` ve `makeWagon` açılışta çizer. Komşu karelere göre 16 biçim üretilir. `tavern.png` ve `market.png` sekizinci yapı sayfasından kesilir.
+
+## Işık ve gölge
+
+Güneş gölgeleri, gün döngüsü ve lambalar dosyadan gelmez; her karede çizilir.
+
+- [Daylight.java](../src/main/java/com/yugglord/preview/Daylight.java) günün saatine göre havanın rengini, gölgenin boyunu ve koyuluğunu verir. Bir gün `9600` adım, yani 1× hızda 8 dakikadır. Yalnızca görüntüdür; simülasyonu etkilemez.
+- Yapı görsellerinin ışığı soldan geldiği için gölgeler hep sağ alta düşer. Yeni görseller de sol üstten aydınlatılmalıdır.
+- [Playfield.java](../src/main/java/com/yugglord/preview/Playfield.java) `renderSunShadows` gölgeleri ayrı bir katmanda birleştirir; üst üste binen gölgeler koyulaşmaz. `renderLight` havanın rengini, bulut gölgelerini ve lambaları sahneyle çarpar. Harita katmanları (`H`) ışıktan etkilenmez.
+- `run_preview.bat --light-check` aynı koloniyi şafak, öğle, gün batımı ve gecede çizer (`build/view301.png` – `build/view304.png`).
 
 ## Oyunda kontrol
 

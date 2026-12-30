@@ -211,6 +211,7 @@ Metinler `assets/lang/tr.properties` ve `assets/lang/en.properties` dosyalarınd
 |---|---|
 | `java tools/RunTests.java` | Windows ve macOS’ta Maven ile bağımlılıkları hazırlar, tüm kaynakları derler ve 23 test sınıfını grafik penceresi açmadan çalıştırır. Windows’ta `.\run_tests.bat ci` aynı komutu kullanır. |
 | `.\run_preview.bat --war-check` | Zorluk seçimi, ordu, canavar ve sur ekranlarını üretir (`build/view100.png` – `build/view109.png`). |
+| `.\run_preview.bat --light-check` | Aynı koloninin şafak, öğle, gün batımı ve gece görüntülerini üretir (`build/view301.png` – `build/view304.png`). |
 | `.\run_preview.bat --road-check` | Patika, ray, vagon, şenlik evi ve pazar ekranlarını üretir (`build/view200.png` – `build/view213.png`). |
 | `.\run_preview.bat --check` | LibGDX ile 21 oyun içi görüntü üretir (`build/view0.png` – `build/view20.png`). |
 | `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |
