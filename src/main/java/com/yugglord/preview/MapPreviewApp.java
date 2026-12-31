@@ -142,6 +142,7 @@ public final class MapPreviewApp extends Playfield {
                 case "--road-check" -> {app.capture=ROAD_CAPTURE;cfg.setInitialVisible(false);}
                 case "--war-check" -> {app.capture=WAR_CAPTURE;cfg.setInitialVisible(false);}
                 case "--light-check" -> {app.capture=LIGHT_CAPTURE;cfg.setInitialVisible(false);}
+                case "--life-check" -> {app.capture=LIFE_CAPTURE;cfg.setInitialVisible(false);}
                 case "--intro-check" -> {app.checkIntro=true;cfg.setInitialVisible(false);}
                 case "--menu-check" -> {app.checkMenu=true;cfg.setInitialVisible(false);}
                 case "--blessing-check" -> {app.checkBlessing=true;cfg.setInitialVisible(false);}
@@ -750,7 +751,14 @@ public final class MapPreviewApp extends Playfield {
         if(capture<0 && !halted()){
             vfx.update(g,dt,left,top,endX,endY,simRunning);
         }
-        if(capture>=0){
+        if(capture>LIFE_CAPTURE){ // Saniyede 10 karelik kısa film: rüzgâr, kargalar, koloni
+            animTime+=.1f;
+            workAnimTime+=.1f;
+            calmTick();
+            calmTick();
+            units.update(g,.1f,1f);
+            crows.update(.1f,true,worldX(0),worldY(0),worldX(w),worldY(h));
+        }else if(capture>=0){
             animTime=2.4f;
             workAnimTime=1.6f;
             units.reset();
@@ -816,7 +824,7 @@ public final class MapPreviewApp extends Playfield {
     private void captureImage(com.badlogic.gdx.files.FileHandle file){
         Pixmap frame=Pixmap.createFromFrameBuffer(0,0,Gdx.graphics.getBackBufferWidth(),Gdx.graphics.getBackBufferHeight());
         try {
-            PixmapIO.writePNG(file,frame,6,true);
+            PixmapIO.writePNG(file,frame,capture>LIFE_CAPTURE?1:6,true);
         } finally {
             frame.dispose();
         }
@@ -1175,26 +1183,34 @@ public final class MapPreviewApp extends Playfield {
             }
             case WAR_CAPTURE+8 -> {buildTab=1;open(BUILD);}
             case LIGHT_CAPTURE -> { // Aynı koloni sabah, öğle, gün batımı ve gece
-                start(new Game(0,Game.DEFAULT_SEED,Game.PEACEFUL));
-                Guide.skip(g);
-                for(int j=0;j<4;j++)g.world.getCentralAltar().completeCurrentCycle();
-                g.demand.refresh();
-                Cheats.stock(g,150);
-                int[] kinds={Sites.HOME,Sites.SMITHY,Sites.TOWER,Sites.STILL,Sites.FOUNDRY,Sites.SHRINE},at={24,38,30,38,36,38,24,45,30,45,36,45};
-                for(int k=0;k<kinds.length;k++){buildNear(kinds[k],at[2*k],at[2*k+1]);Cheats.stock(g,150);}
-                Cheats.finishBuildings(g);
-                for(int j=0;j<3;j++)g.people.assignIdleWorkerToJob(JOB_CRAFTER);
-                for(int j=0;j<460;j++)calmTick();
-                open(0);
-                focus(30,38);
-                tile=36;
+                quietColony();
                 checkPhase=.04f;
             }
             case LIGHT_CAPTURE+1 -> checkPhase=Daylight.NOON;
             case LIGHT_CAPTURE+2 -> checkPhase=.66f;
             case LIGHT_CAPTURE+3 -> checkPhase=.87f;
-            default -> Gdx.app.exit();
+            case LIFE_CAPTURE -> {
+                quietColony();
+                crows=new Crows(LIFE_SEED);
+                for(int j=0;j<4;j++)crows.update(j==0?Crows.FIRST:1f,true,worldX(0),worldY(0),worldX(w),worldY(h));
+            }
+            default -> {if(capture<=LIFE_CAPTURE || capture>LIFE_CAPTURE+LIFE_FRAMES)Gdx.app.exit();}
         }
+    }
+    private void quietColony(){
+        start(new Game(0,Game.DEFAULT_SEED,Game.PEACEFUL));
+        Guide.skip(g);
+        for(int j=0;j<4;j++)g.world.getCentralAltar().completeCurrentCycle();
+        g.demand.refresh();
+        Cheats.stock(g,150);
+        int[] kinds={Sites.HOME,Sites.SMITHY,Sites.TOWER,Sites.STILL,Sites.FOUNDRY,Sites.SHRINE},at={24,38,30,38,36,38,24,45,30,45,36,45};
+        for(int k=0;k<kinds.length;k++){buildNear(kinds[k],at[2*k],at[2*k+1]);Cheats.stock(g,150);}
+        Cheats.finishBuildings(g);
+        for(int j=0;j<3;j++)g.people.assignIdleWorkerToJob(JOB_CRAFTER);
+        for(int j=0;j<460;j++)calmTick();
+        open(0);
+        focus(30,38);
+        tile=36;
     }
     /** Uzun sahnelerde koloni acıkıp dağılmasın. */
     private void calmTick(){if(g.time%100==0)Cheats.heal(g);g.tick();}
@@ -1204,7 +1220,7 @@ public final class MapPreviewApp extends Playfield {
             if(Math.max(Math.abs(i),Math.abs(j))==r && g.sites.build(g,type,x+i,y+j))return g.sites.size-1;
         return 0;
     }
-    private static final int WAR_CAPTURE=100,ROAD_CAPTURE=200,LIGHT_CAPTURE=300;
+    private static final int WAR_CAPTURE=100,ROAD_CAPTURE=200,LIGHT_CAPTURE=300,LIFE_CAPTURE=400,LIFE_FRAMES=60,LIFE_SEED=8;
     /** Kontrol görüntülerinin saati; günün saati oyunda simülasyonu izler. */
     private float checkPhase=Daylight.NOON;
 

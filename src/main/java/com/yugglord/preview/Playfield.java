@@ -682,6 +682,7 @@ class Playfield extends ApplicationAdapter {
         dissolveCount=0;
         workAnimTime=0f;
         units.reset();
+        crows.clear();
         if(game==null){lastLoadedChunkCount=0;return;}
         WorldGrid world=game.world;
         for(int y=-8;y<=8;y++)for(int x=-8;x<=8;x++){
@@ -726,6 +727,7 @@ class Playfield extends ApplicationAdapter {
             }
         }
         if(!allowDissolve || dt<=0f)return;
+        crows.update(dt,sun.night<.5f && game.siege.size==0,worldX(0),worldY(0),worldX(w),worldY(h));
         for(int i=dissolveCount-1;i>=0;i--){
             int x0=dissolveCx[i]<<6, y0=dissolveCy[i]<<6;
             boolean vis=x0+63>=left && x0<=endX && y0+63>=top && y0<=endY;
@@ -822,9 +824,42 @@ class Playfield extends ApplicationAdapter {
         if(kind<0)return;
         float jx=((h>>>11&15)-7.5f)*.021f;
         float jy=((h>>>15&15)-7.5f)*.021f;
-        float scale=.50f+((h>>>19&7)*.016f);
+        float scale=(kind<=2?.72f:.50f)+((h>>>19&7)*.016f); // ot, salındığı görülecek kadar iri
         int size=Math.max(4,Math.round(tile*scale));
-        sprite(art.foliage[kind],sx(x+.5f+jx)-size/2f,sy(y+.5f+jy)-size/2f,size,size,0xffffff,.93f);
+        float left=sx(x+.5f+jx)-size/2f,head=sy(y+.5f+jy)-size/2f;
+        if(kind<=2)sway(art.foliage[kind],left,head,size,wind(x+jx,y+jy,h)*size); // 0-2 kuru ot, kalanı yosun ve taş
+        else sprite(art.foliage[kind],left,head,size,size,0xffffff,.93f);
+    }
+    /** Otun tepesinin yana kayması (boyunun oranı). Esinti haritadan soldan sağa dalga gibi geçer; arada ot neredeyse durur. */
+    private float wind(float x,float y,int hash){
+        float gust=Math.max(0f,(float)Math.sin(animTime*1.1f-x*.26f-y*.11f));
+        gust*=gust;
+        return .05f*(float)Math.sin(animTime*1.7f+(hash&63))+gust*(.40f+.09f*(float)Math.sin(animTime*6.5f+(hash&63)));
+    }
+    /** Görselin tabanı yerinde kalır, tepesi push piksel kayar. */
+    private void sway(TextureRegion r,float left,float top,float size,float push){
+        float color=Color.toFloatBits(1f,1f,1f,.93f);
+        corner(0,left,top+size,r.getU(),r.getV2());
+        corner(1,left+push,top,r.getU(),r.getV());
+        corner(2,left+size+push,top,r.getU2(),r.getV());
+        corner(3,left+size,top+size,r.getU2(),r.getV2());
+        for(int k=0;k<4;k++)quad[k*5+2]=color;
+        batch.draw(r.getTexture(),quad,0,20);
+    }
+
+    /** Geçen kargalar veya yerdeki gölgeleri. */
+    Crows crows=new Crows(System.nanoTime());
+    private void drawCrows(boolean shadow){
+        if(tile<16)return;
+        float size=Crows.SPAN*tile,turn=-(float)Math.toDegrees(crows.heading);
+        if(shadow)batch.setColor(0f,0f,0f,1f);
+        else batch.setColor(1f,1f,1f,1f);
+        for(int i=0;i<crows.count;i++){
+            float x=crows.x[i],y=crows.y[i];
+            if(shadow){x+=Crows.HEIGHT*sun.reach;y+=Crows.HEIGHT*(1f+SUN_FALL);}
+            float px=w*.5f+(x-cx)*tile+shakePxX,py=h-(h*.5f+(y-cy)*tile+shakePxY);
+            batch.draw(art.crow[crows.frame(i)],px-size*.5f,py-size*.5f,size*.5f,size*.5f,size,size,1f,1f,turn);
+        }
     }
 
     private int gardenEndX(){return gardenX+Math.clamp(tx-gardenX,1-Gardens.MAX_SIDE,Gardens.MAX_SIDE-1);}
@@ -1099,6 +1134,7 @@ class Playfield extends ApplicationAdapter {
                 }
             }
         }
+        drawCrows(true);
         closeLayer(shadeLayer);
         batch.setColor(1f,1f,1f,sun.shadow);
         batch.draw(shadeLayer.getColorBufferTexture(),0,0,w,h,0f,0f,1f,1f);
@@ -1760,7 +1796,7 @@ class Playfield extends ApplicationAdapter {
         }
 
         drawShots();
-        if(mode==0)renderLight();
+        if(mode==0){drawCrows(false);renderLight();}
 
         // Pass 2.5: Açılmamış Chunk'lar üzerindeki hareketli Kara Bulutlar ve açılma animasyonu
         renderDarkClouds(world,left,top,endX,endY);

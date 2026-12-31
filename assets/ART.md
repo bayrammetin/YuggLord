@@ -74,6 +74,14 @@ Güneş gölgeleri, gün döngüsü ve lambalar dosyadan gelmez; her karede çiz
 - [Playfield.java](../src/main/java/com/yugglord/preview/Playfield.java) `renderSunShadows` gölgeleri ayrı bir katmanda birleştirir; üst üste binen gölgeler koyulaşmaz. `renderLight` havanın rengini, bulut gölgelerini ve lambaları sahneyle çarpar. Harita katmanları (`H`) ışıktan etkilenmez.
 - `run_preview.bat --light-check` aynı koloniyi şafak, öğle, gün batımı ve gecede çizer (`build/view301.png` – `build/view304.png`).
 
+## Haritadaki hareket
+
+Hareketler azdır ve yalnızca görüntüdür; göz önce Yugg'lara ve düşmana gitmelidir.
+
+- **Kuru ot:** `ground_foliage.png` içindeki ilk üç görsel. `Playfield.wind` esintiyi haritadan soldan sağa dalga gibi geçirir; otun tabanı yerinde kalır, tepesi eğilir. Yosun ve taşlar sallanmaz.
+- **Kargalar:** Görseli `Art.makeCrow` kodla çizer. [Crows.java](../src/main/java/com/yugglord/preview/Crows.java) 40–90 saniyede bir 2–5 kuşluk tek sürü geçirir. Gece ve haritada canavar varken yeni sürü gelmez. Gölgeleri güneş gölgeleriyle aynı katmana çizilir.
+- `run_preview.bat --life-check` altı saniyelik film karelerini üretir (`build/view401.png` – `build/view460.png`).
+
 ## Oyunda kontrol
 
 `run_preview.bat --check` ile ekranları oluştur. [README](../README.md) içindeki Lord seçimi görseli bu komutun ürettiği `view0.png` karesidir; ana menü görseli `--intro-check` ile yenilenebilir. Yeni bir doku eklediğinde [Art.java](../src/main/java/com/yugglord/preview/Art.java) içindeki yükleme sırasını ve [Windows paketine](../package_windows.ps1) hangi dosyaların girdiğini kontrol et. Paketleme betiği adında `raw` veya `screenshot` geçen PNG dosyalarını dışarıda bırakır.

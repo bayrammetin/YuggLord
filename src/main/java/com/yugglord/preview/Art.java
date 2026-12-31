@@ -19,7 +19,7 @@ final class Art {
             mines = new TextureRegion[7], stores = new TextureRegion[4],
             lords = new TextureRegion[3],
             dirts = new TextureRegion[64], stones = new TextureRegion[64],
-            foliage = new TextureRegion[7], stoneInner = new TextureRegion[4];
+            crow = new TextureRegion[3], foliage = new TextureRegion[7], stoneInner = new TextureRegion[4];
     /** İş pozları: [UnitAnimator iş türü][kare]. */
     final TextureRegion[][] yuggWork = new TextureRegion[5][4];
     /** Yürüyüş kareleri [görünüm][kare]; görünüm: 0 yan (sağa bakar), 1 ön, 2 arka. */
@@ -214,6 +214,7 @@ final class Art {
         stone = stones[0];
         BufferedImage foliageStrip = load("ground_foliage");
         for(int i=0;i<7;i++) foliage[i] = add(foliageStrip.getSubimage(i*36,0,36,36),36,36);
+        for(int i=0;i<3;i++) crow[i] = add(makeCrow(i),64,64);
         BufferedImage edgeSheet = load("stone_edges");
         for(int v=0;v<2;v++) for(int m=1;m<16;m++)
             stoneEdges[v][m] = add(edgeSheet.getSubimage((m%8)*64,(v*2+m/8)*64,64,64),64,64);
@@ -625,6 +626,44 @@ final class Art {
             g.dispose();
         }
         return img;
+    }
+    /** Üstten görünen, sağa uçan karga; kare büyüdükçe kanatlar kapanır. */
+    private static BufferedImage makeCrow(int beat) {
+        BufferedImage img = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        double open = new double[]{1, .76, .46}[beat], back = new double[]{0, 3, 7}[beat];
+        double[][] wing = {{39,0},{42,-9},{40,-19},{34,-29},{31,-28},{31,-25},{27,-26},{27,-22},{23,-22},{24,-18},{20,-17},{23,-10},{24,0}};
+        double[][] sheen = {{37,-4},{39,-10},{37,-18},{33,-24},{32,-17},{31,-8}};
+        for (int side = -1; side <= 1; side += 2) {
+            crowShape(g, wing, side, open, back, 0x232733, true);
+            crowShape(g, sheen, side, open, back, side < 0 ? 0x4a536b : 0x363d50, false);
+        }
+        crowShape(g, new double[][]{{22,-3},{9,-6},{6,-3},{7,0},{6,3},{9,6},{22,3}}, 1, 1, 0, 0x1d212c, true); // kuyruk
+        g.setColor(new Color(0x0d0f16));
+        g.fill(new java.awt.geom.Ellipse2D.Double(17, 26, 29, 12));
+        g.fill(new java.awt.geom.Ellipse2D.Double(39, 26.5, 13, 11));
+        g.setColor(new Color(0x2b303e));
+        g.fill(new java.awt.geom.Ellipse2D.Double(18.5, 27.5, 26, 9));
+        g.fill(new java.awt.geom.Ellipse2D.Double(40.5, 28, 10, 8));
+        crowShape(g, new double[][]{{50,-2.5},{58,0},{50,2.5}}, 1, 1, 0, 0x8b8378, true); // gaga
+        g.dispose();
+        return img;
+    }
+    /** Noktalar gövde ekseninden uzaklıkla verilir; open kanadı kısaltır, back ucunu geriye çeker. */
+    private static void crowShape(Graphics2D g, double[][] at, int side, double open, double back, int rgb, boolean outline) {
+        var path = new java.awt.geom.Path2D.Double();
+        for (int k = 0; k < at.length; k++) {
+            double px = at[k][0] + back * at[k][1] / 29, py = 32 + side * at[k][1] * open;
+            if (k == 0) path.moveTo(px, py); else path.lineTo(px, py);
+        }
+        path.closePath();
+        g.setColor(new Color(rgb));
+        g.fill(path);
+        if (!outline) return;
+        g.setColor(new Color(0x0d0f16));
+        g.setStroke(new java.awt.BasicStroke(2f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+        g.draw(path);
     }
     private static BufferedImage makeRock() {
         BufferedImage img = new BufferedImage(20, 20, BufferedImage.TYPE_INT_ARGB);
