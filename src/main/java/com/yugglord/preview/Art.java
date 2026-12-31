@@ -42,7 +42,10 @@ final class Art {
     /** Ahır simgesi [seviye], ağıl zemini ve çit parçaları. */
     final TextureRegion[] barn = new TextureRegion[4];
     final TextureRegion penFloor, fence, fenceSide, gate;
-    final TextureRegion[] flames = new TextureRegion[BuildingArt.FLAMES], saws = new TextureRegion[BuildingArt.SAWS];
+    final TextureRegion[] flames = new TextureRegion[BuildingArt.FLAMES], saws = new TextureRegion[BuildingArt.SAWS],
+            smoke = new TextureRegion[BuildingArt.PUFFS], dust = new TextureRegion[BuildingArt.PUFFS];
+    /** Dökümhanenin canlı ocağı [görünüm][kare]; arkadan görünmez. */
+    final TextureRegion[][] hearth = new TextureRegion[BuildingArt.VIEWS][BuildingArt.HEARTH_FRAMES];
     static final int UNIT_CELL = 64, UNIT_BASELINE = 61;
     /** Askerler [muhafız, cidacı][yan, ön, arka yürüyüş, saldırı][kare]. */
     static final int SOLDIER_CELL = 96;
@@ -245,6 +248,15 @@ final class Art {
         for(int i=1;i<=6;i++) mines[i]=portrait("mine_lvl"+i);
         for(int i=1;i<=3;i++) stores[i]=portrait("storage_lvl"+i);
         for(int i=0;i<flames.length;i++) flames[i]=add(BuildingArt.flame(i),BuildingArt.FLAME_W,BuildingArt.FLAME_H);
+        BufferedImage smelter = load("smelter");
+        for(int v=0;v<hearth.length;v++) if(BuildingArt.HEARTH[v]!=null) for(int i=0;i<BuildingArt.HEARTH_FRAMES;i++){
+            BufferedImage lit = BuildingArt.hearth(view(smelter,v),v,i);
+            hearth[v][i]=add(lit,lit.getWidth(),lit.getHeight());
+        }
+        for(int i=0;i<BuildingArt.PUFFS;i++){
+            smoke[i]=add(BuildingArt.puff(false,i),BuildingArt.PUFF,BuildingArt.PUFF);
+            dust[i]=add(BuildingArt.puff(true,i),BuildingArt.PUFF,BuildingArt.PUFF);
+        }
         for(int i=0;i<saws.length;i++) saws[i]=add(BuildingArt.saw(i),BuildingArt.SAW_W,BuildingArt.SAW_H);
         BufferedImage people = load("yugg_sheet"), jobs = load("yugg_jobs"), fauna = load("fauna_sheet");
         for(int i=0;i<4;i++){

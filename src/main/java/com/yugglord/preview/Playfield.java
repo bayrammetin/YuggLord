@@ -296,12 +296,19 @@ class Playfield extends ApplicationAdapter {
         if(tile*s.side[i]<14f)return;
         int kind=s.type[i],view=BuildingArt.view(s.dir[i]);
         float k=s.side[i]*tile/BuildingArt.PLOT;
+        if(kind==Sites.FOUNDRY && BuildingArt.HEARTH[view]!=null){
+            int[] box=BuildingArt.HEARTH[view];
+            int frame=(int)(animTime*(act==2?13f:9f)+i*2.3f)%BuildingArt.HEARTH_FRAMES;
+            boolean west=s.dir[i]==Plot.WEST; // drawBuilding ile aynı köşeden ölçülür, görselle üst üste oturur
+            float left=west?sx(s.left(i)+s.side[i])+(BuildingArt.PLOT_X-box[0])*k:sx(s.left(i))+(box[0]-BuildingArt.PLOT_X)*k;
+            sprite(art.hearth[view][frame],left,sy(s.top(i)+s.side[i])+(box[1]-BuildingArt.PLOT_Y)*k,(west?-1:1)*(box[2]-box[0])*k,(box[3]-box[1])*k,0xffffff,1f);
+        }
         float[][] fires=BuildingArt.FIRES[kind][view];
         for(int f=0;f<fires.length;f++){
             int frame=(int)(animTime*(act==2?13f:9f)+i*2.3f+f*1.7f)%BuildingArt.FLAMES;
             float wide=fires[f][2],high=wide*BuildingArt.FLAME_H/BuildingArt.FLAME_W;
             float x=partX(s,i,fires[f][0]),y=partY(s,i,fires[f][1]);
-            sprite(art.flames[frame],sx(x)-wide*k*.5f,sy(y)-high*k,wide*k,high*k,0xffffff,1f);
+            if(kind!=Sites.FOUNDRY)sprite(art.flames[frame],sx(x)-wide*k*.5f,sy(y)-high*k,wide*k,high*k,0xffffff,1f);
             float flick=fireFlicker(animTime,i*31+f*7),r=wide/BuildingArt.PLOT*s.side[i];
             spot(x,y-r*.6f,r*1.5f,0xff9a32,(act==2?.34f:.24f)*flick);
         }

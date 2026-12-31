@@ -143,6 +143,7 @@ public final class MapPreviewApp extends Playfield {
                 case "--war-check" -> {app.capture=WAR_CAPTURE;cfg.setInitialVisible(false);}
                 case "--light-check" -> {app.capture=LIGHT_CAPTURE;cfg.setInitialVisible(false);}
                 case "--life-check" -> {app.capture=LIFE_CAPTURE;cfg.setInitialVisible(false);}
+                case "--work-check" -> {app.capture=WORK_CAPTURE;cfg.setInitialVisible(false);}
                 case "--intro-check" -> {app.checkIntro=true;cfg.setInitialVisible(false);}
                 case "--menu-check" -> {app.checkMenu=true;cfg.setInitialVisible(false);}
                 case "--blessing-check" -> {app.checkBlessing=true;cfg.setInitialVisible(false);}
@@ -758,6 +759,7 @@ public final class MapPreviewApp extends Playfield {
             calmTick();
             units.update(g,.1f,1f);
             crows.update(.1f,true,worldX(0),worldY(0),worldX(w),worldY(h));
+            vfx.update(g,.1f,left,top,endX,endY,true);
         }else if(capture>=0){
             animTime=2.4f;
             workAnimTime=1.6f;
@@ -1081,26 +1083,7 @@ public final class MapPreviewApp extends Playfield {
             }
             case ROAD_CAPTURE+1 -> {buildTab=2;open(BUILD);}
             case ROAD_CAPTURE+2 -> { // Madenden dökümhaneye ve depoya giden ray
-                cave(0,0);
-                g.store.deposit(0,ITEM_BASALT_BLOCK,70);
-                g.store.deposit(0,ITEM_REFINED_COPPER,90);
-                g.store.deposit(0,ITEM_BRONZE,20);
-                int m=g.mines.constructMineOnCave(g.world,caveX,caveY,g.store);
-                int fx=g.mines.getMineWorldX(m),fy=g.mines.getMineWorldY(m)+1;
-                for(int yy=fy-1;yy<fy+12;yy++)for(int xx=fx-10;xx<fx+20;xx++)if(!g.world.hasFlagAt(xx,yy,FLAG_CAVE_ENTRANCE))g.world.setSurfaceResourceAt(xx,yy,RESOURCE_NONE,(short)0);
-                for(int j=0;j<1500 && !g.mines.isMineBuilt(m);j++)calmTick();
-                g.sites.build(g,Sites.FOUNDRY,fx+6,fy-1);
-                g.store.buildStorage(g,fx-6,fy-1,Plot.SOUTH);
-                g.roads.lay(g,Roads.RAIL,fx-8,fy,fx+8,fy);
-                g.roads.lay(g,Roads.RAIL,fx+8,fy,fx+8,fy+4);
-                for(int j=0;j<2600;j++)calmTick();
-                for(int j=0;j<2;j++){g.wagons.buy(g,m);g.people.assignIdleWorkerToJob(JOB_WAGONEER);}
-                for(int j=0;j<4;j++)g.people.assignIdleWorkerToMineTunnel(g.mines,m,0);
-                g.mines.setTunnelResource(m,0,RESOURCE_COPPER);
-                for(int j=0;j<4000 && (j<900 || g.wagons.getCargo(0)==0);j++)calmTick();
-                for(int j=0;j<70;j++)calmTick();
-                open(0);
-                focus(fx,fy);
+                railColony();
             }
             case ROAD_CAPTURE+3 -> inspectCave();
             case ROAD_CAPTURE+4 -> open(WORK);
@@ -1194,8 +1177,43 @@ public final class MapPreviewApp extends Playfield {
                 crows=new Crows(LIFE_SEED);
                 for(int j=0;j<4;j++)crows.update(j==0?Crows.FIRST:1f,true,worldX(0),worldY(0),worldX(w),worldY(h));
             }
-            default -> {if(capture<=LIFE_CAPTURE || capture>LIFE_CAPTURE+LIFE_FRAMES)Gdx.app.exit();}
+            case WORK_CAPTURE -> { // Çalışan dökümhane ve maden: ateş, duman, toz
+                start(new Game(0,Game.DEFAULT_SEED,Game.PEACEFUL));
+                Guide.skip(g);
+                for(int j=0;j<3;j++)g.world.getCentralAltar().completeCurrentCycle();
+                g.demand.refresh();
+                Cheats.stock(g,150);
+                railColony();
+                for(int j=0;j<3;j++)g.people.assignIdleWorkerToJob(JOB_CRAFTER);
+                for(int j=0;j<40;j++)calmTick();
+                cx+=2;
+                cy-=3;
+                tile=54;
+            }
+            default -> {if(capture<=LIFE_CAPTURE || (capture-1)%100>=LIFE_FRAMES)Gdx.app.exit();}
         }
+    }
+    private void railColony(){
+        cave(0,0);
+        g.store.deposit(0,ITEM_BASALT_BLOCK,70);
+        g.store.deposit(0,ITEM_REFINED_COPPER,90);
+        g.store.deposit(0,ITEM_BRONZE,20);
+        int m=g.mines.constructMineOnCave(g.world,caveX,caveY,g.store);
+        int fx=g.mines.getMineWorldX(m),fy=g.mines.getMineWorldY(m)+1;
+        for(int yy=fy-1;yy<fy+12;yy++)for(int xx=fx-10;xx<fx+20;xx++)if(!g.world.hasFlagAt(xx,yy,FLAG_CAVE_ENTRANCE))g.world.setSurfaceResourceAt(xx,yy,RESOURCE_NONE,(short)0);
+        for(int j=0;j<1500 && !g.mines.isMineBuilt(m);j++)calmTick();
+        g.sites.build(g,Sites.FOUNDRY,fx+6,fy-1);
+        g.store.buildStorage(g,fx-6,fy-1,Plot.SOUTH);
+        g.roads.lay(g,Roads.RAIL,fx-8,fy,fx+8,fy);
+        g.roads.lay(g,Roads.RAIL,fx+8,fy,fx+8,fy+4);
+        for(int j=0;j<2600;j++)calmTick();
+        for(int j=0;j<2;j++){g.wagons.buy(g,m);g.people.assignIdleWorkerToJob(JOB_WAGONEER);}
+        for(int j=0;j<4;j++)g.people.assignIdleWorkerToMineTunnel(g.mines,m,0);
+        g.mines.setTunnelResource(m,0,RESOURCE_COPPER);
+        for(int j=0;j<4000 && (j<900 || g.wagons.getCargo(0)==0);j++)calmTick();
+        for(int j=0;j<70;j++)calmTick();
+        open(0);
+        focus(fx,fy);
     }
     private void quietColony(){
         start(new Game(0,Game.DEFAULT_SEED,Game.PEACEFUL));
@@ -1220,7 +1238,7 @@ public final class MapPreviewApp extends Playfield {
             if(Math.max(Math.abs(i),Math.abs(j))==r && g.sites.build(g,type,x+i,y+j))return g.sites.size-1;
         return 0;
     }
-    private static final int WAR_CAPTURE=100,ROAD_CAPTURE=200,LIGHT_CAPTURE=300,LIFE_CAPTURE=400,LIFE_FRAMES=60,LIFE_SEED=8;
+    private static final int WAR_CAPTURE=100,ROAD_CAPTURE=200,LIGHT_CAPTURE=300,LIFE_CAPTURE=400,LIFE_FRAMES=60,LIFE_SEED=8,WORK_CAPTURE=500;
     /** Kontrol görüntülerinin saati; günün saati oyunda simülasyonu izler. */
     private float checkPhase=Daylight.NOON;
 

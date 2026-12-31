@@ -18,6 +18,13 @@ final class BuildingArt {
     static final int[][][][] EMBERS = new int[Sites.NAMES.length][VIEWS][0][];
     /** Bacalar ve buhar çıkışları: x, y. [yapı türü][görünüm] */
     static final float[][][] VENTS = new float[Sites.NAMES.length][][];
+    /**
+     * Dökümhanenin canlı parçaları [görünüm]: x0, y0, x1, y1. Görseldeki ateşin kendisi dalgalanır, üstüne ayrı alev binmez;
+     * önden ocak, köz ve pota, yandan yalnızca pota görünür.
+     */
+    static final int HEARTH_FRAMES = 12;
+    static final int[][] HEARTH = {{80, 196, 204, 272}, {138, 196, 200, 262}, null};
+
     /** Taş atölyesinin tezgâhındaki testerenin merkezi ve büyütmesi; yalnızca önden görünür. */
     static final float SAW_X = 90f, SAW_Y = 216f, SAW_ZOOM = 2.2f;
 
@@ -141,6 +148,93 @@ final class BuildingArt {
         for (int j = Math.max(0, y); j < Math.min(out.getHeight(), y + h); j++) {
             for (int i = Math.max(0, x); i < Math.min(out.getWidth(), x + w); i++) out.setRGB(i, j, argb);
         }
+    }
+
+    /** Dökümhane ocağının döngüsel karesi, HEARTH alanı boyunda; değişmeyen pikseller saydamdır. */
+    static BufferedImage hearth(BufferedImage cell, int view, int frame) {
+        int[] box = HEARTH[view];
+        BufferedImage out = new BufferedImage(box[2] - box[0], box[3] - box[1], BufferedImage.TYPE_INT_ARGB);
+        double turn = Math.PI * 2 * frame / HEARTH_FRAMES;
+        for (int y = box[1]; y < box[3]; y++) for (int x = box[0]; x < box[2]; x++) {
+            int argb = cell.getRGB(x, y), r = argb >> 16 & 255, g = argb >> 8 & 255, b = argb & 255, live = 0;
+            double edge = view == 0 ? inArch(x, y) : -1;
+            if (edge >= 0) {
+                double up = Math.max(0, (238 - y) / 38.0), hold = Math.min(1, edge / 14); // kaynak piksel ocak ağzının dışına taşmasın
+                double side = 4.5 * Math.sin(turn + up * 5.5 + x * .09) + 1.8 * Math.sin(turn * 2 + up * 9);
+                double rise = 5.5 * Math.sin(turn + x * .33) + 3 * Math.sin(turn * 2 + x * .21 + 1);
+                live = shine(sample(cell, x + side * up * hold, y + rise * up * hold), 1 + .07 * Math.sin(turn * 2 + x * .15));
+                for (int k = 0; k < 4; k++) { // yükselip sönen kıvılcımlar
+                    double t = (frame / (double) HEARTH_FRAMES + k * .29) % 1, px = 90 + k * 10 + 2.5 * Math.sin(t * 7 + k), py = 226 - 22 * t;
+                    if (t < .85 && Math.abs(x - px) < 1 && Math.abs(y - py) < (t < .5 ? 1.5 : 1)) live = t < .4 ? 0xffffd860 : 0xffff9426;
+                }
+            } else if (view == 0 && x < 128 && y >= 258 && r > 110 && r > b + 60) {
+                live = shine(argb, 1 + .20 * Math.sin(turn + x * .5) + .08 * Math.sin(turn * 2 + x * .9));
+            } else if (x > (view == 0 ? 158 : 140) && r > 170 && r > b + 90 && g > 70) { // potadan akan metal
+                live = shine(argb, 1 + .13 * Math.sin(y * .42 - turn * 2));
+            }
+            if (live != 0) out.setRGB(x - box[0], y - box[1], live);
+        }
+        return out;
+    }
+
+    /** Ocak ağzının içindeki pikselin kenara uzaklığı; dışarıdaysa eksi. */
+    private static double inArch(int x, int y) {
+        double off = Math.abs(x - 105.5), top = off <= 8 ? 199 : 199 + (off - 8) * .67;
+        return Math.min(Math.min(23.5 - off, y - top), 242 - y);
+    }
+
+    private static int sample(BufferedImage cell, double x, double y) {
+        int x0 = (int) Math.floor(x), y0 = (int) Math.floor(y), out = 0xff;
+        double fx = x - x0, fy = y - y0;
+        for (int shift = 16; shift >= 0; shift -= 8) {
+            double a = (cell.getRGB(x0, y0) >> shift & 255) * (1 - fx) + (cell.getRGB(x0 + 1, y0) >> shift & 255) * fx;
+            double b = (cell.getRGB(x0, y0 + 1) >> shift & 255) * (1 - fx) + (cell.getRGB(x0 + 1, y0 + 1) >> shift & 255) * fx;
+            out = out << 8 | (int) Math.round(a * (1 - fy) + b * fy);
+        }
+        return out;
+    }
+
+    private static int shine(int argb, double k) {
+        int out = 0xff;
+        for (int shift = 16; shift >= 0; shift -= 8) out = out << 8 | (int) Math.min(255, (argb >> shift & 255) * k);
+        return out;
+    }
+
+    static final int PUFF = 40, PUFFS = 3;
+
+    /**
+     * Sol üstten ışık alan bulut; oyunda renklendirilir. Duman yuvarlak ve topaktır, toz yayvan, taneli ve kenarları dağınıktır.
+     */
+    static BufferedImage puff(boolean dust, int kind) {
+        BufferedImage out = new BufferedImage(PUFF, PUFF, BufferedImage.TYPE_INT_ARGB);
+        java.util.Random random = new java.util.Random(kind * 31L + (dust ? 700 : 40));
+        int n = dust ? 11 : 7;
+        double[] cx = new double[n], cy = new double[n], cr = new double[n];
+        for (int k = 0; k < n; k++) {
+            double a = Math.PI * 2 * k / (n - 1) + random.nextDouble() * .7, far = k == 0 ? 0 : 1;
+            cx[k] = 19.5 + Math.cos(a) * far * (dust ? 11.5 : 8);
+            cy[k] = (dust ? 22 : 19.5) + Math.sin(a) * far * (dust ? 5 : 7.5);
+            cr[k] = k == 0 ? (dust ? 8.5 : 10.5) : (dust ? 3.5 : 5.5) + random.nextDouble() * 3;
+        }
+        for (int y = 0; y < PUFF; y++) for (int x = 0; x < PUFF; x++) {
+            double high = -1, light = 0;
+            for (int k = 0; k < n; k++) {
+                double dx = (x - cx[k]) / cr[k], dy = (y - cy[k]) / cr[k], d = dx * dx + dy * dy;
+                if (d >= 1) continue;
+                double z = Math.sqrt(1 - d) * cr[k];
+                if (z > high) {
+                    high = z;
+                    light = -dx * .45 - dy * .65 + Math.sqrt(1 - d) * .55;
+                }
+            }
+            if (high < 0) continue;
+            double grain = random.nextDouble();
+            if (dust && high < 3.2 && grain > high / 3.2) continue;
+            int tone = dust ? (light > .35 ? 255 : light > -.1 ? 232 : 205) - (int) (grain * 18) : light > .62 ? 255 : light > .2 ? 216 : light > -.2 ? 176 : 138;
+            int alpha = dust ? (int) Math.min(215, 70 + high * 28) : (int) Math.min(255, 150 + high * 40);
+            out.setRGB(x, y, alpha << 24 | tone << 16 | tone << 8 | tone);
+        }
+        return out;
     }
 
     /** Döngüsel alev karesi; taban sabit kalır, uç salınır. */

@@ -17,6 +17,9 @@ final class VfxSystem {
     static final byte SHAPE_SMOKE = 0;
     static final byte SHAPE_SPARK = 1;
     static final byte SHAPE_GLOW = 2;
+    /** Baca dumanı ve maden tozu; her birinin BuildingArt.PUFFS çeşidi vardır. */
+    static final byte SHAPE_PLUME = 3;
+    static final byte SHAPE_DUST = SHAPE_PLUME + BuildingArt.PUFFS;
 
     private static final int COLOR_SMOKE = 0x5c616b;
     private static final int COLOR_DARK_SMOKE = 0x2b2126;
@@ -82,6 +85,10 @@ final class VfxSystem {
         x ^= x << 5;
         rngState = x;
         return ((x >>> 8) & 0xFFFFFF) / (float) 0x1000000;
+    }
+
+    private byte puff(byte shape) {
+        return (byte) (shape + (int) (rand01() * BuildingArt.PUFFS));
     }
 
     private float range(float min, float max) {
@@ -534,11 +541,11 @@ final class VfxSystem {
                 continue;
             }
             // Dökümhane bacası: duman + yükselen kıvılcımlar
-            if (rand01() < (act == 2 ? 0.85f : 0.45f)) {
-                spawn(cx + range(-0.08f, 0.08f), cy,
-                        range(0.08f, 0.34f), range(-0.95f, -0.55f), -0.14f,
-                        range(1.1f, 1.8f), 0.24f, range(0.75f, 1.10f),
-                        0.58f, rand01() < 0.5f ? COLOR_SMOKE : 0x7a7e85, SHAPE_SMOKE, true);
+            if (rand01() < (act == 2 ? 0.42f : 0.28f)) {
+                spawn(cx + range(-0.07f, 0.07f), cy,
+                        range(0.14f, 0.30f), range(-0.72f, -0.52f), 0.05f,
+                        range(2.4f, 3.4f), 0.38f, range(1.15f, 1.55f),
+                        0.80f, rand01() < 0.5f ? 0x68666c : 0x7d7a7c, puff(SHAPE_PLUME), true);
             }
             if (rand01() < (act == 2 ? 0.60f : 0.22f)) {
                 spawn(cx + range(-0.10f, 0.10f), cy + 0.05f,
@@ -566,11 +573,12 @@ final class VfxSystem {
                             range(0.35f, 0.65f), 0.16f, 0.05f,
                             0.95f, COLOR_RED_WARN, SHAPE_SPARK, true);
                 }
-            } else if (g.mines.getTotalInsideWorkersInMine(m) > 0 && rand01() < 0.32f) {
-                spawn(mx + 0.5f + range(-0.26f, 0.26f), my + 0.58f,
-                        range(-0.28f, 0.28f), range(-0.42f, -0.14f), 0.12f,
-                        range(0.55f, 0.90f), 0.18f, 0.46f,
-                        0.45f, COLOR_DUST_STONE, SHAPE_SMOKE, true);
+            } else if (g.mines.getTotalInsideWorkersInMine(m) > 0 && rand01() < 0.30f) { // ağızdan yanlara yayılan toz
+                float side = range(-0.42f, 0.42f);
+                spawn(mx + 1f + side * 0.6f, my + 0.45f,
+                        side, range(-0.98f, -0.68f), 0.08f,
+                        range(2.6f, 3.6f), 0.50f, range(1.60f, 2.20f),
+                        0.76f, rand01() < 0.5f ? 0xc2a57c : 0xa98d69, puff(SHAPE_DUST), true);
             }
         }
 
@@ -669,9 +677,15 @@ final class VfxSystem {
             TextureRegion r = switch (shape[i]) {
                 case SHAPE_SPARK -> art.spark;
                 case SHAPE_GLOW -> art.glow;
-                default -> art.smokePuff;
+                case SHAPE_SMOKE -> art.smokePuff;
+                default -> shape[i] < SHAPE_DUST ? art.smoke[shape[i] - SHAPE_PLUME] : art.dust[shape[i] - SHAPE_DUST];
             };
-            p.sprite(r, sx, sy, sz, sz, color[i], a);
+            int col = color[i];
+            if (shape[i] >= SHAPE_PLUME) {
+                a = alpha[i] * Math.min(1f, t / 0.12f) * (1f - t * t);
+                if (p.mode == 0) col = p.sun.tint(col); // gece bulutlar parlamasın
+            }
+            p.sprite(r, sx, sy, sz, sz, col, a);
         }
     }
 

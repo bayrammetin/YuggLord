@@ -96,6 +96,17 @@ public class BuildingArtTest {
             check(!same(BuildingArt.saw(f), BuildingArt.saw((f + 1) % BuildingArt.SAWS)), "Testere dönmeli");
         }
 
+        BufferedImage smelter = load("smelter");
+        for (int v = 0; v < 2; v++) for (int f = 0; f < BuildingArt.HEARTH_FRAMES; f++) {
+            BufferedImage a = BuildingArt.hearth(view(smelter, v), v, f);
+            check(!same(a, BuildingArt.hearth(view(smelter, v), v, (f + 1) % BuildingArt.HEARTH_FRAMES)), "Ocak kareleri farklı olmalı");
+            int[] box = BuildingArt.HEARTH[v];
+            for (int y = 0; y < a.getHeight(); y++) for (int x = 0; x < a.getWidth(); x++)
+                if (a.getRGB(x, y) >>> 24 != 0 && view(smelter, v).getRGB(x + box[0], y + box[1]) >>> 24 < 255)
+                    throw new AssertionError("Ocak yapının dışına taşmamalı");
+        }
+        for (int k = 0; k < BuildingArt.PUFFS; k++) check(!same(BuildingArt.puff(false, k), BuildingArt.puff(true, k)), "Duman ve toz aynı görünmemeli");
+
         for (int t = 0; t < Sites.NAMES.length; t++) {
             if (names[t] == null) continue;
             for (int v = 0; v < BuildingArt.VIEWS; v++) {

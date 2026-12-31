@@ -213,6 +213,7 @@ Metinler `assets/lang/tr.properties` ve `assets/lang/en.properties` dosyalarınd
 | `.\run_preview.bat --war-check` | Zorluk seçimi, ordu, canavar ve sur ekranlarını üretir (`build/view100.png` – `build/view109.png`). |
 | `.\run_preview.bat --light-check` | Aynı koloninin şafak, öğle, gün batımı ve gece görüntülerini üretir (`build/view301.png` – `build/view304.png`). |
 | `.\run_preview.bat --life-check` | Sallanan ot ve karga sürüsü için saniyede 10 karelik 6 saniyelik film üretir (`build/view401.png` – `build/view460.png`). |
+| `.\run_preview.bat --work-check` | Çalışan dökümhane ve madenin ateş, duman ve tozu için 6 saniyelik film üretir (`build/view501.png` – `build/view560.png`). |
 | `.\run_preview.bat --road-check` | Patika, ray, vagon, şenlik evi ve pazar ekranlarını üretir (`build/view200.png` – `build/view213.png`). |
 | `.\run_preview.bat --check` | LibGDX ile 21 oyun içi görüntü üretir (`build/view0.png` – `build/view20.png`). |
 | `.\run_preview.bat --intro-check` | Açılış sinematiği ve ana menüden dört kare üretir (`build/intro0.png` – `build/intro3.png`). |

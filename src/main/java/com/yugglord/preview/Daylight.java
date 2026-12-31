@@ -26,6 +26,12 @@ final class Daylight {
         return (Math.floorMod(ticks, (long) DAY_TICKS) / (float) DAY_TICKS + START) % 1f;
     }
 
+    /** Işık haritasından sonra çizilenler için: rengi günün ışığıyla çarpar. */
+    int tint(int rgb) {
+        int r = (int) Math.min(255, (rgb >> 16 & 255) * 2 * red), g = (int) Math.min(255, (rgb >> 8 & 255) * 2 * green);
+        return r << 16 | g << 8 | (int) Math.min(255, (rgb & 255) * 2 * blue);
+    }
+
     void set(float phase) {
         int k = 1;
         while (k < KEYS.length - 1 && phase > KEYS[k][0]) k++;

@@ -82,6 +82,12 @@ Hareketler azdır ve yalnızca görüntüdür; göz önce Yugg'lara ve düşmana
 - **Kargalar:** Görseli `Art.makeCrow` kodla çizer. [Crows.java](../src/main/java/com/yugglord/preview/Crows.java) 40–90 saniyede bir 2–5 kuşluk tek sürü geçirir. Gece ve haritada canavar varken yeni sürü gelmez. Gölgeleri güneş gölgeleriyle aynı katmana çizilir.
 - `run_preview.bat --life-check` altı saniyelik film karelerini üretir (`build/view401.png` – `build/view460.png`).
 
+## Dökümhane ateşi, duman ve toz
+
+- **Ateş:** `BuildingArt.hearth`, `smelter.png` içindeki çizilmiş ateşi, közü ve akan metali dalgalandırır; üstüne ayrı alev binmez. Görsel değişirse `HEARTH` alanı ve ocak ağzı (`inArch`) da güncellenmelidir.
+- **Baca dumanı ve maden tozu:** `BuildingArt.puff` iki ayrı bulut çizer. Duman gri ve topaktır, çalışan dökümhanenin bacasından yükselir. Toz kum rengi, yayvan ve tanelidir, yalnızca içinde işçi olan madenin ağzından çıkar.
+- `run_preview.bat --work-check` altı saniyelik film karelerini üretir (`build/view501.png` – `build/view560.png`).
+
 ## Oyunda kontrol
 
 `run_preview.bat --check` ile ekranları oluştur. [README](../README.md) içindeki Lord seçimi görseli bu komutun ürettiği `view0.png` karesidir; ana menü görseli `--intro-check` ile yenilenebilir. Yeni bir doku eklediğinde [Art.java](../src/main/java/com/yugglord/preview/Art.java) içindeki yükleme sırasını ve [Windows paketine](../package_windows.ps1) hangi dosyaların girdiğini kontrol et. Paketleme betiği adında `raw` veya `screenshot` geçen PNG dosyalarını dışarıda bırakır.
