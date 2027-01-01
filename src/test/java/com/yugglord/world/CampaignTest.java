@@ -243,8 +243,11 @@ public class CampaignTest {
         if (late[WEAVER] >= 0 && g.sites.product[late[WEAVER]] == ITEM_CLOTH) fiber += g.sites.inA[late[WEAVER]] + carried(g, ITEM_FIBER);
         boolean weaveCloth = need(g, ITEM_CLOTH) > 0 && late[WEAVER] >= 0 && fiber >= (g.sites.product[late[WEAVER]] == ITEM_CLOTH ? 4 : 24);
         produce(g, late[WEAVER], weaveCloth ? ITEM_CLOTH : ITEM_FIBER, 200);
-        produce(g, late[SMITHY], need(g, ITEM_WAR_AXE) > 0 ? ITEM_WAR_AXE : ITEM_CIDA, 40);
-        produce(g, late[ARMORY], need(g, ITEM_PLATE_ARMOR) > 0 ? ITEM_PLATE_ARMOR : ITEM_WOVEN_ARMOR, 40);
+        boolean guards = g.sites.count[Sites.BARRACKS] > 0;
+        boolean axes = need(g, ITEM_WAR_AXE) > 0 || (guards && need(g, ITEM_CIDA) == 0);
+        boolean plates = need(g, ITEM_PLATE_ARMOR) > 0 || (guards && need(g, ITEM_WOVEN_ARMOR) == 0);
+        produce(g, late[SMITHY], axes ? ITEM_WAR_AXE : ITEM_CIDA, 40);
+        produce(g, late[ARMORY], plates ? ITEM_PLATE_ARMOR : ITEM_WOVEN_ARMOR, 40);
         for (int k = FIBER_GARDEN; k <= CALM_GARDEN; k++) if (late[k] >= 0 && g.people.getFarmerCount(late[k]) < 2) g.people.assignFarmer(g, late[k]);
         int prey = need(g, ITEM_HIDE) + need(g, ITEM_MEAT) + need(g, ITEM_CHITIN);
         if (prey > 0 && g.people.getJobCount(JOB_HUNTER) < 6) g.people.assignIdleWorkerToJob(JOB_HUNTER);
@@ -296,8 +299,76 @@ public class CampaignTest {
         }
     }
 
+    /** Donanımı kolonide üretir. Normal modda saldırıyı eğitim eşiği tetikler. */
+    private static final class Defense {
+        private static final int TARGET = 2 * Army.READY_SIZE;
+        private int barracks = -1, forge = -1, orders;
+
+        int queued(Game g) {
+            return g.army.queued(Army.GUARD) + g.army.queued(Army.THROWER);
+        }
+
+        void recruit(Game g, int[] late) {
+            // Taşata önce dördüncü ve beşinci sununun yapılarını ve bazalt bloklarını bitirir.
+            int start = g.demand.lord == DivineDemand.LORD_TASATA ? 5 : Siege.ARMY_CYCLE;
+            if (g.demand.level() < start) return;
+            if (late[WEAVER] < 0) late[WEAVER] = newSite(g, Sites.WEAVER);
+            if (late[SMITHY] < 0) late[SMITHY] = newSite(g, Sites.SMITHY);
+            if (late[ARMORY] < 0) late[ARMORY] = newSite(g, Sites.ARMORY);
+            if (barracks < 0) barracks = newSite(g, Sites.BARRACKS);
+            if (forge < 0) forge = newSite(g, Sites.FOUNDRY);
+            produce(g, forge, ITEM_REFINED_COPPER, 40);
+            if (g.demand.level() < 5) {
+                if (late[FIBER_GARDEN] < 0 && g.people.getJobCount(JOB_IDLE) > 0)
+                    g.gardens.crop[late[FIBER_GARDEN] = garden(g, 4, 4, 2)] = ITEM_FIBER_MUSHROOM;
+                produce(g, late[WEAVER], ITEM_FIBER, 80);
+                produce(g, late[SMITHY], ITEM_WAR_AXE, 20);
+                produce(g, late[ARMORY], ITEM_PLATE_ARMOR, 20);
+            }
+            for (int kind = Army.GUARD; kind <= Army.THROWER; kind++) {
+                int free = TARGET - g.people.getJobCount(JOB_SOLDIER) - queued(g);
+                int gear = Army.gearSets(g, kind) - g.army.queued(kind);
+                int recruits = Math.min(gear, free);
+                if (recruits > 0) check(g.army.enqueue(g, kind, recruits), "Training queue");
+            }
+        }
+
+        void defend(Game g) {
+            g.army.selectAll(g);
+            if (g.siege.size == 0) {
+                g.army.setStance(g, Army.DEFEND);
+                g.army.march(g, 32, 34);
+                return;
+            }
+            for (int i = 0; i < g.siege.size; i++) {
+                if (!g.siege.isFallen(i) && g.army.charge(g, g.siege.id[i])) {
+                    orders++;
+                    break;
+                }
+            }
+        }
+
+        void finishBattle(Game g) {
+            // Dokuzuncu sunu sırasında başlamış saldırı yükselişten sonra da sürer.
+            long end = g.time;
+            for (int tick = 0; tick < 6000 && g.underAttack() && !g.gameOver; tick++) {
+                if (tick % 20 == 0) defend(g);
+                g.tick();
+            }
+            System.out.println("After ascension: " + (g.time - end) + " ticks");
+            System.out.printf("Siege: %d attacks, %d victories, %d lost, %d ready, %d HP, %d rubble, %d orders%n",
+                    g.siege.attacks, g.siege.victories, g.army.lost, g.army.count(g, 0), g.siege.altarHp, g.siege.rubble, orders);
+            check(orders > 0 && g.siege.victories >= 2 && g.siege.victories == g.siege.attacks
+                    && g.siege.size == 0 && g.siege.altarHp > 0, "Repel all attacks " + DivineDemand.NAMES[g.demand.lord]);
+        }
+    }
+
     // Realistic colony bot: no free resources, instant deliveries or debug unlocks.
     private static void campaign(Game g, BalanceReport report) {
+        campaign(g, report, null);
+    }
+
+    private static void campaign(Game g, BalanceReport report, Defense defense) {
         int lord = g.demand.lord;
         check(!g.sites.build(g,Sites.STILL,31,34),"Locked technology");
         initial(g);
@@ -441,6 +512,7 @@ public class CampaignTest {
 
                 advancedChain(g,lord,m,chain);
                 lateGoods(g,late);
+                if (defense != null) defense.recruit(g, late);
                 // Ana tünel doluyken eksik kalan yan cevherlere de madenci kaydır
                 if(level>=3 && g.mines.isMineBuilt(m) && g.mines.getTunnelAssignedWorkers(m,0)>5){
                     for(int t=1;t<g.mines.getUnlockedTunnelCount(m);t++){
@@ -497,6 +569,7 @@ public class CampaignTest {
                 // İşçi ölçekleme (orta/geç oyun 30-50 Yugg kolonisi)
                 int targetCrafters = thirdWorkshop>=0 ? 6 : (extraWorkshop>=0 ? 4 : 2);
                 if(level>=5)targetCrafters+=4;
+                if (defense != null && level >= Siege.ARMY_CYCLE) targetCrafters += 4;
                 if(chain[0]>=0)targetCrafters+=lord==DivineDemand.LORD_MORYA?7:3;
                 int targetMineHaulers = level>=4 ? 4 : (level>=2 ? 3 : 2);
                 int targetAltarHaulers = level>=4 ? 4 : 3;
@@ -507,7 +580,7 @@ public class CampaignTest {
                         g.people.assignIdleWorkerToJob(JOB_MINE_HAULER);
                     } else if(g.people.getJobCount(JOB_HAUL_TO_ALTAR)<targetAltarHaulers){
                         g.people.assignIdleWorkerToJob(JOB_HAUL_TO_ALTAR);
-                    } else if(g.mines.isMineBuilt(m)){
+                    } else if(g.mines.isMineBuilt(m) && (defense == null || defense.queued(g) == 0)){
                         int t0Target = Math.min(level>=4 ? 8 : 6, g.mines.getMaxWorkersPerTunnel(m));
                         if(g.mines.getTunnelAssignedWorkers(m,0)<t0Target
                                 && g.people.assignIdleWorkerToMineTunnel(g.mines,m,0)){
@@ -515,6 +588,9 @@ public class CampaignTest {
                         } else {
                             int openT = g.mines.getUnlockedTunnelCount(m);
                             for(int t=0;t<openT;t++){
+                                // Eğitime de işçi bırak. Taşata'nın blokları ve anıtları daha çok cevher ister.
+                                int miners = lord == DivineDemand.LORD_TASATA ? 14 : 7;
+                                if (defense != null && g.mines.getTunnelAssignedWorkers(m,t) >= miners) continue;
                                 if(g.people.assignIdleWorkerToMineTunnel(g.mines,m,t))break;
                             }
                         }
@@ -540,6 +616,8 @@ public class CampaignTest {
                     }
                 }
             }
+            if (defense != null && i % (g.underAttack() ? 20 : 200) == 0 && g.army.count(g, 0) > 0)
+                defense.defend(g);
             int patience = g.demand.patienceTicks;
             if (report != null && g.time % 20 == 0) report.sample(g);
             g.tick();
@@ -560,6 +638,7 @@ public class CampaignTest {
             for(int k=0;k<g.sites.size;k++)if(Sites.works(g.sites.type[k]) || g.sites.type[k]==Sites.BARN)System.out.println("  "+Sites.NAMES[g.sites.type[k]]+" kurulu "+g.sites.built[k]+" ürün "+getResourceDisplayName(g.sites.product[k])+" durum "+(Sites.works(g.sites.type[k])?Sites.STATE_NAMES[g.sites.blocker(g,k)]:"sürü "+g.fauna.herd(k)+" yetişkin "+g.fauna.adults(k)+" eşik "+g.sites.getTarget(k)+" yem "+g.sites.getFeed(k)+" sahipsiz "+g.fauna.homeless()));
         }
         if(!g.demand.finished())for(byte k=1;k<MAX_ITEM_TYPES;k++)if(g.demand.quota[k]>0)System.out.println("  "+getResourceDisplayName(k)+" kalan "+g.demand.remaining(k)+" depo "+g.store.getTotalStoredAcrossAll(k));
+        if (defense != null) defense.finishBattle(g);
         String run = DivineDemand.NAMES[lord] + " / " + g.worldCode();
         check(!g.gameOver && g.demand.finished() && g.world.getLoadedChunkCount() == DivineDemand.ASCENSION + 1, "Campaign " + run);
         check(g.time>=12000 && g.time<=80000,"Campaign "+lord+" pacing: "+g.time+" ticks");
@@ -2042,7 +2121,19 @@ public class CampaignTest {
         }
     }
 
+    private static void siegeCampaigns(boolean report) {
+        for (int lord = 0; lord < DivineDemand.NAMES.length; lord++) {
+            Game g = Game.withWorldCode(lord, Game.DEFAULT_SEED, Game.NORMAL);
+            check(g != null, "Classic starting region");
+            campaign(g, report ? new BalanceReport() : null, new Defense());
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        if (args.length == 1 && args[0].equals("--siege-report")) {
+            siegeCampaigns(true);
+            return;
+        }
         if (args.length > 1 && args[0].equals("--world-codes")) {
             for (int i = 1; i < args.length; i++) {
                 worldCampaigns(Long.parseLong(args[i]), false);
@@ -2059,6 +2150,7 @@ public class CampaignTest {
         worldCampaigns(Game.DEFAULT_SEED, balanceReport);
         if (balanceReport) return;
         for (long code : new long[]{0, -3, 2}) worldCampaigns(code, false);
+        siegeCampaigns(false);
         productionAndSave();
         workshopAndHazard();
         life();
