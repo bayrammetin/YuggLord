@@ -2,17 +2,17 @@
 
 ## İlk işlenmiş ürünün teslimi
 
-`GuideTest` üç Lord’u Barışçıl, Normal ve Zor modlarında `421337` (Klasik), `2`, `-1` ve `0` dünya kodlarıyla denedi. **36 oyunun tamamında** ilk işlenmiş ürün sabır tükenmeden sunağa ulaştı. İlk teslime kadar koloniden ayrılan Yugg olmadı.
+`GuideTest` üç Lord’u Barışçıl, Normal ve Zor modlarında `421337` (Klasik), `2`, `-3` ve `0` dünya kodlarıyla denedi. **36 oyunun tamamında** ilk işlenmiş ürün sabır tükenmeden sunağa ulaştı. İlk teslime kadar koloniden ayrılan Yugg olmadı.
 
-Test yalnızca rehberin gösterdiği işçiyi atar, önerilen yapıyı ilk uygun kareye yerleştirir ve ilk lütuf kartını seçer. Süreler yeni oyunun başlangıcından itibaren 20 simülasyon adımını bir saniye sayar. Oyuncunun okuma ve karar verme süresi ölçüme girmez.
+Test yalnızca rehberin gösterdiği işçiyi atar, önerilen yapıyı ilk uygun 4 × 4 alana yerleştirir ve ilk lütuf kartını seçer. Süreler yeni oyunun başlangıcından itibaren 20 simülasyon adımını bir saniye sayar. Oyuncunun okuma ve karar verme süresi ölçüme girmez.
 
 | Klasik harita | İlk işlenmiş ürün | Barışçıl | Normal | Zor |
 |---|---|---:|---:|---:|
-| Korhan | Saf bakır | 31,35 sn | 31,35 sn | 34,65 sn |
-| Taşata | Bazalt blok | 26,90 sn | 26,90 sn | 36,70 sn |
-| Morya | Mantar likörü | 27,70 sn | 27,70 sn | 46,35 sn |
+| Korhan | Saf bakır | 38,95 sn | 38,95 sn | 41,90 sn |
+| Taşata | Bazalt blok | 33,30 sn | 33,30 sn | 35,45 sn |
+| Morya | Mantar likörü | 39,50 sn | 39,50 sn | 41,55 sn |
 
-Morya’nın Zor modunda ilk sunu 60 mantar ister. Depoda başlangıçta 50 mantar vardır. Başka bir toplayıcı seçilirse son yük teslim edildikten sonra rehber Mantar satırını gösterir. İkinci sunuda imbik ve sunak aynı stoktan mantar alır. İmbiğe yeterli malzeme ulaşmazsa ve boş işçi varsa beş oyun saniyesi sonra ikinci bir mantar toplayıcısı önerilir. Klasik haritadaki karşılaştırmada tek toplayıcıyla ilk teslim 102,05 saniye sürdü ve bir Yugg ayrıldı. Öneri izlenince ilk teslim 46,35 saniye sürdü.
+Morya’nın Zor modunda ilk sunu 60 mantar ister. Depoda başlangıçta 50 mantar vardır. Başka bir toplayıcı seçilirse son yük teslim edildikten sonra rehber Mantar satırını gösterir. İkinci sunuda imbik ve sunak aynı stoktan mantar alır. İmbiğe yeterli malzeme ulaşmazsa ve boş işçi varsa beş oyun saniyesi sonra ikinci bir mantar toplayıcısı önerilir.
 
 ### Denemeyi tekrarlama
 
@@ -28,7 +28,9 @@ java -cp build/guide-classes com.yugglord.world.GuideTest --guide-report
 
 ### Yeni oyuncuyla gözlem
 
-Oyunu ilk kez açan üç kişiye Klasik haritada Normal zorlukta birer farklı Lord ver. Dışarıdan yönlendirme yapmadan ilk işlenmiş ürün sunağa ulaşana kadar izle. Ardından “İkinci sunuyu tamamlamak için şimdi ne eksik?” diye sor. Yanıtı o anki oyun durumuyla karşılaştır.
+**Henüz gözlem yok.** Süreyi yeni oyun haritası açıldığında başlat. Duraklamaları, okuma süresini ve karar vermeyi dahil et. İlk işlenmiş ürünün sunağa teslimiyle rehber kapanınca süreyi durdur. Teslim gerçekleşmezse son adımı ve bırakma süresini yaz.
+
+Oyunu ilk kez açan üç kişiye Klasik haritada Normal zorlukta birer farklı Lord ver. Dışarıdan yönlendirme yapmadan ilk işlenmiş ürün sunağa ulaşana kadar izle. Ardından “İkinci sunuyu tamamlamak için şimdi ne eksik?” diye sor. Yanıtı o anki sunu paneliyle karşılaştır. Görüşmeden önce oyuncuya ürünün adını veya eksik koşulu söyleme. Kişisel bilgi kaydetme.
 
 | Lord | İlk teslime kadar geçen gerçek süre | Takıldığı adım ve gördüğü ipucu | Sıradaki eksiği yardımsız söyledi mi? |
 |---|---|---|---|
@@ -36,33 +38,69 @@ Oyunu ilk kez açan üç kişiye Klasik haritada Normal zorlukta birer farklı L
 | Taşata | | | |
 | Morya | | | |
 
-## Yedi sunuluk ölçüm
+## Dokuz sunuluk kampanya
 
-`CampaignTest` üç Lord’u Normal zorlukta, `421337` tohumuyla oynattı. Bot, kaynakları oyun içindeki işçilerle topladı ve Lord’a göre önceliklendirdiği lütuf kartlarını seçti. Süreler 1× hızda oyun zamanını gösterir. Bot ordu kurmadığı için üçüncü sunudan sonra Normal modun ordu bekleme durumu devredeydi. Bu turda insan oyuncu ve kuşatma süreleri ölçülmedi.
+Normal zorlukta dört dünya kodunun her birinde üç Lord da dokuz sunuyu bitirdi. Her koloni on bölgeye ulaştı, sekiz lütuf seçti ve hiç işçi kaçmadı. Tablodaki süreler 1× oyun hızında dakika ve saniye cinsinden, en yakın saniyeye yuvarlandı.
 
-| Sunu | Korhan | Taşata | Morya |
-|---|---|---|---|
-| 1 | 0:05 · Derin Matkaplar | 0:05 · Hızlı Taşçılık | 0:05 · Çift Hasat |
-| 2 | 1:42 · Yüksek Fırınlar | 1:15 · Derin Matkaplar | 2:28 · Yüksek Fırınlar |
-| 3 | 2:05 · Arıtılmış İzabe | 1:34 · Arıtılmış İzabe | 3:29 · Arıtılmış İzabe |
-| 4 | 3:43 · Çelik Tahkimat | 4:26 · Yüksek Fırınlar | 4:50 · Ayin Coşkusu |
-| 5 | 2:17 · Derin Mahzenler | 3:05 · Kadim Sabır | 3:06 · Kadim Sabır |
-| 6 | 3:30 · Güçlü Taşıyıcılar | 1:52 · Kutsal İlahi | 5:05 · Derin Matkaplar |
-| 7 | 1:17 | 1:30 | 3:08 |
-| **Toplam** | **14:42** | **13:51** | **22:13** |
+| Ordu kurmadan | Korhan | Taşata | Morya |
+|---|---:|---:|---:|
+| Klasik | 41:47 | 36:52 | 29:30 |
+| `0` | 48:34 | 31:28 | 29:59 |
+| `-3` | 41:14 | 27:02 | 34:37 |
+| `2` | 39:28 | 30:13 | 31:45 |
 
-Her oyun saniyesinde, sunu için gereken ve depodaki stokun karşılamadığı işlenmiş ürünlerin üretim durumu örneklendi. Korhan’ın üçüncü sunusunda dökümhane, sunağın da istediği kömüre yakıt olarak ihtiyaç duyuyor. Kömür kotası 80’den 65’e inince saf bakırda yakıt eksikliği görülen örnek sayısı 71’den 64’e, sunu süresi 2.639’dan 2.508 adıma indi. Korhan’ın sonraki lütuf seçenekleri farklılaştı ve toplam süre 47 adım uzadı. Taşata ve Morya’nın sonuçları aynı kaldı.
+`2` kodunda eski bot son boş işçiyi de madene gönderdiği için Korhan'ın hiç yiyecek bahçesi açılmamıştı. Koloni 44.719 adımda altıncı sunudan sonra dağıldı. Bot artık stok kişi başına üç öğünün altına düşünce ekime öncelik veriyor. Korhan'ın madenleri büyürken tapınak da kuruyor. Oyunun hasat miktarı ve sunu kotaları bu deneme için değiştirilmedi.
 
-Taşata’da dördüncü ve beşinci sunulardaki oyma anıt taşı, Morya’da altıncı sunudaki mantar özütü beklemeleri çoğunlukla eksik veya başka tarife ayarlı atölyelerden kaynaklandı. Bu örnekler botun yapı ve tarif kararlarını da yansıttığı için ilgili kotalar korundu.
+Klasik kod `421337`. Dünya kodu kontrolü sunağın her yönünde 16 kare içinde bakır, mermer, bazalt ve yabani mantarın her birinden en az altı kare arar. `-1` yeterli bazalt, `10` yeterli mermer içermediği için reddedilir. Bu kontrol başlangıcı değerlendirir. Dört örneğin sonucu başka haritalarda aynı sonucu garanti etmez.
 
-Bağımlılıkları hazırlamak için `java tools/RunTests.java` çalıştırdıktan sonra ayrıntılı dengeleri macOS’ta şu komutlarla yeniden ölçebilirsin.
+### Klasik haritada ekonomi ve ordu
+
+Ordu kurulmayan koşuda üçüncü sunudan sonra Normal modun sabır sayacı orduyu bekliyor. Ordu koşusunda bot lif, saf bakır, silah ve zırh üretiyor. Kışlada eğitim verip 20 askeri hedefliyor. Korhan ve Morya üçüncü, Taşata beşinci sunudan sonra askerî üretime başlıyor. On asker hazır olunca ilk saldırının 90 saniyelik geri sayımı başlıyor. Bot askerleri sunağa topluyor ve saldırı sırasında hedef gösteriyor. Hazır asker, bedava malzeme veya elle başlatılmış saldırı yok.
+
+| Sunu süresi | Korhan | Taşata | Morya | Korhan · ordu | Taşata · ordu | Morya · ordu |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 0:05 | 0:05 | 0:05 | 0:05 | 0:05 | 0:05 |
+| 2 | 1:53 | 2:21 | 2:39 | 1:53 | 2:21 | 2:39 |
+| 3 | 2:16 | 2:28 | 3:48 | 2:16 | 2:28 | 3:48 |
+| 4 | 3:40 | 3:50 | 3:28 | 3:49 | 4:08 | 12:37 |
+| 5 | 7:59 | 4:45 | 3:30 | 13:54 | 4:46 | 5:51 |
+| 6 | 4:09 | 4:22 | 3:00 | 7:33 | 16:15 | 6:45 |
+| 7 | 8:18 | 8:07 | 1:11 | 1:40 | 3:18 | 1:19 |
+| 8 | 5:27 | 8:36 | 5:08 | 3:44 | 8:18 | 3:42 |
+| 9 | 8:00 | 2:18 | 6:40 | 4:56 | 1:56 | 3:42 |
+| **Toplam** | 41:47 | 36:52 | 29:30 | 39:50 | 43:35 | 40:27 |
+
+Toplamlar yuvarlanmadan önceki adımlardan hesaplandı. Korhan 4/4, Taşata 4/4 ve Morya 5/5 saldırıyı püskürttü. Savaş sonunda her kolonide 20 hazır asker vardı. Bu üç koşuda asker kaybı olmadı. Taşata'nın son savaşı dokuzuncu sunudan sonra 376 adım (18,8 saniye) daha sürdü. Bu süre tabloda yok. Ordu koşusunda işçi dağılımı, üretim önceliği ve lütuf seçenekleri de değişebildiğinden süre farkı tek başına savaşın maliyetini göstermez.
+
+### Açlık ve üretim
+
+Başlangıçtan son sunuya kadar her 20 adımda bir ölçüm alındı. Yemek, depolardaki yabani mantar ve et toplamı. Açlık sütununda en az bir Yugg'un açlığı korkuyu artıran 70 eşiğini aştığı örneklerin tüm örneklere oranı var. Tepe, aynı anda bu eşiği aşan en yüksek Yugg sayısı.
+
+| Koşu | Son nüfus | En az yemek | Boş stok örneği | Açlık | Tepe | En düşük itaat |
+|---|---:|---:|---:|---:|---:|---:|
+| Korhan · ekonomi | 194 | 50 | 0 | 605/2508 | 15 | 70 |
+| Taşata · ekonomi | 234 | 50 | 0 | 762/2213 | 10 | 89 |
+| Morya · ekonomi | 158 | 0 | 42 | 537/1770 | 15 | 82 |
+| Korhan · ordu | 182 | 50 | 0 | 820/2391 | 34 | 70 |
+| Taşata · ordu | 186 | 50 | 0 | 617/2615 | 18 | 89 |
+| Morya · ordu | 158 | 0 | 42 | 722/2428 | 38 | 82 |
+
+Morya'nın ikinci sunusunda iki koşuda da 42 örnekte yiyecek kalmadı. O sunu boyunca açlığı 70'i aşan Yugg olmadı. Sonraki sunularda depoda yemek varken de açlık görüldü. Morya'nın her kampanyadaki 24 kurbanı asker kaybından ve koloniden kaçıştan ayrı sayıldı.
+
+Üretim ölçümü, yalnızca sunu kotasını karşılamaya yetmeyen işlenmiş ürünleri izliyor. Ordu koşusunda Korhan'ın beşinci sunusunda çelik kiriş için 707 örnekte malzeme eksikti. Taşata'da kumaş için altıncı sunuda 312 örnekte uygun üretim hattı yoktu. Sunu tamamlanmadan hemen önce yalnızca 25 adım (1,25 saniye) sabır kalmıştı. Henüz kurulmamış bir atölye ve başka bir tarife ayarlanmış tezgâh aynı beklemeye yol açabilir. Ürün beklemeleri çakışabildiği için bunlar toplanarak kampanya süresi hesaplanamaz.
+
+### Ölçümleri tekrarlama
+
+`java tools/RunTests.java` hem 12 ekonomi koşusunu hem de üç ordu koşusunu çalıştırır. Ayrıntılı ölçümler için macOS'ta aşağıdaki komutları kullan.
 
 ```sh
 mkdir -p build/balance-classes
 javac -encoding UTF-8 --release 21 -d build/balance-classes \
   src/main/java/com/yugglord/world/*.java src/main/java/com/yugglord/core/*.java \
   src/test/java/com/yugglord/world/CampaignTest.java
+java -cp build/balance-classes com.yugglord.world.CampaignTest --world-codes 421337 0 -3 2
 java -cp build/balance-classes com.yugglord.world.CampaignTest --balance-report
+java -cp build/balance-classes com.yugglord.world.CampaignTest --siege-report
 ```
 
 ## Büyük koloni

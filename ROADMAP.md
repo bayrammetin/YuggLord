@@ -194,7 +194,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **12.1 — Başlangıç bölgesi** Mermer dahil dört yakın kaynak denetleniyor. Rehber testleri menüyle aynı dünya kodu kontrolünden geçiyor.
 - [x] **12.2 — Kampanya** Dört dünya kodunda üç lord da dokuz sunuyu koloni kaçışı olmadan bitirdi.
 - [x] **12.3 — Ordu ve kuşatma** Klasik haritada donanım üreten ve asker eğiten üç koloni dokuz sunuyu bitirdi, toplam 13 saldırıyı püskürttü.
-- [ ] **12.4 — Ölçüm** Açlık, nüfus, itaat ve üretimi dokuz sunu boyunca karşılaştır.
+- [x] **12.4 — Ölçüm** [Dokuz sunu boyunca açlık, nüfus, itaat ve üretim](docs/oynanis-dengesi.md#dokuz-sunuluk-kampanya) karşılaştırıldı.
 - [ ] **12.5 — Rehber** Yapı alanı, yönü ve kapı önü kuralını iki dilde göster.
 
 ### Sonraki sürüm için düşünülenler

@@ -43,9 +43,16 @@ public class CampaignTest {
         check(g.people.assignIdleWorkerToJob(role),"No worker for "+role);
     }
     private static void initial(Game g) {
+        initial(g, null);
+    }
+
+    private static void initial(Game g, BalanceReport report) {
         assign(g,JOB_HAUL_TO_ALTAR);
         assign(g,JOB_HAUL_TO_ALTAR);
-        for(int i=0;i<420 && g.demand.level()==0;i++) g.tick();
+        for(int i=0;i<420 && g.demand.level()==0;i++) {
+            if (report != null && g.time % 20 == 0) report.sample(g);
+            g.tick();
+        }
         check(g.demand.level()==1 && g.world.getLoadedChunkCount()==2,"First reward");
         check(g.world.getCentralAltar().getLifetimeOfferedAmount(
                 new byte[]{RESOURCE_COPPER,RESOURCE_MARBLE,RESOURCE_WILD_MUSHROOM}[g.demand.lord])==40,"Exact delivery");
@@ -274,8 +281,21 @@ public class CampaignTest {
     private static final class BalanceReport {
         private final int[][] stalls = new int[MAX_ITEM_TYPES][Sites.STATE_NAMES.length];
         private long start;
+        private int samples, empty, hungry, peakHungry, minFood = Integer.MAX_VALUE, minObedience = 100;
 
         void sample(Game g) {
+            int food = Growth.food(g);
+            int count = 0;
+            for (int i = 0; i < g.people.getYuggCount(); i++) {
+                // Aynı eşik YuggColonyManager.needs içinde korkuyu artırır.
+                if (g.people.hunger[i] > 70) count++;
+            }
+            samples++;
+            if (food == 0) empty++;
+            if (count > 0) hungry++;
+            peakHungry = Math.max(peakHungry, count);
+            minFood = Math.min(minFood, food);
+            minObedience = Math.min(minObedience, g.obedience);
             for (byte item : Sites.CRAFTED) {
                 if (need(g, item) == 0) continue;
                 byte state = g.sites.chainState(g, item);
@@ -287,6 +307,11 @@ public class CampaignTest {
             System.out.printf("%s #%d | %d ticks | %d patience ticks | %s%n",
                     DivineDemand.NAMES[g.demand.lord], g.demand.level(), g.time - start, patience,
                     blessing < 0 ? "-" : Blessings.NAME[blessing]);
+            System.out.printf("  pop=%d minFood=%d empty=%d hungry=%d peakHungry=%d minObedience=%d fled=%d sampleCount=%d%n",
+                    g.people.getYuggCount(), minFood, empty, hungry, peakHungry, minObedience, g.fled, samples);
+            samples = empty = hungry = peakHungry = 0;
+            minFood = Integer.MAX_VALUE;
+            minObedience = 100;
             start = g.time;
             for (byte item : Sites.CRAFTED) {
                 for (int state = 1; state < stalls[item].length; state++) {
@@ -371,7 +396,7 @@ public class CampaignTest {
     private static void campaign(Game g, BalanceReport report, Defense defense) {
         int lord = g.demand.lord;
         check(!g.sites.build(g,Sites.STILL,31,34),"Locked technology");
-        initial(g);
+        initial(g, report);
         byte firstBlessing = pickBotBlessing(g, lord);
         if (report != null) report.completed(g, DivineDemand.patienceDurationForLevel(0) - (int) g.time + 1, firstBlessing);
         check(g.chooseBlessing(firstBlessing),"Choose cycle 1 blessing");
