@@ -192,7 +192,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 ## Aşama 12 — Oynanış dengesi ve güvenilirlik
 
 - [x] **12.1 — Başlangıç bölgesi** Mermer dahil dört yakın kaynak denetleniyor. Rehber testleri menüyle aynı dünya kodu kontrolünden geçiyor.
-- [ ] **12.2 — Kampanya** Dört dünya kodunda üç lordla dokuz sunuyu doğrula.
+- [x] **12.2 — Kampanya** Dört dünya kodunda üç lord da dokuz sunuyu koloni kaçışı olmadan bitirdi.
 - [ ] **12.3 — Ordu ve kuşatma** Gerçek üretimle ordu eğit, kuşatmayı püskürt ve kampanyayı bitir.
 - [ ] **12.4 — Ölçüm** Açlık, nüfus, itaat ve üretimi dokuz sunu boyunca karşılaştır.
 - [ ] **12.5 — Rehber** Yapı alanı, yönü ve kapı önü kuralını iki dilde göster.
