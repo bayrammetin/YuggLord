@@ -28,7 +28,9 @@ java -cp build/guide-classes com.yugglord.world.GuideTest --guide-report
 
 ### Yeni oyuncuyla gözlem
 
-**Henüz gözlem yok.** Süreyi yeni oyun haritası açıldığında başlat. Duraklamaları, okuma süresini ve karar vermeyi dahil et. İlk işlenmiş ürünün sunağa teslimiyle rehber kapanınca süreyi durdur. Teslim gerçekleşmezse son adımı ve bırakma süresini yaz.
+**Henüz gözlem yok.** [Çevrimdışı gözlem formunu](oyuncu-gozlemi.html) indirip tarayıcıda aç. Her Lord için süreyi ve yanıtı kaydedip notları Markdown olarak indirebilirsin. Aşağıdaki tabloyu elle de doldurabilirsin.
+
+Süreyi yeni oyun haritası açıldığında başlat. Duraklamaları, okuma süresini ve karar vermeyi dahil et. İlk işlenmiş ürünün sunağa teslimiyle rehber kapanınca süreyi durdur. Teslim gerçekleşmezse son adımı ve bırakma süresini yaz.
 
 Oyunu ilk kez açan üç kişiye Klasik haritada Normal zorlukta birer farklı Lord ver. Dışarıdan yönlendirme yapmadan ilk işlenmiş ürün sunağa ulaşana kadar izle. Ardından “İkinci sunuyu tamamlamak için şimdi ne eksik?” diye sor. Yanıtı o anki sunu paneliyle karşılaştır. Görüşmeden önce oyuncuya ürünün adını veya eksik koşulu söyleme. Kişisel bilgi kaydetme.
 
