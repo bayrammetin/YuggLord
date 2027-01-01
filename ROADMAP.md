@@ -119,7 +119,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **6.6 — Gömülü Yazı Tipi:**
   - Metinlerde Fira Sans, başlıklarda PT Serif; ikisi de SIL OFL lisanslı ve lisans dosyalarıyla `assets/fonts` altında. Oyun artık sistem yazı tiplerini kullanmaz.
   - `FontsTest`, oyunda geçebilen bütün harflerin yazı tiplerinde bulunduğunu denetler.
-- [ ] **6.7 — Tanıtım:** 30 saniyelik oynanış videosu, ekran görüntüleri ve itch.io sayfa metni. Sayfanın yayımlanması ayrı onay ister.
+- [x] **6.7 — Tanıtım** [30 saniyelik oynanış videosu](docs/tanitim/yugg-lord.mp4), [altı ekran görüntüsü ve iki dilde itch.io metni](docs/tanitim/itch-io.md) hazır. Sayfanın yayımlanması ayrı onay ister.
 - [ ] **6.8 — Yayın Öncesi Denemeler:**
   - `java tools/RunTests.java` Windows ve macOS’ta bağımlılıkları hazırlar ve bütün test sınıflarını çalıştırır. Yayın iş akışı her dağıtım paketinde çalıştırıcıyı, gömülü yazı tiplerini ve lisansları, yerel kütüphaneleri ve kayıt yüklemeyi denetler.
   - Apple Silicon ve Intel disk imajları gerçek bir Apple Silicon Mac’te denendi. Intel paketi Rosetta ile çalıştırıldı. Her iki pakette de ana menü, Türkçe ve İngilizce metin, kayıt yükleme ve tam ekran geçişi doğrulandı.

@@ -16,6 +16,8 @@
 
 The game is playable in English and Turkish, and you do not need to install Java. The builds are unsigned, so Windows or macOS may warn you on first launch. Built with Java and LibGDX.
 
+[Watch 30 seconds of gameplay](docs/tanitim/yugg-lord.mp4) · [Screenshots](docs/tanitim/itch-io.md#ekran-görüntüleri)
+
 *The rest of this page is in Turkish.*
 
 ---
