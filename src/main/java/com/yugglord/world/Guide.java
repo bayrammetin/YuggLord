@@ -39,7 +39,7 @@ public final class Guide {
 
         public String text() {
             return switch (issue) {
-                case WORKSHOP -> t("guide.atolyeyiKur", Sites.NAMES[target]);
+                case WORKSHOP -> t("guide.atolyeyiKur", Sites.NAMES[target], Plot.SIDE);
                 case BUILD_MATERIALS -> t("guide.insaatEksigi", getResourceDisplayName((byte) target));
                 case CRAFTER -> t("guide.uretimIscisiAta");
                 case HAULER -> t("guide.tasiyiciAta");

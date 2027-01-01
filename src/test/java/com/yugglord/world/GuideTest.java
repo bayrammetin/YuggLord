@@ -33,6 +33,9 @@ public class GuideTest {
                 if (hint == null) {
                     g.tick();
                 } else if (hint.issue() == Guide.Issue.WORKSHOP) {
+                    String text = Guide.text(g, "F8", hint);
+                    check(text.contains(Sites.NAMES[hint.target()]) && text.contains(Plot.SIDE + "×" + Plot.SIDE)
+                            && text.contains("R"), run + " yapı, taban ve döndürme tuşu");
                     place(g, hint.target());
                 } else {
                     byte role = hint.workerRole();

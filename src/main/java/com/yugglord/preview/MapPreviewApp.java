@@ -1531,7 +1531,8 @@ public final class MapPreviewApp extends Playfield {
         if(placing==PLACE_GARDEN)tag(t("hud.bahceCiz",Gardens.MIN_SIDE,Gardens.MAX_SIDE),w/2,75,MINT);
         else if(placing==Sites.WALL)tag(t("hud.surCiz"),w/2,75,MINT);
         else if(isRoadTool(placing))tag(t(placing==PLACE_CLEAR?"hud.yolSok":placing==PLACE_RAIL?"hud.rayCiz":"hud.patikaCiz"),w/2,75,MINT);
-        else if(placing>=0)tag(t("hud.bosKareSecSag", (placing==PLACE_STORAGE?t("hud.depo"):Sites.NAMES[placing])),w/2,75,MINT);
+        else if(placing>=0)tag(t("hud.bosKareSecSag", placing==PLACE_STORAGE?t("hud.depo"):Sites.NAMES[placing],
+                placing==Sites.BARN?Plot.BARN_SIDE:Plot.SIDE),w/2,75,MINT);
         else if(g.time<g.newsUntil && !g.hasActiveLordEvent())tag(g.news,w/2,75,GOLD);
         layoutLordEvent();
         if(eventW>0)lordEventCard();
@@ -3254,7 +3255,7 @@ public final class MapPreviewApp extends Playfield {
         skin.drawDivider(batch,h,x,y+30,352);
         String[] lines={t("hud.01IlkSunu"),t("hud.iscilerdenBirSunakTasiyicisi"),
                 t("hud.mantarToplaAclikItaati"),
-                t("hud.02Uretim"),t("hud.insaMenusundenBirYapi"),
+                t("hud.02Uretim"),t("hud.insaMenusundenBirYapi", Plot.SIDE),
                 t("hud.uretimIscileriTumAcik"),
                 t("hud.curufIcinAtikSahasi"),
                 t("hud.03DerinMadenler"),t("hud.ileMagarayiBulTunele", settings.keyName(Settings.CAVE)),

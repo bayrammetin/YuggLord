@@ -103,7 +103,7 @@ Her sunu, lordun kalıcı bonusunu büyütür. Son dört sunu her lordda farklı
 Bütün sunuları, tarifleri, yapıları, hayvanları ve canavarları oyunun içinde **Ansiklopedi**'den (**E**) okuyabilirsin.
 
 1. **Yiyecek ve yapı malzemesi topla.** Mantar, mermer, bazalt ve bakır toplayıcıları ata. Acil ihtiyaç için yüzey kaynağına tıklayarak en fazla beş birim toplayabilirsin.
-2. **İlk sunudan sonra üretime başla.** **B** ile yapıyı seçip boş bir kareye yerleştir. Üretim işçisi ata. Dökümhanede dört birim cüruf birikirse atık sahası kur. Morya’nın istediği kurban için boşta bir Yugg ayırıp sunu panelindeki düğmeyi kullan.
+2. **İlk sunudan sonra üretime başla.** **B** ile atölyeyi seç. Boş bir 4×4 alan bul, **R** ile döndür ve kapının önündeki kareyi açık bırak. Üretim işçisi ata. Dökümhanede dört birim cüruf birikirse atık sahası kur. Morya’nın istediği kurban için boşta bir Yugg ayırıp sunu panelindeki düğmeyi kullan.
 3. **Madeni geliştir.** **C** ile ilk mağaraya git. 15 mermer ve 15 bazalt harcayarak maden kur. Tüneldeki cevheri seç, tünele madenci ata ve İşçiler panelinden bir maden taşıyıcısı görevlendir.
 4. **Taşımayı hızlandır.** Cevheri maden taşıyıcıları ve kervancılar depoya götürür. Kervancı ahırdan bir kaya kertenkelesi alır, iple peşinden götürür ve yükü ona taşıtır. Önce en çok malzemenin biriktiği yerden başlar; maden ve depo panellerindeki **Kervan** düğmesiyle nerelere uğrayacağını seçersin. Hayvan yetmezse kervancı elde taşır. **Güçlü Taşıyıcılar** ve **Hızlı Hayvanlar** lütufları taşıma kapasitesini ve hızını artırır. Madene yakın ikinci bir depo yolu kısaltır.
    **Patika mı, ray mı?** İkisini de inşa menüsünün **Yol, eğlence, ticaret** sekmesinden, fareyi basılı tutup çizerek döşersin. Yol yapıya girmez, kapısının önünden geçer.

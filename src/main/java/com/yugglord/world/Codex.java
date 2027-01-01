@@ -59,7 +59,9 @@ public final class Codex {
         add(out, t("codex.yugglar"), Art.YUGG, 0, new Page().text(t("codex.yugglarMetin")).text(t("codex.ihtiyaclar"))
                 .head(t("codex.itaat")).text(t("codex.itaatMetin"))
                 .head(t("codex.nufus")).text(t("codex.gocMetin", Growth.MIGRATION_OBEDIENCE, Growth.EAGER_OBEDIENCE)).text(t("codex.dogumMetin", Growth.BIRTH_OBEDIENCE)));
-        add(out, t("codex.uretim"), Art.SITE, Sites.FOUNDRY, new Page().text(t("codex.uretimMetin")).text(t("codex.uretimMetin2")).text(t("codex.uretimMetin3")));
+        add(out, t("codex.uretim"), Art.SITE, Sites.FOUNDRY, new Page()
+                .head(t("codex.yerlestirme")).text(t("codex.yerlestirmeMetin", Plot.SIDE, Plot.BARN_SIDE))
+                .text(t("codex.kapiOnu")).head(t("codex.uretim")).text(t("codex.uretimMetin")).text(t("codex.uretimMetin2")).text(t("codex.uretimMetin3")));
         add(out, t("codex.tasima"), Art.STORE, 1, new Page().text(t("codex.tasimaMetin")).text(t("codex.tasimaMetin2")).text(t("codex.tasimaMetin3")));
         add(out, t("map.patika"), Art.PATH, 0, new Page().text(t("codex.patikaMetin", Math.round((Roads.PATH_SPEED - 1) * 100))).text(t("codex.patikaMetin2")).text(t("codex.patikaMetin3"))
                 .head(t("codex.kurulus")).text(t("codex.bastanAcik")).item(RESOURCE_BASALT, t("codex.kareBasina", amount(RESOURCE_BASALT, Roads.cost(Roads.PATH)[1]))).text(t("codex.yolSokme")));

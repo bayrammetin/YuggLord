@@ -195,7 +195,7 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **12.2 — Kampanya** Dört dünya kodunda üç lord da dokuz sunuyu koloni kaçışı olmadan bitirdi.
 - [x] **12.3 — Ordu ve kuşatma** Klasik haritada donanım üreten ve asker eğiten üç koloni dokuz sunuyu bitirdi, toplam 13 saldırıyı püskürttü.
 - [x] **12.4 — Ölçüm** [Dokuz sunu boyunca açlık, nüfus, itaat ve üretim](docs/oynanis-dengesi.md#dokuz-sunuluk-kampanya) karşılaştırıldı.
-- [ ] **12.5 — Rehber** Yapı alanı, yönü ve kapı önü kuralını iki dilde göster.
+- [x] **12.5 — Rehber** Yapı alanı, yönü ve kapı önü kuralı Türkçe ve İngilizce rehberde, yerleştirme sırasında ve ansiklopedide gösteriliyor.
 
 ### Sonraki sürüm için düşünülenler
 - **Üsse baskın yapan yeni canlılar:** Rakip koloni yerine düşünülüyor; kapsamı henüz kararlaştırılmadı.
