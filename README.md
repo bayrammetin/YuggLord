@@ -224,6 +224,8 @@ Paketleme betiği mevcut oyun klasörünün üzerine yazmaz. Yeni bir çıktı i
 
 Yayın iş akışı, Windows x64, macOS Intel ve macOS Apple Silicon paketlerinin kendi çalıştırıcılarını proje klasörü dışında açar. Paketteki Java ortamı, GLFW, fontlar, lisanslar ve kayıt yükleme bu aşamada kontrol edilir. GitHub Actions’ta **Release** iş akışını çalıştırırken `release_tag` alanını boş bırakırsan yalnızca paket üretir ve denetler.
 
-Gerçek bir masaüstü oturumunda ayrıca ana menüyü ve tam ekran geçişini denemek için arşivi `tools/check_package.py` betiğine ver. Örneğin Apple Silicon’da `python3 tools/check_package.py build/macos/YuggLord-macOS-arm64.dmg --arch arm64 --graphics` çalıştır. Windows’ta oluşturulan ZIP için `python tools/check_package.py build/YuggLord-Windows-x64.zip --arch x64 --graphics` kullan. Deneme kayıtları geçici klasörde oluşturulur.
+Windows uygulamasının grafik denemesi için **Release** iş akışında `main` dalını seç, `release_tag` alanını boş bırak ve `windows_desktop` seçeneğini aç. Ayrı bir Windows makinesi aynı ZIP'i indirir ve geçici bir Mesa kurulumu ile ana menüyü, Türkçe tam ekranı ve İngilizce pencereyi denetler. Mesa oyun paketine eklenmez. Üç görüntü `Windows-desktop` çıktısında saklanır.
+
+Gerçek bir masaüstü oturumunda ayrıca ana menüyü ve tam ekran geçişini denemek için arşivi `tools/check_package.py` betiğine ver. Örneğin Apple Silicon’da `python3 tools/check_package.py build/macos/YuggLord-macOS-arm64.dmg --arch arm64 --graphics` çalıştır. Windows’ta oluşturulan ZIP için `python tools/check_package.py build/YuggLord-Windows-x64.zip --arch x64 --graphics` kullan. Deneme kayıtları geçici klasörde oluşturulur. Üç görüntüyü saklamak için komuta `--screenshots build/desktop` ekle.
 
 [Proje mimarisi](ARCHITECTURE.md) · [Fazlar ve test kapsamı](ROADMAP.md) · [Görseller ve sesler](assets/ART.md)

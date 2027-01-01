@@ -6,6 +6,11 @@ on:
       - 'v*'
   workflow_dispatch:
     inputs:
+      windows_desktop:
+        description: 'Also verify Windows fullscreen and capture screenshots with Mesa (artifact runs only)'
+        required: false
+        default: false
+        type: boolean
       release_tag:
         description: 'Release tag to publish (leave empty to build artifacts only)'
         required: false
@@ -64,6 +69,32 @@ jobs:
         with:
           name: YuggLord-Windows-x64
           path: build/YuggLord-Windows-x64.zip
+          if-no-files-found: error
+
+  windows-desktop:
+    if: github.event_name == 'workflow_dispatch' && inputs.windows_desktop && inputs.release_tag == '' && !startsWith(github.ref, 'refs/tags/')
+    needs: build-windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: YuggLord-Windows-x64
+          path: build
+      # Software OpenGL is installed on this disposable runner only, after the ZIP is built.
+      - uses: ssciwr/setup-mesa-dist-win@2dfeaebfa514f74c2b8cd8d27108c31486d33e72 # v3.0.0
+        with:
+          version: '26.0.3'
+      - name: Test the packaged launcher and fullscreen transition
+        run: python tools/check_package.py build/YuggLord-Windows-x64.zip --arch x64 --graphics --screenshots build/desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows-desktop
+          path: build/desktop/*.png
           if-no-files-found: error
 
   build-macos:
