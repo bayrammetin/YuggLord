@@ -34,11 +34,13 @@ Süreyi yeni oyun haritası açıldığında başlat. Duraklamaları, okuma sür
 
 Oyunu ilk kez açan üç kişiye Klasik haritada Normal zorlukta birer farklı Lord ver. Dışarıdan yönlendirme yapmadan ilk işlenmiş ürün sunağa ulaşana kadar izle. Ardından “İkinci sunuyu tamamlamak için şimdi ne eksik?” diye sor. Yanıtı o anki sunu paneliyle karşılaştır. Görüşmeden önce oyuncuya ürünün adını veya eksik koşulu söyleme. Kişisel bilgi kaydetme.
 
-| Lord | İlk teslime kadar geçen gerçek süre | Takıldığı adım ve gördüğü ipucu | Sıradaki eksiği yardımsız söyledi mi? |
-|---|---|---|---|
-| Korhan | | | |
-| Taşata | | | |
-| Morya | | | |
+İlk teslimi ve ikinci sunu için verilen yanıtı ayrı değerlendir. Oyun içi rehber serbest. Bir oyuncu dışarıdan yardım aldıysa hangi adımda aldığını not et. Erken ayrılan bir oyuncunun gözlemini de kaydet. Yalnızca iki adımı da yardımsız geçen oyuncular başarı ölçütünü karşılar.
+
+| Lord | Sonuç | Süre (dk:sn) | Yardımsız teslim etti mi? | Takıldığı adım ve ipucu | Yanıt ve eksik koşul | Eksiği yardımsız bildi mi? |
+|---|---|---|---|---|---|---|
+| Korhan | | | | | | |
+| Taşata | | | | | | |
+| Morya | | | | | | |
 
 ## Dokuz sunuluk kampanya
 

@@ -64,6 +64,12 @@ Formu oyuncuya gösterme ve ekrandaki ipuçlarına müdahale etme.</p>
     <textarea id="notes" rows="2" placeholder="Takılmadıysa bunu belirt. İsim veya kişisel bilgi yazma."></textarea>
   </label>
   <div id="question" hidden>
+    <label>İlk işlenmiş ürünü dışarıdan yardım almadan teslim etti mi?
+      <select id="delivery">
+        <option value="">Seç</option><option>Evet</option><option>Hayır</option><option>Değerlendirilemedi</option>
+      </select>
+    </label>
+    <p>Oyun içi rehber ve ipuçları dışarıdan yardım sayılmaz.</p>
     <label>“İkinci sunuyu tamamlamak için şimdi ne eksik?”
       <textarea id="answer" rows="2" placeholder="Oyuncunun yanıtını ve o an paneldeki eksik koşulu yaz."></textarea>
     </label>
@@ -83,18 +89,20 @@ Formu oyuncuya gösterme ve ekrandaki ipuçlarına müdahale etme.</p>
   const tabs = [...document.querySelectorAll("nav button")];
   const records = tabs.map((tab, i) => ({
     lord: tab.textContent, item: ["Saf bakır", "Bazalt blok", "Mantar likörü"][i],
-    start: null, seconds: null, delivered: false, notes: "", answer: "", result: ""
+    start: null, seconds: null, delivered: false, notes: "", delivery: "", answer: "", result: ""
   }));
   let current = records[0], dirty = false;
   const running = r => r.start !== null && r.seconds === null;
-  const complete = r => r.seconds !== null && r.notes.trim() && (!r.delivered || (r.answer.trim() && r.result));
+  const complete = r => r.seconds !== null && r.notes.trim() && (!r.delivered || (r.delivery && r.answer.trim() && r.result));
   const duration = r => r.seconds ?? (r.start === null ? 0 : Math.floor((performance.now() - r.start) / 1000));
   const clock = t => [Math.floor(t / 60), t % 60].map(n => String(n).padStart(2, '0')).join(':');
   const timer = () => document.querySelector("output").textContent = clock(duration(current));
-  const fields = ["notes", "answer", "result"];
+  const fields = ["notes", "delivery", "answer", "result"];
   function progress() {
     tabs.forEach((tab, i) => tab.toggleAttribute("data-done", !!complete(records[i])));
-    get("score").textContent = records.filter(complete).length + " / 3 gözlem kaydedildi";
+    const successes = records.filter(r => complete(r) && r.delivery === "Evet" && r.result === "Evet");
+    get("score").textContent = records.filter(complete).length + " / 3 gözlem kaydedildi · " +
+      successes.length + " oyuncu iki adımı da yardımsız geçti";
     get("download").disabled = !records.some(r => r.start !== null || r.notes.trim());
   }
   function show() {
@@ -131,11 +139,11 @@ Formu oyuncuya gösterme ve ekrandaki ipuçlarına müdahale etme.</p>
     const rows = records.filter(r => r.start !== null || r.notes.trim()).map(r => {
       const outcome = r.seconds === null ? "Tamamlanmadı" : r.delivered ? "Teslim edildi" : "Erken bıraktı";
       const time = r.seconds === null ? "—" : clock(r.seconds);
-      return `| ${r.lord} | ${outcome} | ${time} | ${clean(r.notes)} | ${clean(r.answer)} | ${clean(r.result)} |`;
+      return `| ${r.lord} | ${outcome} | ${time} | ${clean(r.delivery)} | ${clean(r.notes)} | ${clean(r.answer)} | ${clean(r.result)} |`;
     });
     const text = ["# Yugg Lord · Klasik harita · Normal", "",
-      "| Lord | Sonuç | Süre (dk:sn) | Takıldığı adım ve ipucu | Yanıt ve eksik koşul | Yardımsız bildi mi? |",
-      "|---|---|---|---|---|---|", ...rows, ""].join("\n");
+      "| Lord | Sonuç | Süre (dk:sn) | Yardımsız teslim etti mi? | Takıldığı adım ve ipucu | Yanıt ve eksik koşul | Eksiği yardımsız bildi mi? |",
+      "|---|---|---|---|---|---|---|", ...rows, ""].join("\n");
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([text], {type: "text/markdown;charset=utf-8"}));
     link.download = "yugg-lord-gozlem.md";
