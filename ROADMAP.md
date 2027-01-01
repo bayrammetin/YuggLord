@@ -120,10 +120,11 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
   - Metinlerde Fira Sans, başlıklarda PT Serif; ikisi de SIL OFL lisanslı ve lisans dosyalarıyla `assets/fonts` altında. Oyun artık sistem yazı tiplerini kullanmaz.
   - `FontsTest`, oyunda geçebilen bütün harflerin yazı tiplerinde bulunduğunu denetler.
 - [x] **6.7 — Tanıtım** [30 saniyelik oynanış videosu](docs/tanitim/yugg-lord.mp4), [altı ekran görüntüsü ve iki dilde itch.io metni](docs/tanitim/itch-io.md) hazır. Sayfanın yayımlanması ayrı onay ister.
-- [ ] **6.8 — Yayın Öncesi Denemeler:**
+- [x] **6.8 — Yayın Öncesi Denemeler**
   - `java tools/RunTests.java` Windows ve macOS’ta bağımlılıkları hazırlar ve bütün test sınıflarını çalıştırır. Yayın iş akışı her dağıtım paketinde çalıştırıcıyı, gömülü yazı tiplerini ve lisansları, yerel kütüphaneleri ve kayıt yüklemeyi denetler.
-  - Apple Silicon ve Intel disk imajları gerçek bir Apple Silicon Mac’te denendi. Intel paketi Rosetta ile çalıştırıldı. Her iki pakette de ana menü, Türkçe ve İngilizce metin, kayıt yükleme ve tam ekran geçişi doğrulandı.
-  - Paketlenmiş Windows uygulaması önceki sürümde masaüstünde denenmişti. Güncel Windows paketinin ve yeni GitHub yayın iş akışının ilk çalıştırması bekleniyor.
+  - [GitHub Actions denemesinde](https://github.com/bayrammetin/YuggLord/actions/runs/53143833872) `c4cfbf7` sürümü Windows x64, macOS Intel ve macOS Apple Silicon ortamlarında 25 test sınıfını ve paket denetimlerini geçti. Yeni bir sürüm yayımlanmadı.
+  - Paketlenmiş Windows uygulaması ayrı bir GitHub Windows sanal masaüstünde Mesa ile çalıştı. Menü, kayıt yükleme, Türkçe tam ekran ve İngilizce pencere denendi. Üç görüntü `Windows-desktop` çıktısında. Fiziksel bir ekran kartında sürücü testi yapılmadı.
+  - Aynı çalıştırmanın iki disk imajı Apple Silicon Mac'te açıldı. Intel paketi Rosetta ile çalıştırıldı. İki pakette de menü, kayıt yükleme ve Türkçe tam ekrandan İngilizce pencereye geçiş doğrulandı. [Tekrarlama adımları](README.md#test-ve-paketleme)
 
 ---
 
