@@ -14,7 +14,8 @@ public class GuideTest {
 
     /** Yalnızca rehberin vurguladığı + ve yapı düğmelerini kullan. Lütuf seçerken ilk kartı al. */
     private static void followHints(int lord, long seed, byte difficulty, boolean report) {
-        Game g = new Game(lord, seed, difficulty);
+        Game g = Game.withWorldCode(lord, seed, difficulty);
+        check(g != null, "Playable guide world: " + seed);
         Guide.Hints hints = new Guide.Hints();
         String run = DivineDemand.NAMES[lord] + " / " + Game.DIFFICULTIES[difficulty] + " / " + seed;
         Guide.Hint first = hints.update(g);
@@ -317,7 +318,7 @@ public class GuideTest {
     public static void main(String[] args) throws Exception {
         boolean report = args.length > 0 && args[0].equals("--guide-report");
         for (int lord = 0; lord < 3; lord++) {
-            for (long seed : new long[]{Game.DEFAULT_SEED, 2, -1, 0}) {
+            for (long seed : new long[]{Game.DEFAULT_SEED, 2, -3, 0}) {
                 for (byte difficulty : new byte[]{Game.NORMAL, Game.PEACEFUL, Game.HARD}) {
                     followHints(lord, seed, difficulty, report);
                 }

@@ -25,7 +25,7 @@ public final class WorldGrid implements java.io.Serializable {
     private static final int[] DIR_Y = {-1, 0, 1, 0};
 
     /** Sunak çevresinde temel kaynakların arandığı uzaklık ve her birinden gereken en az kare. */
-    private static final int FAIR_START_RADIUS = 16, FAIR_START_MIN = 6;
+    static final int FAIR_START_RADIUS = 16, FAIR_START_MIN = 6;
     /** Sunağa bu kadar yakın karelerin en çok yüzde kaçı kayalık olabilir. */
     private static final int FAIR_CENTER_RADIUS = 8, FAIR_CENTER_MAX_STONE_PERCENT = 30;
 
@@ -129,8 +129,8 @@ public final class WorldGrid implements java.io.Serializable {
                 if (r >= 0 && r < near.length) near[r]++;
             }
         }
-        for (byte r = RESOURCE_COPPER; r <= RESOURCE_WILD_MUSHROOM; r++) if (near[r] < FAIR_START_MIN) return false;
-        return true;
+        return near[RESOURCE_MARBLE] >= FAIR_START_MIN && near[RESOURCE_COPPER] >= FAIR_START_MIN
+                && near[RESOURCE_BASALT] >= FAIR_START_MIN && near[RESOURCE_WILD_MUSHROOM] >= FAIR_START_MIN;
     }
 
     /**

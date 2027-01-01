@@ -170,6 +170,8 @@ public class SaveSlotsTest {
 
     private static void worldCodeReproducesStartingRegion() {
         check(Game.withWorldCode(0, 1L, Game.NORMAL) == null, "A code with too few starting resources is rejected");
+        check(Game.withWorldCode(0, -1L, Game.NORMAL) == null, "Four nearby basalt tiles are insufficient");
+        check(Game.withWorldCode(1, 10L, Game.NORMAL) == null, "Three nearby marble tiles are insufficient");
         for (long code : new long[]{Game.DEFAULT_SEED, 2L, -3L, 0L, Long.MIN_VALUE, Long.MAX_VALUE - 2}) {
             Game first = Game.withWorldCode(0, code, Game.NORMAL);
             check(first != null, "World code has a fair start: " + code);

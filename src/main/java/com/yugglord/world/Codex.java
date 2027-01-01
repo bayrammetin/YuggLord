@@ -52,6 +52,7 @@ public final class Codex {
 
     private static void basics(Game g, List<Entry> out) {
         add(out, t("codex.amac"), Art.ALTAR, 0, new Page().text(t("codex.amacMetin", DivineDemand.ASCENSION)).text(t("codex.amacMetin2"))
+                .head(t("menu.dunyaKodu")).text(t("codex.dunyaKoduMetin", WorldGrid.FAIR_START_RADIUS, WorldGrid.FAIR_START_MIN))
                 .head(t("codex.kaybetme")).text(t("codex.kaybetmeMetin", Game.OBEDIENCE_COLLAPSE_THRESHOLD, Game.OBEDIENCE_COLLAPSE_TICKS / 20)));
         add(out, t("codex.sunu"), Art.ALTAR, 0, new Page().text(t("codex.sunuMetin")).text(t("codex.sunuMetin2"))
                 .head(t("codex.sabir")).text(t("codex.sabirMetin", DivineDemand.WRATH_INTERVAL_TICKS / 20, DivineDemand.WRATH_PER_STRIKE, DivineDemand.MAX_WRATH)));

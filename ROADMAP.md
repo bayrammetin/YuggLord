@@ -189,6 +189,14 @@ Her aşama küçük, test edilebilir alt-adımlara bölünmüştür. İlerleyen 
 - [x] **11.4 — Ansiklopedi ve Belgeler:** Yeni içeriğin maddeleri, belgeler ve ansiklopedi kuralı.
 - [x] **11.5 — v0.9.1:** Hazır deneme kolonisi, cidacı kulesinin menzil dairesi ve sürüm notu.
 
+## Aşama 12 — Oynanış dengesi ve güvenilirlik
+
+- [x] **12.1 — Başlangıç bölgesi** Mermer dahil dört yakın kaynak denetleniyor. Rehber testleri menüyle aynı dünya kodu kontrolünden geçiyor.
+- [ ] **12.2 — Kampanya** Dört dünya kodunda üç lordla dokuz sunuyu doğrula.
+- [ ] **12.3 — Ordu ve kuşatma** Gerçek üretimle ordu eğit, kuşatmayı püskürt ve kampanyayı bitir.
+- [ ] **12.4 — Ölçüm** Açlık, nüfus, itaat ve üretimi dokuz sunu boyunca karşılaştır.
+- [ ] **12.5 — Rehber** Yapı alanı, yönü ve kapı önü kuralını iki dilde göster.
+
 ### Sonraki sürüm için düşünülenler
 - **Üsse baskın yapan yeni canlılar:** Rakip koloni yerine düşünülüyor; kapsamı henüz kararlaştırılmadı.
 
